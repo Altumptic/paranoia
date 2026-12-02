@@ -535,7 +535,7 @@ mod tests {
                 &std::env::var("PARANOIA_QEMU_A64").unwrap(),
                 &image.bytes,
                 chunk.len() * cases.len(),
-                &["-M", "virt", "-cpu", "cortex-a57"],
+                &["-M", "virt", "-cpu", "cortex-a57", "-nic", "none"],
                 "-device loader,file={},addr=0x41000000,cpu-num=0",
                 16,
             )

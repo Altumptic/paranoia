@@ -67,7 +67,6 @@ jobs:
         env:
           PARANOIA_QEMU: qemu-system-arm
           PARANOIA_QEMU_A64: qemu-system-aarch64
-          PARANOIA_QEMU_DEBUG: "1"
 
   frontend:
     name: Frontend
