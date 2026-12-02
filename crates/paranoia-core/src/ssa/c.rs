@@ -188,7 +188,7 @@ impl Gen<'_> {
             return;
         }
         match e {
-            Expr::Const(c) => out.push(num(*c)),
+            Expr::Const(c) => out.push(self.num_tok(*c, false)),
             Expr::Use(v, n) => {
                 if let Some(x) = self.inline.get(&(*v, *n)) {
                     self.expr(x, top, out);
@@ -198,8 +198,8 @@ impl Gen<'_> {
                     out.push(tok(self.reg_name(*v), TokenKind::Register));
                 }
             }
-            Expr::Bin("+" | "-", ..) if self.const_value(e, 0).is_some() => {
-                out.push(num(self.const_value(e, 0).unwrap_or_default()));
+            Expr::Bin("+" | "-" | "*" | "&" | "|" | "^", ..) if self.const_value(e, 0).is_some() => {
+                out.push(self.num_tok(self.const_value(e, 0).unwrap_or_default(), false));
             }
             // Signed division: an operand that C would type as unsigned must be cast back to int.
             Expr::Bin("/", a, b) if self.has_big_const(a) || self.has_big_const(b) => {
@@ -212,9 +212,9 @@ impl Gen<'_> {
                     }
                     let x = self.signed_operand(x);
                     if self.has_big_const(&x) && !matches!(x, Expr::Const(_)) {
-                        out.push(tok("(int)", TokenKind::Keyword));
+                        out.push(tok(self.signed_cast(), TokenKind::Keyword));
                     }
-                    self.expr(&x, false, out);
+                    self.operand(&x, out);
                 }
                 if !top {
                     out.push(tok(")", TokenKind::Punct));
@@ -226,23 +226,27 @@ impl Gen<'_> {
                 }
                 // A logical shift right on an `int` would be arithmetic in C: say it is unsigned.
                 if *op == "/u" || (*op == ">>" && !matches!(**a, Expr::Const(c) if c >= 0)) {
-                    out.push(tok("(unsigned)", TokenKind::Keyword));
+                    out.push(tok(self.unsigned_cast(), TokenKind::Keyword));
                 }
                 // An arithmetic shift of an expression that mentions a literal like 0xd81b0000 would be logical in C,
                 // because such a literal is unsigned and makes the whole expression unsigned: say it is an int.
                 if *op == ">>s" && self.has_big_const(a) {
-                    out.push(tok("(int)", TokenKind::Keyword));
+                    out.push(tok(self.signed_cast(), TokenKind::Keyword));
                 }
-                self.expr(a, false, out);
+                // `1 << 40` shifts an int: on AArch64 the constant is a 64-bit value.
+                match &**a {
+                    Expr::Const(c) if matches!(*op, "<<" | ">>" | ">>s") => out.push(self.num_tok(*c, true)),
+                    _ => self.operand(a, out),
+                }
                 out.push(tok(format!(" {} ", if *op == "/u" { "/" } else { op.trim_end_matches('s') }), TokenKind::Punct));
-                self.expr(b, false, out);
+                self.operand(b, out);
                 if !top {
                     out.push(tok(")", TokenKind::Punct));
                 }
             }
             Expr::Un(op, a) => {
                 out.push(tok(*op, TokenKind::Punct));
-                self.expr(a, false, out);
+                self.operand(a, out);
             }
             Expr::Load(size, a) => {
                 // A constant address, also one built in steps (`adrp` + `ldr [x1, #0x7c8]`).
@@ -278,6 +282,18 @@ impl Gen<'_> {
                 let (x, y) = (self.const_value(a, depth + 1)?, self.const_value(b, depth + 1)?);
                 Some(if *op == "+" { x.wrapping_add(y) } else { x.wrapping_sub(y) })
             }
+            // Products and bit operations of constants: written as one literal, because C would evaluate
+            // `0xb705 * 0xb705` in `int` and overflow.
+            Expr::Bin(op @ ("*" | "&" | "|" | "^"), a, b) => {
+                let (x, y) = (self.const_value(a, depth + 1)?, self.const_value(b, depth + 1)?);
+                let v = match *op {
+                    "*" => x.wrapping_mul(y),
+                    "&" => x & y,
+                    "|" => x | y,
+                    _ => x ^ y,
+                };
+                Some(if self.f.bits == 32 { v as u32 as i64 } else { v })
+            }
             _ => None,
         }
     }
@@ -288,10 +304,67 @@ impl Gen<'_> {
         v
     }
 
+    /// A constant as a token. On AArch64 a value that is not an `int` (or any shifted constant, `force`) gets `LL`:
+    /// without it C would do `~0xae390000` or `1 << 40` in 32 bits.
+    fn num_tok(&self, v: i64, force: bool) -> Token {
+        let t = num(v);
+        if self.f.isa == Isa::A64 && (force || i32::try_from(v).is_err()) {
+            return tok(format!("{}LL", t.t), TokenKind::Number);
+        }
+        t
+    }
+
+    /// Whether the expression is a load narrower than the register (a `uint8_t`, `uint16_t` or `uint32_t` read),
+    /// possibly written in place.
+    fn small_load(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Load(size, _) => *size < 8,
+            Expr::Use(v, n) => self.inline.get(&(*v, *n)).is_some_and(|x| self.small_load(x)),
+            _ => false,
+        }
+    }
+
+    /// An operand of an operator. On AArch64 a narrow load is a zero-extended 64-bit value, so it is cast: C would
+    /// make `*(uint16_t *)p << 48` an `int` shift.
+    fn operand(&self, e: &Expr, out: &mut Vec<Token>) {
+        if self.f.isa == Isa::A64 && self.small_load(e) {
+            out.push(tok("(uint64_t)", TokenKind::Keyword));
+        }
+        self.expr(e, false, out);
+    }
+
+    /// The cast that makes an operand unsigned: AArch64's registers are 64 bits wide, so `(unsigned)` would cut them.
+    fn unsigned_cast(&self) -> &'static str {
+        if self.f.isa == Isa::A64 {
+            "(uint64_t)"
+        } else {
+            "(unsigned)"
+        }
+    }
+
+    fn signed_cast(&self) -> &'static str {
+        if self.f.isa == Isa::A64 {
+            "(__int64)"
+        } else {
+            "(int)"
+        }
+    }
+
     /// Whether the expression would be `unsigned` in C: it mentions a 32-bit literal with the top bit set, a
     /// logical shift or unsigned division (written with an `(unsigned)` cast), or a 32-bit load (`uint32_t`).
     /// A signed operation on it (an arithmetic shift, `<`, `< 0`) needs an `(int)` cast to mean what the code does.
     fn has_big_const(&self, e: &Expr) -> bool {
+        // AArch64 registers are 64 bits: only a 64-bit load, logical shift or unsigned division is unsigned there.
+        if self.f.isa == Isa::A64 {
+            return match e {
+                Expr::Bin(op, a, b) => matches!(*op, ">>" | "/u") || self.has_big_const(a) || self.has_big_const(b),
+                Expr::Un(_, a) => self.has_big_const(a),
+                // (a narrow load is cast to `uint64_t` when it is an operand, see `operand`)
+                Expr::Load(..) => true,
+                Expr::Use(v, n) => self.inline.get(&(*v, *n)).is_some_and(|x| self.has_big_const(x)),
+                _ => false,
+            };
+        }
         if self.f.bits != 32 {
             return false;
         }
@@ -337,17 +410,21 @@ impl Gen<'_> {
             Some(Kind::Flags { test: false, a, b }) => {
                 if let Some((o, unsigned)) = op(cc) {
                     if unsigned {
-                        out.push(tok("(unsigned)", TokenKind::Keyword));
+                        out.push(tok(self.unsigned_cast(), TokenKind::Keyword));
                     }
                     // In a signed comparison a 32-bit constant with the top bit set is negative: `x >= 0xffffffcc`
                     // would be unsigned in C.
                     let (a, b) = if unsigned { (a.clone(), b.clone()) } else { (self.signed_operand(a), self.signed_operand(b)) };
                     if !unsigned && self.has_big_const(&a) && !matches!(a, Expr::Const(_)) {
-                        out.push(tok("(int)", TokenKind::Keyword));
+                        out.push(tok(self.signed_cast(), TokenKind::Keyword));
                     }
-                    self.expr(&a, false, &mut out);
+                    self.operand(&a, &mut out);
                     out.push(tok(format!(" {o} "), TokenKind::Punct));
-                    self.expr(&b, false, &mut out);
+                    // the other side too: a signed comparison with an unsigned-typed operand is unsigned in C
+                    if !unsigned && self.has_big_const(&b) && !matches!(b, Expr::Const(_)) {
+                        out.push(tok(self.signed_cast(), TokenKind::Keyword));
+                    }
+                    self.operand(&b, &mut out);
                     return out;
                 }
                 if cc == "s" || cc == "ns" {
@@ -356,7 +433,7 @@ impl Gen<'_> {
                     if (self.has_big_const(&a) && !matches!(a, Expr::Const(_))) || (self.has_big_const(&b) && !matches!(b, Expr::Const(_)))
                     {
                         // `(int)` binds to what follows: write the subtraction as an int
-                        out.insert(0, tok("(int)", TokenKind::Keyword));
+                        out.insert(0, tok(self.signed_cast(), TokenKind::Keyword));
                     }
                     self.expr(&a, false, &mut out);
                     out.push(tok(" - ", TokenKind::Punct));
@@ -379,7 +456,7 @@ impl Gen<'_> {
                 if let Some(r) = rel {
                     // A literal like 0xffffffcc makes `x & 0xffffffcc` unsigned in C, and `< 0` never true.
                     if matches!(cc, "s" | "ns" | "le" | "g") && (self.has_big_const(a) || self.has_big_const(b)) {
-                        out.push(tok("(int)", TokenKind::Keyword));
+                        out.push(tok(self.signed_cast(), TokenKind::Keyword));
                     }
                     if same {
                         self.expr(a, false, &mut out);
@@ -404,7 +481,7 @@ impl Gen<'_> {
                 };
                 if let Some(r) = rel {
                     if matches!(cc, "s" | "ns") && self.has_big_const(&Expr::Use(*def, *ver)) {
-                        out.push(tok("(int)", TokenKind::Keyword));
+                        out.push(tok(self.signed_cast(), TokenKind::Keyword));
                     }
                     self.expr(&Expr::Use(*def, *ver), false, &mut out);
                     out.push(tok(r, TokenKind::Punct));
@@ -835,7 +912,12 @@ impl SsaFunction {
                             tok(g.names.get(&(*def, *ver)).cloned().unwrap_or_else(|| g.reg_name(*def).into()), TokenKind::Register),
                             tok(" = ", TokenKind::Punct),
                         ];
-                        t.extend(g.e(expr));
+                        // A value the passes know to be constant is written as that constant: `0 - (0xf37c * 0xf37c)`
+                        // would be evaluated in `int` by C.
+                        match f.consts.get(&(*def, *ver)) {
+                            Some(c) if !matches!(expr, Expr::Const(_)) => t.push(g.num_tok(*c, false)),
+                            _ => t.extend(g.e(expr)),
+                        }
                         t.push(tok(";", TokenKind::Punct));
                         out.push(line(1, at, t));
                     }
@@ -1156,6 +1238,7 @@ impl SsaFunction {
                 // `char *` reads as `char *v1`, other types as `size_t v1`.
                 Some(ty) if ty.ends_with('*') => vec![tok(ty.clone(), TokenKind::Keyword)],
                 Some(ty) => vec![tok(ty.clone(), TokenKind::Keyword), tok(" ", TokenKind::Text)],
+                None if f.isa == Isa::A64 => vec![tok("__int64 ", TokenKind::Keyword)],
                 None => vec![tok("int ", TokenKind::Keyword)],
             }
         };

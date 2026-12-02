@@ -96,7 +96,8 @@ Moved to the next releases: redaction of symbol and function names on request. S
 - [x] More prototypes: 146 for POSIX/bionic, Objective-C runtime, libdispatch, Core Foundation, Mach, Security, IOKit, dyld and Android (log, properties, assets, native window, JNI entry points)
 - [ ] A corpus of clang and Rust arm64 binaries on CI
 - [x] C·SSA recovers `else` (nested too), `while`, `do … while` and `for`, and writes a jump table as `switch (index) { case N: goto …; }`; well-formedness (balanced braces, every `goto` has its label, no unused label) is checked on 3 393 real functions from three files (763 have an `else`), and all 31 functions whose jump table the line-based pseudocode finds get a `switch` in C·SSA too
-- [ ] The QEMU comparison for AArch64 (`qemu-system-aarch64`, or QEMU user mode) and x86-64: the generator, driver and interpreter are Thumb-specific today ([VERIFICATION.md](VERIFICATION.md))
+- [x] The QEMU comparison for AArch64 (64-bit forms; 49 000 random functions agree, see [VERIFICATION.md](VERIFICATION.md#aarch64))
+- [ ] The comparison for AArch64's 32-bit (`w`) forms, which needs the pseudocode to say each operation's width, and for x86-64
 - [ ] Make C·SSA the default on x86/x64: it still lacks what the line-based view has (variable types you set, struct member access, API constants, bodies inside `case`s instead of `goto`s), so it stays the second view
 
 ### 0.11: Linux and macOS packaging

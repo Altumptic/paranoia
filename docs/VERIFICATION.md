@@ -1,6 +1,6 @@
 # Is the pseudocode right? Running it against the machine
 
-Pseudocode that looks plausible can still compute something else. For Thumb-2 (Cortex-M) Paranoia checks the generated C against real hardware semantics, with no compiler involved:
+Pseudocode that looks plausible can still compute something else. For Thumb-2 (Cortex-M) and AArch64 Paranoia checks the generated C against real hardware semantics, with no compiler involved. The method is described for Thumb first; [AArch64](#aarch64) follows the same steps.
 
 1. A generator writes random Thumb-2 functions: ALU and shift instructions, loads and stores of every size (also sign-extending and with pre/post-index write-back), `if` and `if`/`else` on every condition after `cmp`, `tst` and flag-setting instructions, `cbz`/`cbnz`, counting loops (`do … while` and `while`), a `push {r4, r5, lr}` frame with `r4` as a variable, 32-bit forms (`movw`/`movt`, shifted-register operations, `addw`/`subw`, `mul`/`mla`, `udiv`/`sdiv`, `uxtb`/`sxtb`/`uxth`/`sxth`).
 2. They are assembled into one image together with a driver, and run in **QEMU's Cortex-M model** (`lm3s6965evb`) on ten input sets each (edge values and random ones). The driver prints every result over the UART.
@@ -15,6 +15,16 @@ $env:PARANOIA_QEMU_FUNCS = "600"; $env:PARANOIA_QEMU_SEED = "7"
 cargo test -p paranoia-core --lib thumb_pseudocode_matches_qemu -- --nocapture
 ```
 
+## AArch64
+
+`aarch64_pseudocode_matches_qemu` (`crates/paranoia-core/src/qemu_diff_a64.rs`) does the same on QEMU's `virt` machine (`qemu-system-aarch64`, Cortex-A57; the image is a flat binary QEMU loads at `0x40080000`). Set `PARANOIA_QEMU_A64` to the QEMU command (`PARANOIA_QEMU_FUNCS`, `PARANOIA_QEMU_SEED` and the WSL variables work as above). The generator writes the 64-bit (`x`) forms: `add`/`sub`/`and`/`orr`/`eor`/`bic`/`orn`/`eon` with shifted registers and immediates, `movz`/`movk`, shifts and bit-field extracts (`lsl`, `lsr`, `asr`, `ubfx`, `sbfx`, `sxtb`/`sxth`/`sxtw`, `uxtb`/`uxth`), `mul`/`madd`/`msub`, `sdiv`/`udiv`, `neg`, `mvn`, loads and stores of 1, 2, 4 and 8 bytes (also sign-extending, and `ldp`/`stp`), `if`, `if`/`else` on every condition after `cmp`/`tst`/flag-setting instructions, `cbz`/`cbnz`/`tbz`/`tbnz`, counting loops, and an `stp x29, x30` frame. The inputs include edge values such as `0x8000000000000000` and `0xffffffff`; results are 64-bit.
+
+**`aarch64_shrink_a_mismatch`** helps with a failure: `PARANOIA_QEMU_MIN=<seed>:<functions>:<index>` replaces instructions with `nop` one at a time while the machine and the pseudocode still disagree and prints the smallest function that shows it.
+
+After the fixes below, 49 000 random functions (80 seeds, ten input sets each) agree; a CI job runs 3 000 per push.
+
+**Not covered on AArch64:** the 32-bit (`w`) forms. The pseudocode does not say which width an operation had (`cmp w0, #0` and `cmp x0, #0` are the same comparison in it, `lsr w0, w1, #3` and `lsr x0, x1, #3` the same shift), so a function using `w` registers is not compared and may be wrong when a register's upper half is not the sign or zero extension of its lower half. Writing the width into the pseudocode is future work. Calls, jump tables, floating point, `csel`/`ccmp` and the other conditional instructions are not generated either (they are kept as text).
+
 ## What it found
 
 The first run agreed on 39 of 60 functions. The comparison found, and the fixes cover (x86 and AArch64 pseudocode share the code, so they were fixed there too):
@@ -24,6 +34,7 @@ The first run agreed on 39 of 60 functions. The comparison found, and the fixes 
 - a load was moved past a store through a chain of inlined values;
 - a logical shift right was printed as `>>` on an `int`, which is arithmetic in C; an arithmetic shift of an expression C types as unsigned was logical; a signed comparison with a literal such as `0xffffffcc`, or with an operand C types as unsigned, was unsigned; a signed division of such an operand was unsigned;
 - loops: an argument read only through a loop's phi was not a parameter;
+- AArch64: a variable was declared `int` although the register is 64 bits wide, so pointer arithmetic and 64-bit values were cut to 32 bits (variables are `__int64` now); `(unsigned)` casts cut 64-bit values (`(uint64_t)` now); a constant such as `0xae390000` or `1 << 40` was an `int` in C (`LL` suffix, and products and bit operations of constants are written as one literal); `*(uint16_t *)p << 48` shifted an `int` (a narrow load is cast to `uint64_t` when it is an operand); `subs` printed its comparison after the destination had changed; `udiv` divided signed; `ldrsb`/`ldrsh`/`ldrsw` did not sign-extend; `sxtw`, `sxtb`, `ubfx` and `sbfx` were kept as text.
 - Thumb lifter: a short `b` and a pre-indexed `ldr`/`str` used the wrong address; `ldrsb`/`ldrsh` did not sign-extend; constants were folded in 64 bits (so `sxtb` of a constant was wrong); 32-bit `push`/`pop` were kept as text.
 
 After the fixes 40 000 random functions (40 seeds of 1 000, ten input sets each) agree.
@@ -40,4 +51,4 @@ Honest limits of this check, so a green run is not read as more than it is:
 - QEMU is a model of the core, not silicon; the instructions used behave the same on any Cortex-M3/M4.
 - It checks that the C computes what the code computes, not that it is *readable* or that variables and types are the ones a programmer wrote.
 
-The same idea is not yet applied to x86-64 or AArch64 (those are checked on real programs for structure and call targets, see [BENCHMARK.md](BENCHMARK.md) and [ROADMAP.md](ROADMAP.md)).
+The same idea is not yet applied to x86-64 (it is checked on real programs for structure and call targets, see [BENCHMARK.md](BENCHMARK.md) and [ROADMAP.md](ROADMAP.md)).

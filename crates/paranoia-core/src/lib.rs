@@ -47,6 +47,8 @@ mod pseudo_structs;
 mod pseudo_types;
 #[cfg(test)]
 mod qemu_diff;
+#[cfg(test)]
+mod qemu_diff_a64;
 mod riscv;
 mod sigs;
 mod ssa;

@@ -40,11 +40,11 @@ jobs:
         env:
           PARANOIA_FUZZ_ITERS: "500"
 
-  # The Thumb-2 pseudocode is run, as text, against QEMU's Cortex-M model: random functions of the supported
+  # The Thumb-2 and AArch64 pseudocode is run, as text, against QEMU: random functions of the supported
   # instructions are executed on the machine and as the generated C, and every result must agree
   # (docs/VERIFICATION.md). Seeds are fixed so a failure reproduces.
   thumb-qemu:
-    name: Thumb pseudocode vs QEMU
+    name: Pseudocode vs QEMU
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,8 +61,12 @@ jobs:
           for seed in 1 2 3 4 5 6; do
             PARANOIA_QEMU_SEED=$seed PARANOIA_QEMU_FUNCS=600 cargo test --release -p paranoia-core --lib thumb_pseudocode_matches_qemu -- --nocapture
           done
+          for seed in 1 2 3 4 5; do
+            PARANOIA_QEMU_SEED=$seed PARANOIA_QEMU_FUNCS=600 cargo test --release -p paranoia-core --lib aarch64_pseudocode_matches_qemu -- --nocapture
+          done
         env:
           PARANOIA_QEMU: qemu-system-arm
+          PARANOIA_QEMU_A64: qemu-system-aarch64
 
   frontend:
     name: Frontend

@@ -295,10 +295,6 @@ fn lift(i: &Instruction, ip: u64) -> Lifted {
                 (None, O::ANDS) => vec![(Kind::Flags { test: true, a, b }, true)],
                 (None, _) if sets => generic(),
                 (None, _) => Vec::new(),
-                // subs rd, rn, op2: the comparison for the branch, then the result.
-                (Some((d, w)), O::SUBS) => {
-                    vec![(Kind::Flags { test: false, a: a.clone(), b: b.clone() }, true), (assign(d, w, bin(op, a, b)), false)]
-                }
                 // mov rd, rm (orr rd, xzr, rm) and mov rd, sp (add rd, sp, #0).
                 (Some((d, w)), O::ORR) if a == Expr::Const(0) => vec![(assign(d, w, b), false)],
                 (Some((d, w)), O::ADD) if b == Expr::Const(0) => vec![(assign(d, w, a), false)],
@@ -330,6 +326,13 @@ fn lift(i: &Instruction, ip: u64) -> Lifted {
                     }
                 } else if i.opcode == O::UBFM && imms + 1 == immr {
                     bin("<<", a, Expr::Const((top - imms).into()))
+                } else if imms >= immr && immr == 0 && i.opcode == O::UBFM {
+                    // uxtb / uxth / ubfx #0: the low bits
+                    bin("&", a, Expr::Const(((1u64 << (imms + 1)) - 1) as i64))
+                } else if imms >= immr {
+                    // ubfx / sbfx / sxtb / sxth / sxtw: a field, moved to the bottom (sign-extended for SBFM)
+                    let up = bin("<<", a, Expr::Const((top - imms).into()));
+                    bin(if i.opcode == O::UBFM { ">>" } else { ">>s" }, up, Expr::Const((top - imms + immr).into()))
                 } else {
                     return generic();
                 };
@@ -350,7 +353,7 @@ fn lift(i: &Instruction, ip: u64) -> Lifted {
             _ => generic(),
         },
         O::SDIV | O::UDIV => match (dst(&ops[0]), src(&ops[1]), src(&ops[2])) {
-            (Some((d, w)), Some(a), Some(b)) => vec![(assign(d, w, bin("/", a, b)), false)],
+            (Some((d, w)), Some(a), Some(b)) => vec![(assign(d, w, bin(if i.opcode == O::UDIV { "/u" } else { "/" }, a, b)), false)],
             _ => generic(),
         },
         O::NEG => match (dst(&ops[0]), src(&ops[1])) {
@@ -362,7 +365,12 @@ fn lift(i: &Instruction, ip: u64) -> Lifted {
         O::LDR | O::LDRB | O::LDRH | O::LDRSB | O::LDRSH | O::LDRSW | O::LDUR | O::LDURB | O::LDURH | O::LDURSB | O::LDURSH | O::LDURSW => {
             match (dst(&ops[0]), access_size(i.opcode, &ops[0]), mem(&ops[1], ip)) {
                 (Some((d, w)), Some(size), Some(m)) => {
-                    with_writeback(m, |addr| vec![(assign(d, w, Expr::Load(size, Box::new(addr))), false)])
+                    let signed = matches!(i.opcode, O::LDRSB | O::LDRSH | O::LDRSW | O::LDURSB | O::LDURSH | O::LDURSW);
+                    with_writeback(m, |addr| {
+                        let load = Expr::Load(size, Box::new(addr));
+                        // `ldrsb x0, [..]` sign-extends to 64 bits, `ldrsb w0, [..]` to 32 (then zero-extended)
+                        vec![(assign(d, w, if signed { sign_extend(load, size * 8, w) } else { load }), false)]
+                    })
                 }
                 _ => generic(),
             }
@@ -389,6 +397,12 @@ fn lift(i: &Instruction, ip: u64) -> Lifted {
         },
         _ => generic(),
     }
+}
+
+/// The low `bits` bits of `e` sign-extended to the register width `w`: `(e << 56) >> 56` for a byte in an x register.
+fn sign_extend(e: Expr, bits: u8, w: u8) -> Expr {
+    let by = Expr::Const(i64::from(w - bits));
+    bin(">>s", bin("<<", e, by.clone()), by)
 }
 
 /// Wraps an access in its base-register updates; `access` gets the address to use.
