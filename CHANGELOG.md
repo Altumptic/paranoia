@@ -5,6 +5,8 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 ## Unreleased
 
 ### Added
+- Release notes state the channel (Early, 0.y.z), the PSB version and the stored-format policy; `SECURITY.md` has a supported-versions table.
+- `paranoia --version` and `paranoia-engine --version` print the commit the binary was built from (`0.10.0 (3a8081dc76dd)`); `PARANOIA_COMMIT` sets it for a build without git.
 - The workspace and knowledge-base files carry a format number; a file written by a newer Paranoia is refused (and left unchanged) instead of read wrongly, and an older file is stamped on first open.
 - The same QEMU comparison for AArch64 (`qemu-system-aarch64`, the `virt` machine): random functions of the 64-bit and 32-bit (`w`) instructions, with shifts by a register, run on the machine and as the text of their pseudocode, and 60 000 of them agree after the fixes below; a CI job runs 3 000 per push. A shrinker (`PARANOIA_QEMU_MIN`) reduces a mismatch to a small function. ([docs/VERIFICATION.md](docs/VERIFICATION.md#aarch64))
 - Pseudocode correctness check against a machine: random Thumb-2 functions run in QEMU's Cortex-M model and, as the text of their pseudocode, in an interpreter of the C subset Paranoia writes, and every result must agree ([docs/VERIFICATION.md](docs/VERIFICATION.md)). 40 000 random functions (10 input sets each) agree after the fixes below; a CI job runs 3 600 of them on every push. The first run agreed on 39 of 60.

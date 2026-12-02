@@ -15,7 +15,7 @@ mod query;
 mod script;
 
 #[derive(Parser)]
-#[command(name = "paranoia", version, about = "Open-source reverse-engineering toolkit")]
+#[command(name = "paranoia", version = concat!(env!("CARGO_PKG_VERSION"), " (", env!("PARANOIA_COMMIT"), ")"), about = "Open-source reverse-engineering toolkit")]
 struct Cli {
     /// Emit JSON instead of human-readable tables.
     #[arg(long, global = true)]

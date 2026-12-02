@@ -402,7 +402,7 @@ fn main() {
         if a == "--store" {
             store_path = args.next();
         } else if a == "--version" {
-            println!("paranoia-engine {}", env!("CARGO_PKG_VERSION"));
+            println!("paranoia-engine {} ({})", env!("CARGO_PKG_VERSION"), env!("PARANOIA_COMMIT"));
             return;
         }
     }

@@ -4,13 +4,13 @@ Paranoia is in class C, local-first tooling (a reverse-engineering tool, offline
 
 Status key: ✅ met · ⚠️ met with an exception · ➖ not applicable to class C · ❌ not met
 
-Last reviewed: 2026-11-12 · Applies from release v0.5.1.
+Last reviewed: 2026-12-02 (against PSB 1.1) · Applies from release v0.5.1.
 
 ## Labels
 
-`PSB-C` · `SIGNED` · `ATTESTED` · `SBOM` · `NO-TELEMETRY` · `LOCAL-FIRST` · `AUDIT:NONE` · `DISCLOSURE:OK`
+`PSB-C` · `EARLY` · `SIGNED` · `ATTESTED` · `SBOM` · `NO-TELEMETRY` · `LOCAL-FIRST` · `AUDIT:NONE` · `DISCLOSURE:OK`
 
-`SIGNED` means signed checksums: `SHA256SUMS` carries a Sigstore keyless signature whose identity is this repository's release workflow (see [VERIFY.md](VERIFY.md)). The Windows executables themselves are **not** Authenticode-signed yet (exception PSB-EX-1), and the macOS builds are ad-hoc signed rather than Developer ID-signed and notarised (exception PSB-EX-5).
+`EARLY` is the version label of a 0.y.z release: only the latest release is supported ([SECURITY.md](../SECURITY.md#supported-versions)). `SIGNED` means signed checksums: `SHA256SUMS` carries a Sigstore keyless signature whose identity is this repository's release workflow (see [VERIFY.md](VERIFY.md)). The Windows executables themselves are **not** Authenticode-signed yet (exception PSB-EX-1), and the macOS builds are ad-hoc signed rather than Developer ID-signed and notarised (exception PSB-EX-5).
 
 ## 0. Principles
 
