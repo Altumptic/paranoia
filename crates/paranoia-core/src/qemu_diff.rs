@@ -458,8 +458,15 @@ fn build_image(funcs: &[Vec<u16>], cases: &[[u32; 4]]) -> Image {
 // QEMU
 // ------------------------------------------------------------------------------------------------
 
-/// `machine` is QEMU's `-M`/`-cpu` arguments; each result is printed as `letters` letters A-P (a nibble each).
-pub(super) fn run_qemu(command: &str, image: &[u8], outputs: usize, machine: &[&str], letters: usize) -> Result<Vec<u64>, String> {
+/// `machine` is QEMU's `-M`/`-cpu` arguments and `load` the arguments that load the image (`{}` is its path). Each result is printed as `letters` letters A-P (a nibble each).
+pub(super) fn run_qemu(
+    command: &str,
+    image: &[u8],
+    outputs: usize,
+    machine: &[&str],
+    load: &str,
+    letters: usize,
+) -> Result<Vec<u64>, String> {
     use std::io::Read;
     let mut parts = command.split_whitespace();
     let program = parts.next().ok_or("empty PARANOIA_QEMU")?;
@@ -477,7 +484,8 @@ pub(super) fn run_qemu(command: &str, image: &[u8], outputs: usize, machine: &[&
     let mut child = std::process::Command::new(program)
         .args(parts)
         .args(machine)
-        .args(["-kernel", &path, "-display", "none", "-monitor", "none", "-serial", "stdio"])
+        .args(load.replace("{}", &path).split_whitespace())
+        .args(["-display", "none", "-monitor", "none", "-serial", "stdio"])
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
@@ -1282,12 +1290,18 @@ mod tests {
             if let Ok(keep) = std::env::var("PARANOIA_QEMU_KEEP") {
                 std::fs::write(keep, &image.bytes).unwrap();
             }
-            let expect: Vec<u32> =
-                run_qemu(&std::env::var("PARANOIA_QEMU").unwrap(), &image.bytes, chunk.len() * cases.len(), &["-M", "lm3s6965evb"], 8)
-                    .expect("QEMU")
-                    .into_iter()
-                    .map(|w| w as u32)
-                    .collect();
+            let expect: Vec<u32> = run_qemu(
+                &std::env::var("PARANOIA_QEMU").unwrap(),
+                &image.bytes,
+                chunk.len() * cases.len(),
+                &["-M", "lm3s6965evb"],
+                "-kernel {}",
+                8,
+            )
+            .expect("QEMU")
+            .into_iter()
+            .map(|w| w as u32)
+            .collect();
             let mut bin = crate::Binary::load_raw("qemu.bin", image.bytes.clone(), &opts).unwrap();
             bin.analyze();
             for (fi, &addr) in image.funcs.iter().enumerate() {

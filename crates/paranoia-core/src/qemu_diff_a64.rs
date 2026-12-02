@@ -284,17 +284,18 @@ impl Gen<'_> {
 }
 
 // ------------------------------------------------------------------------------------------------
-// The image: the driver first (QEMU starts at the load address), then the print routine, the inputs, the functions
+// The image: the driver first (the CPU starts at the load address), then the print routine, the inputs, the functions
 // ------------------------------------------------------------------------------------------------
 
-// QEMU puts its own boot stub at 0x40000000 and loads a raw kernel at 0x40080000.
-const BASE: u64 = 0x4008_0000;
+// The image is loaded with QEMU's generic loader device at this address (the device tree sits at 0x40000000;
+// `-kernel` with a raw binary behaves differently between QEMU versions) and the CPU starts there.
+const BASE: u64 = 0x4100_0000;
 const PRINT: u32 = 0x1_0000;
 const TABLE: u32 = 0x1_1000;
 const FUNCS: u32 = 0x1_2000;
 const STRIDE: u32 = 0x800;
-const BUF: u64 = 0x4010_0000;
-const STACK: u64 = 0x4020_0000;
+const BUF: u64 = 0x4200_0000;
+const STACK: u64 = 0x4210_0000;
 const UART: u64 = 0x0900_0000;
 
 struct Image {
@@ -461,6 +462,7 @@ mod tests {
                 &image.bytes,
                 chunk.len() * cases.len(),
                 &["-M", "virt", "-cpu", "cortex-a57"],
+                "-device loader,file={},addr=0x41000000,cpu-num=0",
                 16,
             )
             .expect("QEMU");
