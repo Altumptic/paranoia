@@ -481,17 +481,35 @@ pub(super) fn run_qemu(
         let (drive, rest) = path.split_at(1);
         path = format!("/mnt/{}{}", drive.to_lowercase(), &rest[1..]);
     }
+    let debug = std::env::var_os("PARANOIA_QEMU_DEBUG").is_some();
     let mut child = std::process::Command::new(program)
         .args(parts)
         .args(machine)
         .args(load.replace("{}", &path).split_whitespace())
         .args(["-display", "none", "-monitor", "none", "-serial", "stdio"])
+        .args(if debug { vec!["-d", "int,guest_errors,unimp"] } else { vec![] })
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
         .spawn()
         .map_err(|e| format!("cannot start {program}: {e}"))?;
     let mut out = child.stdout.take().unwrap();
+    // QEMU's own messages: kept for the failure report (`PARANOIA_QEMU_DEBUG=1` also asks it to log exceptions).
+    let mut err_pipe = child.stderr.take().unwrap();
+    let err_log = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+    let err_log2 = err_log.clone();
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 4096];
+        while let Ok(n) = err_pipe.read(&mut buf) {
+            if n == 0 {
+                break;
+            }
+            let mut log = err_log2.lock().unwrap();
+            if log.len() < 4096 {
+                log.extend_from_slice(&buf[..n]);
+            }
+        }
+    });
     let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
     std::thread::spawn(move || {
         let mut buf = [0u8; 4096];
@@ -520,7 +538,8 @@ pub(super) fn run_qemu(
         words.push(line.iter().fold(0u64, |a, b| a << 4 | u64::from(b - b'A')));
     }
     if words.len() < outputs {
-        return Err(format!("QEMU printed {} of {outputs} results", words.len()));
+        let log = String::from_utf8_lossy(&err_log.lock().unwrap()).chars().take(1500).collect::<String>();
+        return Err(format!("QEMU printed {} of {outputs} results; its messages: {log:?}", words.len()));
     }
     Ok(words)
 }
