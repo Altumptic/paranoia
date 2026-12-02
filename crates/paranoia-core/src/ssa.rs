@@ -536,6 +536,9 @@ impl Expr {
                     _ => return None,
                 }
             }
+            // The width casts of 32-bit forms on a 64-bit CPU: zero- and sign-extension of the low 32 bits.
+            Expr::Un("(unsigned)", a) => a.eval(consts, bits)? & 0xffff_ffff,
+            Expr::Un("(int)", a) => i64::from(a.eval(consts, bits)? as i32),
             Expr::Un("-", a) => w(a.eval(consts, bits)?.wrapping_neg()),
             Expr::Un("~", a) => w(!a.eval(consts, bits)?),
             _ => return None,

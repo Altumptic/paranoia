@@ -65,6 +65,20 @@ fn ldst(size: u32, opc: u32, rt: u32, rn: u32, slot: u32) -> u32 {
 fn ldp_stp(load: bool, rt: u32, rt2: u32, rn: u32, byte_off: i32) -> u32 {
     (if load { 0xA940_0000 } else { 0xA900_0000 }) | (((byte_off / 8) as u32) & 0x7f) << 15 | rt2 << 10 | rn << 5 | rt
 }
+/// The 32-bit (`w`) form of a data-processing encoding: `sf` cleared.
+fn w(inst: u32) -> u32 {
+    inst & 0x7fff_ffff
+}
+fn ubfm_w(rd: u32, rn: u32, immr: u32, imms: u32) -> u32 {
+    0x5300_0000 | immr << 16 | imms << 10 | rn << 5 | rd
+}
+fn sbfm_w(rd: u32, rn: u32, immr: u32, imms: u32) -> u32 {
+    0x1300_0000 | immr << 16 | imms << 10 | rn << 5 | rd
+}
+/// `lslv`/`lsrv`/`asrv` (op 0, 1, 2): shift by a register.
+fn shift_reg(op: u32, rd: u32, rn: u32, rm: u32) -> u32 {
+    0x9AC0_2000 | op << 10 | rm << 16 | rn << 5 | rd
+}
 const RET: u32 = 0xD65F_03C0;
 const STP_FRAME: u32 = 0xA9BF_7BFD; // stp x29, x30, [sp, #-16]!
 const LDP_FRAME: u32 = 0xA8C1_7BFD; // ldp x29, x30, [sp], #16
@@ -114,6 +128,9 @@ impl Gen<'_> {
     }
 
     fn plain(&mut self) -> Vec<u32> {
+        if self.rng.chance(40) {
+            return self.plain_w();
+        }
         let (rd, rn, rm) = (self.dst(), self.src(), self.src());
         let (shift, amt) = if self.rng.chance(35) { (self.rng.below(3) as u32, 1 + self.rng.below(63) as u32) } else { (0, 0) };
         match self.rng.below(100) {
@@ -166,17 +183,64 @@ impl Gen<'_> {
         }
     }
 
+    /// A 32-bit (`w`) form, or a register shift (either width): the instructions whose width the pseudocode must say.
+    fn plain_w(&mut self) -> Vec<u32> {
+        let (rd, rn, rm) = (self.dst(), self.src(), self.src());
+        let (shift, amt) = if self.rng.chance(35) { (self.rng.below(3) as u32, 1 + self.rng.below(31) as u32) } else { (0, 0) };
+        match self.rng.below(100) {
+            0..=5 => vec![w(movz(rd, self.rng.next() as u32, self.rng.below(2) as u32))],
+            6..=8 => vec![w(movk(rd, self.rng.next() as u32, self.rng.below(2) as u32))],
+            9..=18 => vec![w(add_sub_reg(self.rng.chance(50), false, rd, rn, rm, shift, amt))],
+            19..=24 => vec![w(add_sub_imm(self.rng.chance(50), false, rd, rn, self.rng.below(4096) as u32))],
+            25..=34 => {
+                let (opc, n) = [(0, false), (1, false), (2, false), (0, true), (1, true), (2, true)][self.rng.below(6)];
+                vec![w(logic_reg(opc, n, rd, rn, rm, shift, amt))]
+            }
+            35..=43 => {
+                let n = 1 + self.rng.below(31) as u32;
+                vec![match self.rng.below(3) {
+                    0 => ubfm_w(rd, rn, 32 - n, 31 - n), // lsl
+                    1 => ubfm_w(rd, rn, n, 31),          // lsr
+                    _ => sbfm_w(rd, rn, n, 31),          // asr
+                }]
+            }
+            44..=50 => {
+                // ubfx, sbfx, uxtb, uxth, sxtb, sxth
+                let (lsb, width) = [(0, 8), (0, 16), (self.rng.below(16) as u32, 1 + self.rng.below(16) as u32)][self.rng.below(3)];
+                vec![if self.rng.chance(50) { ubfm_w(rd, rn, lsb, lsb + width - 1) } else { sbfm_w(rd, rn, lsb, lsb + width - 1) }]
+            }
+            51..=56 => vec![w(madd(self.rng.chance(30), rd, rn, rm, if self.rng.chance(50) { XZR } else { self.src() }))],
+            57..=60 => vec![w(div(self.rng.chance(50), rd, rn, rm))],
+            61..=63 => vec![w(add_sub_reg(true, false, rd, XZR, rm, 0, 0))],
+            64..=65 => vec![w(logic_reg(1, true, rd, XZR, rm, 0, 0))],
+            66..=67 => vec![w(logic_reg(1, false, rd, XZR, rm, 0, 0))],
+            // shifts by a register, in both widths: the amount is taken modulo the width
+            68..=84 => {
+                let inst = shift_reg(self.rng.below(3) as u32, rd, rn, rm);
+                vec![if self.rng.chance(50) { w(inst) } else { inst }]
+            }
+            // sign-extending loads into a w register
+            85..=92 => vec![ldst(self.rng.below(2) as u32, 3, rd, 3, self.rng.below(8) as u32)],
+            // loads into a w register (zero-extended), and stores of the low half of a register
+            _ => vec![ldst(2, 1, rd, 3, self.rng.below(8) as u32)],
+        }
+    }
+
     /// A compare (or a flag-setting instruction) and the conditions that may follow it.
     fn test(&mut self) -> (Vec<u32>, Vec<u32>) {
         let rn = self.src();
+        let narrow = self.rng.chance(40);
+        let to_w = |inst: u32| if narrow { w(inst) } else { inst };
+        let no_sign =
+            |conds: &[u32]| -> Vec<u32> { conds.iter().copied().filter(|c| !narrow || (*c != COND_MI && *c != COND_PL)).collect() };
         match self.rng.below(5) {
-            0 => (vec![add_sub_imm(true, true, XZR, rn, self.rng.below(4096) as u32)], ALL_CONDS.to_vec()),
-            1 | 2 => (vec![add_sub_reg(true, true, XZR, rn, self.src(), 0, 0)], ALL_CONDS.to_vec()),
-            3 => (vec![logic_reg(3, false, XZR, rn, self.src(), 0, 0)], vec![COND_EQ, COND_NE, COND_MI, COND_PL]),
+            0 => (vec![to_w(add_sub_imm(true, true, XZR, rn, self.rng.below(4096) as u32))], no_sign(&ALL_CONDS)),
+            1 | 2 => (vec![to_w(add_sub_reg(true, true, XZR, rn, self.src(), 0, 0))], no_sign(&ALL_CONDS)),
+            3 => (vec![to_w(logic_reg(3, false, XZR, rn, self.src(), 0, 0))], vec![COND_EQ, COND_NE, COND_MI, COND_PL]),
             _ => {
                 let rd = self.dst();
                 let m = self.src();
-                (vec![add_sub_reg(self.rng.chance(50), true, rd, rn, m, 0, 0)], vec![COND_EQ, COND_NE, COND_MI, COND_PL])
+                (vec![to_w(add_sub_reg(self.rng.chance(50), true, rd, rn, m, 0, 0))], vec![COND_EQ, COND_NE, COND_MI, COND_PL])
             }
         }
     }
@@ -211,9 +275,10 @@ impl Gen<'_> {
                     let n = 1 + self.rng.below(3);
                     let body = self.block(n, depth - 1);
                     let rt = self.src();
-                    code.push(match self.rng.below(3) {
+                    code.push(match self.rng.below(4) {
                         0 => cbz(false, rt, body.len()),
                         1 => cbz(true, rt, body.len()),
+                        2 => w(cbz(self.rng.chance(50), rt, body.len())),
                         _ => tbz(self.rng.chance(50), rt, self.rng.below(64) as u32, body.len()),
                     });
                     code.extend(body);
@@ -380,7 +445,9 @@ mod tests {
     use super::*;
     use crate::firmware::RawOptions;
 
-    const NOP: u32 = 0xD503_201F;
+    /// What the shrinker puts in place of an instruction: `mov x10, x10` (a `nop` would look like padding to the
+    /// function scan, which then cuts the function in pieces).
+    const NOP: u32 = 0xAA0A_03EA;
 
     #[test]
     fn the_encoders_match_the_disassembler() {
@@ -400,7 +467,14 @@ mod tests {
         assert_eq!(text(cbz(true, 4, 2)), "cbnz x4, $+0xc");
         assert_eq!(text(ldp_stp(true, 0, 1, 3, 16)), "ldp x0, x1, [x3, #0x10]");
         assert_eq!(text(movz(5, 0x1234, 1)), "mov x5, #0x12340000");
-        assert_eq!(text(NOP), "nop");
+        assert_eq!(text(NOP), "mov x10, x10");
+        assert_eq!(text(w(add_sub_reg(false, false, 0, 1, 2, 0, 0))), "add w0, w1, w2");
+        assert_eq!(text(ubfm_w(0, 1, 3, 31)), "lsr w0, w1, #0x3");
+        assert_eq!(text(sbfm_w(0, 1, 0, 7)), "sxtb w0, w1");
+        assert_eq!(text(shift_reg(0, 0, 1, 2)), "lsl x0, x1, x2");
+        assert_eq!(text(w(shift_reg(2, 0, 1, 2))), "asr w0, w1, w2");
+        assert_eq!(text(w(cbz(true, 4, 2))), "cbnz w4, $+0xc");
+        assert_eq!(text(ldst(1, 3, 1, 3, 1)), "ldrsh w1, [x3, #0x2]");
     }
 
     /// What running one function in QEMU and as pseudocode gave.
@@ -503,6 +577,18 @@ mod tests {
                         outcome =
                             Outcome::Differ { detail: format!("case {ci} {case:x?}: machine {want:#x}, C {got:x?}"), lines: lines.clone() };
                         break;
+                    }
+                }
+                if matches!(outcome, Outcome::Differ { .. }) && std::env::var_os("PARANOIA_QEMU_SSA").is_some() {
+                    if let Some(s) = bin.ssa(addr) {
+                        eprintln!(
+                            "SSA of the function at {addr:#x}:
+{}",
+                            s.lines.iter().map(|l| l.tokens.iter().map(|t| t.t.as_str()).collect::<String>()).collect::<Vec<_>>().join(
+                                "
+"
+                            )
+                        );
                     }
                 }
                 out.push((outcome, void));

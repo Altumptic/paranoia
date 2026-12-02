@@ -225,7 +225,11 @@ impl Gen<'_> {
                     out.push(tok("(", TokenKind::Punct));
                 }
                 // A logical shift right on an `int` would be arithmetic in C: say it is unsigned.
-                if *op == "/u" || (*op == ">>" && !matches!(**a, Expr::Const(c) if c >= 0)) {
+                if *op == "/u"
+                    || (*op == ">>"
+                        && !matches!(**a, Expr::Const(c) if c >= 0)
+                        && !matches!(&**a, Expr::Bin("&", _, m) if matches!(**m, Expr::Const(0xffff_ffff))))
+                {
                     out.push(tok(self.unsigned_cast(), TokenKind::Keyword));
                 }
                 // An arithmetic shift of an expression that mentions a literal like 0xd81b0000 would be logical in C,
@@ -409,12 +413,19 @@ impl Gen<'_> {
         match setter.map(|s| &s.kind) {
             Some(Kind::Flags { test: false, a, b }) => {
                 if let Some((o, unsigned)) = op(cc) {
-                    if unsigned {
+                    // `cmp w0, w1` stores sign-extended values; an unsigned condition reads them as `(unsigned)`.
+                    let retype = |e: &Expr| match e {
+                        Expr::Un("(int)", x) => Expr::Un("(unsigned)", x.clone()),
+                        e => e.clone(),
+                    };
+                    let w32 = matches!(a, Expr::Un("(int)", _)) && matches!(b, Expr::Un("(int)", _) | Expr::Const(_));
+                    let (a, b) = if unsigned && w32 { (retype(a), retype(b)) } else { (a.clone(), b.clone()) };
+                    if unsigned && !w32 {
                         out.push(tok(self.unsigned_cast(), TokenKind::Keyword));
                     }
                     // In a signed comparison a 32-bit constant with the top bit set is negative: `x >= 0xffffffcc`
                     // would be unsigned in C.
-                    let (a, b) = if unsigned { (a.clone(), b.clone()) } else { (self.signed_operand(a), self.signed_operand(b)) };
+                    let (a, b) = if unsigned { (a, b) } else { (self.signed_operand(&a), self.signed_operand(&b)) };
                     if !unsigned && self.has_big_const(&a) && !matches!(a, Expr::Const(_)) {
                         out.push(tok(self.signed_cast(), TokenKind::Keyword));
                     }
@@ -435,9 +446,9 @@ impl Gen<'_> {
                         // `(int)` binds to what follows: write the subtraction as an int
                         out.insert(0, tok(self.signed_cast(), TokenKind::Keyword));
                     }
-                    self.expr(&a, false, &mut out);
+                    self.operand(&a, &mut out);
                     out.push(tok(" - ", TokenKind::Punct));
-                    self.expr(&b, false, &mut out);
+                    self.operand(&b, &mut out);
                     out.push(tok(if cc == "s" { ") < 0" } else { ") >= 0" }, TokenKind::Punct));
                     return out;
                 }
@@ -459,19 +470,19 @@ impl Gen<'_> {
                         out.push(tok(self.signed_cast(), TokenKind::Keyword));
                     }
                     if same {
-                        self.expr(a, false, &mut out);
+                        self.operand(a, &mut out);
                     } else {
                         out.push(tok("(", TokenKind::Punct));
-                        self.expr(a, false, &mut out);
+                        self.operand(a, &mut out);
                         out.push(tok(" & ", TokenKind::Punct));
-                        self.expr(b, false, &mut out);
+                        self.operand(b, &mut out);
                         out.push(tok(")", TokenKind::Punct));
                     }
                     out.push(tok(r, TokenKind::Punct));
                     return out;
                 }
             }
-            Some(Kind::Assign { def, ver, .. }) if *def != RSP => {
+            Some(Kind::Assign { def, ver, width, .. }) if *def != RSP => {
                 let rel = match cc {
                     "e" => Some(" == 0"),
                     "ne" => Some(" != 0"),
@@ -480,7 +491,10 @@ impl Gen<'_> {
                     _ => None,
                 };
                 if let Some(r) = rel {
-                    if matches!(cc, "s" | "ns") && self.has_big_const(&Expr::Use(*def, *ver)) {
+                    if matches!(cc, "s" | "ns") && *width == 32 && self.f.isa == Isa::A64 {
+                        // a `w` result sits zero-extended in the register: its sign is bit 31
+                        out.push(tok("(int)", TokenKind::Keyword));
+                    } else if matches!(cc, "s" | "ns") && self.has_big_const(&Expr::Use(*def, *ver)) {
                         out.push(tok(self.signed_cast(), TokenKind::Keyword));
                     }
                     self.expr(&Expr::Use(*def, *ver), false, &mut out);
