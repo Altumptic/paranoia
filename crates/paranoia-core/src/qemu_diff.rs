@@ -15,18 +15,18 @@ use std::collections::HashMap;
 // A small deterministic generator
 // ------------------------------------------------------------------------------------------------
 
-struct Rng(u64);
+pub(super) struct Rng(pub u64);
 impl Rng {
-    fn next(&mut self) -> u64 {
+    pub(super) fn next(&mut self) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         self.0
     }
-    fn below(&mut self, n: usize) -> usize {
+    pub(super) fn below(&mut self, n: usize) -> usize {
         (self.next() % n.max(1) as u64) as usize
     }
-    fn chance(&mut self, percent: usize) -> bool {
+    pub(super) fn chance(&mut self, percent: usize) -> bool {
         self.below(100) < percent
     }
 }
@@ -458,13 +458,22 @@ fn build_image(funcs: &[Vec<u16>], cases: &[[u32; 4]]) -> Image {
 // QEMU
 // ------------------------------------------------------------------------------------------------
 
-fn run_qemu(image: &[u8], outputs: usize) -> Result<Vec<u32>, String> {
+/// `machine` is QEMU's `-M`/`-cpu` arguments and `load` the arguments that load the image (`{}` is its path). Each result is printed as `letters` letters A-P (a nibble each).
+pub(super) fn run_qemu(
+    command: &str,
+    image: &[u8],
+    outputs: usize,
+    machine: &[&str],
+    load: &str,
+    letters: usize,
+) -> Result<Vec<u64>, String> {
     use std::io::Read;
-    let cmd = std::env::var("PARANOIA_QEMU").map_err(|_| "PARANOIA_QEMU is not set".to_string())?;
-    let mut parts = cmd.split_whitespace();
+    let mut parts = command.split_whitespace();
     let program = parts.next().ok_or("empty PARANOIA_QEMU")?;
     let dir = std::env::var("PARANOIA_QEMU_DIR").map(std::path::PathBuf::from).unwrap_or_else(|_| std::env::temp_dir());
-    let file = dir.join(format!("paranoia-qemu-{}.bin", std::process::id()));
+    // one file per call: the comparisons run in parallel threads of one process
+    static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let file = dir.join(format!("paranoia-qemu-{}-{}.bin", std::process::id(), COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     std::fs::write(&file, image).map_err(|e| e.to_string())?;
     let mut path = file.to_string_lossy().replace('\\', "/");
     if std::env::var_os("PARANOIA_QEMU_WSL").is_some() {
@@ -472,15 +481,35 @@ fn run_qemu(image: &[u8], outputs: usize) -> Result<Vec<u32>, String> {
         let (drive, rest) = path.split_at(1);
         path = format!("/mnt/{}{}", drive.to_lowercase(), &rest[1..]);
     }
+    let debug = std::env::var_os("PARANOIA_QEMU_DEBUG").is_some();
     let mut child = std::process::Command::new(program)
         .args(parts)
-        .args(["-M", "lm3s6965evb", "-kernel", &path, "-display", "none", "-monitor", "none", "-serial", "stdio"])
+        .args(machine)
+        .args(load.replace("{}", &path).split_whitespace())
+        .args(["-display", "none", "-monitor", "none", "-serial", "stdio"])
+        .args(if debug { vec!["-d", "int,guest_errors,unimp"] } else { vec![] })
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
         .spawn()
         .map_err(|e| format!("cannot start {program}: {e}"))?;
     let mut out = child.stdout.take().unwrap();
+    // QEMU's own messages: kept for the failure report (`PARANOIA_QEMU_DEBUG=1` also asks it to log exceptions).
+    let mut err_pipe = child.stderr.take().unwrap();
+    let err_log = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+    let err_log2 = err_log.clone();
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 4096];
+        while let Ok(n) = err_pipe.read(&mut buf) {
+            if n == 0 {
+                break;
+            }
+            let mut log = err_log2.lock().unwrap();
+            if log.len() < 4096 {
+                log.extend_from_slice(&buf[..n]);
+            }
+        }
+    });
     let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
     std::thread::spawn(move || {
         let mut buf = [0u8; 4096];
@@ -503,36 +532,88 @@ fn run_qemu(image: &[u8], outputs: usize) -> Result<Vec<u32>, String> {
     let mut words = Vec::new();
     for line in text.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
         let line: Vec<u8> = line.iter().copied().filter(|b| b.is_ascii_uppercase()).collect();
-        if line.len() != 8 {
+        if line.len() != letters {
             return Err(format!("bad output line {:?}", String::from_utf8_lossy(&line)));
         }
-        words.push(line.iter().fold(0u32, |a, b| a << 4 | u32::from(b - b'A')));
+        words.push(line.iter().fold(0u64, |a, b| a << 4 | u64::from(b - b'A')));
     }
     if words.len() < outputs {
-        return Err(format!("QEMU printed {} of {outputs} results", words.len()));
+        let log = String::from_utf8_lossy(&err_log.lock().unwrap()).chars().take(1500).collect::<String>();
+        return Err(format!("QEMU printed {} of {outputs} results; its messages: {log:?}", words.len()));
     }
     Ok(words)
 }
 
 // ------------------------------------------------------------------------------------------------
-// An interpreter for the C the generator writes
+// An interpreter for the C the generator writes (32- and 64-bit integers, C's conversion rules)
 // ------------------------------------------------------------------------------------------------
 
-/// A 32-bit value with C's signedness: comparisons, `>>` and `/` depend on it.
+/// A C integer: its bits (zero-extended to `w`), its width (32 or 64) and signedness. Comparisons, `>>`, `/` and
+/// widening depend on the signedness.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct V {
-    v: u32,
+pub(super) struct V {
+    pub v: u64,
+    pub w: u8,
+    pub unsigned: bool,
+}
+
+impl V {
+    fn new(v: u64, w: u8, unsigned: bool) -> V {
+        V { v: if w == 32 { v & 0xffff_ffff } else { v }, w, unsigned }
+    }
+    fn int(v: i64) -> V {
+        V::new(v as u64, 32, false)
+    }
+    fn signed(self) -> i64 {
+        if self.w == 32 {
+            self.v as u32 as i32 as i64
+        } else {
+            self.v as i64
+        }
+    }
+    /// The value converted to another integer type: widening extends by this value's own signedness.
+    pub(super) fn conv(self, w: u8, unsigned: bool) -> V {
+        let wide = if self.unsigned || self.w >= w { self.v } else { self.signed() as u64 };
+        V::new(wide, w, unsigned)
+    }
+}
+
+/// A C type as the generator spells it: width, signedness, and for `uint8_t`/`uint16_t` the number of bits kept
+/// (the result promotes to `int`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct CT {
+    w: u8,
     unsigned: bool,
+    narrow: Option<u8>,
+}
+
+const TYPE_WORDS: [&str; 17] = [
+    "int", "unsigned", "uint8_t", "uint16_t", "uint32_t", "uint64_t", "int8_t", "int16_t", "int32_t", "int64_t", "size_t", "__int64",
+    "long", "short", "char", "const", "signed",
+];
+
+fn ctype(words: &[&str]) -> CT {
+    let has = |w: &str| words.contains(&w);
+    let wide = has("__int64") || has("int64_t") || has("uint64_t") || has("size_t") || has("long");
+    let narrow = if has("uint8_t") || has("int8_t") || has("char") {
+        Some(8)
+    } else if has("uint16_t") || has("int16_t") || has("short") {
+        Some(16)
+    } else {
+        None
+    };
+    let unsigned = has("unsigned") || has("uint32_t") || has("uint64_t") || has("size_t");
+    CT { w: if wide { 64 } else { 32 }, unsigned: unsigned && narrow.is_none(), narrow }
 }
 
 #[derive(Debug, Clone)]
-enum E {
+pub(super) enum E {
     Num(V),
     Var(String),
     Un(char, Box<E>),
     Bin(String, Box<E>, Box<E>),
-    Cast(bool, Box<E>),
-    Load(u8, Box<E>),
+    Cast(CT, Box<E>),
+    Load(u8, bool, Box<E>),
 }
 
 fn tokenize(s: &str) -> Result<Vec<String>, String> {
@@ -568,8 +649,6 @@ struct P {
     t: Vec<String>,
     i: usize,
 }
-
-const TYPES: [&str; 9] = ["int", "unsigned", "uint8_t", "uint16_t", "uint32_t", "int8_t", "int16_t", "int32_t", "size_t"];
 
 impl P {
     fn peek(&self) -> Option<&str> {
@@ -608,8 +687,10 @@ impl P {
         }
         Ok(l)
     }
-    fn is_type_at(&self, i: usize) -> bool {
-        self.t.get(i).is_some_and(|t| TYPES.contains(&t.as_str()) || t == "const" || t == "char")
+    /// The type words starting at `i`: how many, and whether a `)` follows them.
+    fn type_run(&self, i: usize) -> (usize, bool) {
+        let n = self.t[i.min(self.t.len())..].iter().take_while(|t| TYPE_WORDS.contains(&t.as_str())).count();
+        (n, n > 0 && self.t.get(i + n).map(String::as_str) == Some(")"))
     }
     fn unary(&mut self) -> Result<E, String> {
         let Some(t) = self.peek().map(str::to_string) else { return Err("expression ends early".into()) };
@@ -624,24 +705,31 @@ impl P {
                 if !self.eat("(") {
                     return Err("a dereference needs a cast".into());
                 }
-                let ty = self.peek().ok_or("cast ends early")?.to_string();
-                self.i += 1;
+                let n = self.t[self.i..].iter().take_while(|t| TYPE_WORDS.contains(&t.as_str())).count();
+                let words: Vec<String> = self.t[self.i..self.i + n].to_vec();
+                self.i += n;
                 if !self.eat("*") || !self.eat(")") {
                     return Err("bad pointer cast".into());
                 }
-                let size = match ty.as_str() {
-                    "uint8_t" | "int8_t" => 1,
-                    "uint16_t" | "int16_t" => 2,
-                    "uint32_t" | "int32_t" | "unsigned" | "int" => 4,
-                    other => return Err(format!("unsupported pointer type {other}")),
+                let w: Vec<&str> = words.iter().map(String::as_str).collect();
+                let ty = ctype(&w);
+                let size = match ty.narrow {
+                    Some(b) => b / 8,
+                    None => ty.w / 8,
                 };
-                Ok(E::Load(size, Box::new(self.unary()?)))
+                Ok(E::Load(
+                    size,
+                    !ty.unsigned && ty.narrow.is_none() && words.iter().any(|x| x.starts_with("int")),
+                    Box::new(self.unary()?),
+                ))
             }
             "(" => {
-                if self.is_type_at(self.i + 1) && self.t.get(self.i + 2).map(String::as_str) == Some(")") {
-                    let unsigned = self.t[self.i + 1] != "int" && self.t[self.i + 1] != "int32_t";
-                    self.i += 3;
-                    return Ok(E::Cast(unsigned, Box::new(self.unary()?)));
+                let (n, closed) = self.type_run(self.i + 1);
+                if closed {
+                    let words: Vec<String> = self.t[self.i + 1..self.i + 1 + n].to_vec();
+                    let w: Vec<&str> = words.iter().map(String::as_str).collect();
+                    self.i += n + 2;
+                    return Ok(E::Cast(ctype(&w), Box::new(self.unary()?)));
                 }
                 self.i += 1;
                 let e = self.expr(1)?;
@@ -652,13 +740,34 @@ impl P {
             }
             _ => {
                 self.i += 1;
-                if let Some(h) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
+                let number = |v: u64, hex: bool| {
+                    // C's rule for a literal without a suffix: the first of int, (unsigned for hex), long, unsigned long that fits.
+                    if v <= 0x7fff_ffff {
+                        V::new(v, 32, false)
+                    } else if hex && v <= 0xffff_ffff {
+                        V::new(v, 32, true)
+                    } else if v <= i64::MAX as u64 {
+                        V::new(v, 64, false)
+                    } else {
+                        V::new(v, 64, true)
+                    }
+                };
+                // `LL` / `ULL`: a 64-bit literal
+                let (digits, long, ulong) = if let Some(d) = t.strip_suffix("ULL") {
+                    (d, true, true)
+                } else if let Some(d) = t.strip_suffix("LL") {
+                    (d, true, false)
+                } else {
+                    (t.as_str(), false, false)
+                };
+                let literal = |v: u64, hex: bool| if long { V::new(v, 64, ulong) } else { number(v, hex) };
+                if let Some(h) = digits.strip_prefix("0x").or_else(|| digits.strip_prefix("0X")) {
                     let v = u64::from_str_radix(h, 16).map_err(|_| format!("bad number {t}"))?;
-                    return Ok(E::Num(V { v: v as u32, unsigned: v > 0x7fff_ffff }));
+                    return Ok(E::Num(literal(v, true)));
                 }
-                if t.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-                    let v: u64 = t.parse().map_err(|_| format!("bad number {t}"))?;
-                    return Ok(E::Num(V { v: v as u32, unsigned: v > 0x7fff_ffff }));
+                if digits.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+                    let v: u64 = digits.parse().map_err(|_| format!("bad number {t}"))?;
+                    return Ok(E::Num(literal(v, false)));
                 }
                 if t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
                     return Ok(E::Var(t));
@@ -688,12 +797,14 @@ enum Op {
     Switch(E, Vec<(Vec<u32>, String)>),
 }
 
-struct Program {
+pub(super) struct Program {
     params: Vec<String>,
     code: Vec<Op>,
     labels: HashMap<String, usize>,
-    var_unsigned: HashMap<String, bool>,
-    returns_value: bool,
+    var_types: HashMap<String, CT>,
+    pub returns_value: bool,
+    /// Width of the declared return type (32 for `int`, 64 for `__int64`).
+    pub ret_w: u8,
 }
 
 enum Frame {
@@ -706,9 +817,15 @@ enum Frame {
     Body,
 }
 
-fn compile(lines: &[String]) -> Result<Program, String> {
-    let mut prog =
-        Program { params: Vec::new(), code: Vec::new(), labels: HashMap::new(), var_unsigned: HashMap::new(), returns_value: false };
+pub(super) fn compile(lines: &[String]) -> Result<Program, String> {
+    let mut prog = Program {
+        params: Vec::new(),
+        code: Vec::new(),
+        labels: HashMap::new(),
+        var_types: HashMap::new(),
+        returns_value: false,
+        ret_w: 32,
+    };
     let mut stack: Vec<Frame> = Vec::new();
     let mut cases: Vec<(Vec<u32>, String)> = Vec::new();
     let mut switch_op: Vec<usize> = Vec::new();
@@ -721,13 +838,16 @@ fn compile(lines: &[String]) -> Result<Program, String> {
             continue;
         }
         if !started {
-            // `int f(int a1, int a2)` / `void f()`
+            // `int f(int a1, int a2)` / `__int64 f(...)` / `void f()`
             if l.contains('(') && !l.ends_with(';') && l != "{" {
                 prog.returns_value = !l.starts_with("void");
+                prog.ret_w = if l.starts_with("__int64") { 64 } else { 32 };
                 let args = l.split_once('(').unwrap().1.trim_end_matches(')');
                 for a in args.split(',').map(str::trim).filter(|a| !a.is_empty()) {
-                    let name = a.rsplit([' ', '*']).next().unwrap().to_string();
-                    prog.var_unsigned.insert(name.clone(), !a.starts_with("int "));
+                    let words: Vec<&str> = a.split([' ', '*']).filter(|w| !w.is_empty()).collect();
+                    let name = words.last().ok_or("an empty parameter")?.to_string();
+                    let ty = ctype(&words[..words.len() - 1]);
+                    prog.var_types.insert(name.clone(), ty);
                     prog.params.push(name);
                 }
                 continue;
@@ -740,11 +860,13 @@ fn compile(lines: &[String]) -> Result<Program, String> {
         }
         let here = prog.code.len();
         if let Some(rest) = l.strip_suffix(';') {
-            // declarations
-            let first = rest.split_whitespace().next().unwrap_or("");
-            if TYPES.contains(&first) && !rest.contains('=') && !rest.contains('(') {
-                for v in rest[first.len()..].split(',').map(|v| v.trim().trim_start_matches('*')) {
-                    prog.var_unsigned.insert(v.to_string(), first != "int" && first != "int32_t");
+            // declarations: `__int64 v1, v2;`, `unsigned v3;`
+            let words: Vec<&str> = rest.split_whitespace().collect();
+            let n = words.iter().take_while(|w| TYPE_WORDS.contains(w)).count();
+            if n > 0 && !rest.contains('=') && !rest.contains('(') {
+                let ty = ctype(&words[..n]);
+                for v in words[n..].join(" ").split(',').map(|v| v.trim().trim_start_matches('*')) {
+                    prog.var_types.insert(v.to_string(), ty);
                 }
                 continue;
             }
@@ -794,7 +916,7 @@ fn compile(lines: &[String]) -> Result<Program, String> {
             let (lhs, rhs) = rest.split_once(" = ").ok_or_else(|| format!("unsupported statement: {l}"))?;
             if lhs.starts_with('*') {
                 let p = parse_expr(lhs)?;
-                let E::Load(size, addr) = p else { return Err(format!("bad store target {lhs}")) };
+                let E::Load(size, _, addr) = p else { return Err(format!("bad store target {lhs}")) };
                 prog.code.push(Op::Store(size, *addr, parse_expr(rhs)?));
             } else {
                 if !lhs.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
@@ -926,22 +1048,32 @@ fn compile(lines: &[String]) -> Result<Program, String> {
     Ok(prog)
 }
 
-#[derive(Default)]
-struct Memory(HashMap<u32, u8>);
+/// RAM the program may touch: reads and writes outside it are errors.
+pub(super) struct Memory {
+    range: std::ops::Range<u64>,
+    bytes: HashMap<u64, u8>,
+}
 
 impl Memory {
-    fn read(&self, addr: u32, size: u8) -> Result<u32, String> {
-        if !(RAM..RAM + 0x10000).contains(&addr) || !(RAM..RAM + 0x10000).contains(&addr.wrapping_add(size as u32 - 1)) {
-            return Err(format!("read outside RAM at {addr:#x}"));
-        }
-        Ok((0..size as u32).fold(0u32, |a, i| a | u32::from(*self.0.get(&(addr + i)).unwrap_or(&0)) << (8 * i)))
+    pub(super) fn new(start: u64, len: u64) -> Memory {
+        Memory { range: start..start + len, bytes: HashMap::new() }
     }
-    fn write(&mut self, addr: u32, size: u8, v: u32) -> Result<(), String> {
-        if !(RAM..RAM + 0x10000).contains(&addr) || !(RAM..RAM + 0x10000).contains(&addr.wrapping_add(size as u32 - 1)) {
-            return Err(format!("write outside RAM at {addr:#x}"));
+    fn check(&self, addr: u64, size: u8) -> Result<(), String> {
+        let last = addr.wrapping_add(size as u64 - 1);
+        if self.range.contains(&addr) && self.range.contains(&last) {
+            Ok(())
+        } else {
+            Err(format!("access outside RAM at {addr:#x}"))
         }
-        for i in 0..size as u32 {
-            self.0.insert(addr + i, (v >> (8 * i)) as u8);
+    }
+    fn read(&self, addr: u64, size: u8) -> Result<u64, String> {
+        self.check(addr, size)?;
+        Ok((0..size as u64).fold(0u64, |a, i| a | u64::from(*self.bytes.get(&(addr + i)).unwrap_or(&0)) << (8 * i)))
+    }
+    fn write(&mut self, addr: u64, size: u8, v: u64) -> Result<(), String> {
+        self.check(addr, size)?;
+        for i in 0..size as u64 {
+            self.bytes.insert(addr + i, (v >> (8 * i)) as u8);
         }
         Ok(())
     }
@@ -953,62 +1085,84 @@ fn eval(e: &E, vars: &HashMap<String, V>, mem: &Memory) -> Result<V, String> {
         E::Var(n) => *vars.get(n).ok_or_else(|| format!("read of {n} before it is set"))?,
         E::Un(op, a) => {
             let a = eval(a, vars, mem)?;
+            // integer promotion: narrower than int becomes int (everything here is at least 32 bits)
             match op {
-                '-' => V { v: a.v.wrapping_neg(), unsigned: a.unsigned },
-                '~' => V { v: !a.v, unsigned: a.unsigned },
-                _ => V { v: u32::from(a.v == 0), unsigned: false },
+                '-' => V::new(a.v.wrapping_neg(), a.w, a.unsigned),
+                '~' => V::new(!a.v, a.w, a.unsigned),
+                _ => V::int(i64::from(a.v == 0)),
             }
         }
-        E::Cast(unsigned, a) => V { v: eval(a, vars, mem)?.v, unsigned: *unsigned },
-        E::Load(size, a) => {
+        E::Cast(ty, a) => {
+            let a = eval(a, vars, mem)?;
+            match ty.narrow {
+                Some(bits) => V::new(a.v & ((1u64 << bits) - 1), 32, false),
+                None => a.conv(ty.w, ty.unsigned),
+            }
+        }
+        E::Load(size, signed, a) => {
             let addr = eval(a, vars, mem)?.v;
-            // uint32_t loads are unsigned; narrower ones promote to a signed int
-            V { v: mem.read(addr, *size)?, unsigned: *size == 4 }
+            let raw = mem.read(addr, *size)?;
+            match size {
+                // uint8_t / uint16_t promote to int
+                1 | 2 => V::new(raw, 32, false),
+                4 => V::new(raw, 32, !*signed),
+                _ => V::new(raw, 64, !*signed),
+            }
         }
         E::Bin(op, a, b) => {
             // && and || short-circuit
             if op == "&&" || op == "||" {
                 let x = eval(a, vars, mem)?.v != 0;
                 if (op == "&&" && !x) || (op == "||" && x) {
-                    return Ok(V { v: u32::from(x), unsigned: false });
+                    return Ok(V::int(i64::from(x)));
                 }
-                return Ok(V { v: u32::from(eval(b, vars, mem)?.v != 0), unsigned: false });
+                return Ok(V::int(i64::from(eval(b, vars, mem)?.v != 0)));
             }
             let (x, y) = (eval(a, vars, mem)?, eval(b, vars, mem)?);
-            let unsigned = x.unsigned || y.unsigned;
-            let (sx, sy) = (x.v as i32, y.v as i32);
-            let bool_v = |c: bool| V { v: u32::from(c), unsigned: false };
+            let bool_v = |c: bool| V::int(i64::from(c));
+            if op == "<<" || op == ">>" {
+                // The result has the type of the left operand; a count of its width or more is undefined.
+                if y.v >= x.w as u64 {
+                    return Err(format!("shift by {} is undefined in C", y.v));
+                }
+                let r = match (op.as_str(), x.unsigned) {
+                    ("<<", _) => x.v << y.v,
+                    (_, true) => x.v >> y.v,
+                    (_, false) => (x.signed() >> y.v) as u64,
+                };
+                return Ok(V::new(r, x.w, x.unsigned));
+            }
+            // the usual arithmetic conversions
+            let w = x.w.max(y.w);
+            let unsigned = if x.w == y.w {
+                x.unsigned || y.unsigned
+            } else if x.w > y.w {
+                x.unsigned
+            } else {
+                y.unsigned
+            };
+            let (x, y) = (x.conv(w, unsigned), y.conv(w, unsigned));
+            let (sx, sy) = (x.signed(), y.signed());
             match op.as_str() {
-                "+" => V { v: x.v.wrapping_add(y.v), unsigned },
-                "-" => V { v: x.v.wrapping_sub(y.v), unsigned },
-                "*" => V { v: x.v.wrapping_mul(y.v), unsigned },
+                "+" => V::new(x.v.wrapping_add(y.v), w, unsigned),
+                "-" => V::new(x.v.wrapping_sub(y.v), w, unsigned),
+                "*" => V::new(x.v.wrapping_mul(y.v), w, unsigned),
                 "/" | "%" => {
                     if y.v == 0 {
-                        // Undefined in C; a Cortex-M gives 0 (it does not trap unless told to).
-                        return Ok(V { v: 0, unsigned });
+                        // Undefined in C; the machine gives 0 (Cortex-M and AArch64 do not trap).
+                        return Ok(V::new(0, w, unsigned));
                     }
                     let r = match (unsigned, op.as_str()) {
                         (true, "/") => x.v / y.v,
                         (true, _) => x.v % y.v,
-                        (false, "/") => sx.wrapping_div(sy) as u32,
-                        (false, _) => sx.wrapping_rem(sy) as u32,
+                        (false, "/") => sx.wrapping_div(sy) as u64,
+                        (false, _) => sx.wrapping_rem(sy) as u64,
                     };
-                    V { v: r, unsigned }
+                    V::new(r, w, unsigned)
                 }
-                "&" => V { v: x.v & y.v, unsigned },
-                "|" => V { v: x.v | y.v, unsigned },
-                "^" => V { v: x.v ^ y.v, unsigned },
-                "<<" | ">>" => {
-                    if y.v >= 32 {
-                        return Err(format!("shift by {} is undefined in C", y.v));
-                    }
-                    let r = match (op.as_str(), x.unsigned) {
-                        ("<<", _) => x.v << y.v,
-                        (_, true) => x.v >> y.v,
-                        (_, false) => (sx >> y.v) as u32,
-                    };
-                    V { v: r, unsigned: x.unsigned }
-                }
+                "&" => V::new(x.v & y.v, w, unsigned),
+                "|" => V::new(x.v | y.v, w, unsigned),
+                "^" => V::new(x.v ^ y.v, w, unsigned),
                 "==" => bool_v(x.v == y.v),
                 "!=" => bool_v(x.v != y.v),
                 "<" => bool_v(if unsigned { x.v < y.v } else { sx < sy }),
@@ -1021,12 +1175,14 @@ fn eval(e: &E, vars: &HashMap<String, V>, mem: &Memory) -> Result<V, String> {
     })
 }
 
-/// Runs the program; returns its result (`None` for `return;`).
-fn run(p: &Program, args: &[u32], mem: &mut Memory) -> Result<Option<u32>, String> {
+/// Runs the program with `args` as its parameters (converted to their declared types); returns its result
+/// (`None` for `return;`).
+pub(super) fn run(p: &Program, args: &[u64], mem: &mut Memory) -> Result<Option<V>, String> {
     let mut vars: HashMap<String, V> = HashMap::new();
     for (k, name) in p.params.iter().enumerate() {
-        let unsigned = p.var_unsigned.get(name).copied().unwrap_or(false);
-        vars.insert(name.clone(), V { v: *args.get(k).ok_or("more parameters than inputs")?, unsigned });
+        let ty = p.var_types.get(name).copied().unwrap_or(CT { w: 32, unsigned: false, narrow: None });
+        let raw = *args.get(k).ok_or("more parameters than inputs")?;
+        vars.insert(name.clone(), V::new(raw, ty.w, ty.unsigned));
     }
     let (mut pc, mut steps) = (0usize, 0u32);
     while pc < p.code.len() {
@@ -1037,20 +1193,29 @@ fn run(p: &Program, args: &[u32], mem: &mut Memory) -> Result<Option<u32>, Strin
         match &p.code[pc] {
             Op::Assign(n, e) => {
                 let v = eval(e, &vars, mem)?;
-                let unsigned = p.var_unsigned.get(n).copied().unwrap_or(v.unsigned);
-                vars.insert(n.clone(), V { v: v.v, unsigned });
+                // A variable keeps its declared type: the value is converted to it.
+                let v = match p.var_types.get(n) {
+                    Some(ty) => match ty.narrow {
+                        Some(bits) => V::new(v.v & ((1u64 << bits) - 1), 32, false),
+                        None => v.conv(ty.w, ty.unsigned),
+                    },
+                    None => v,
+                };
+                vars.insert(n.clone(), v);
                 pc += 1;
             }
             Op::Store(size, a, e) => {
-                let (addr, v) = (eval(a, &vars, mem)?.v, eval(e, &vars, mem)?.v);
-                mem.write(addr, *size, v)?;
+                let (addr, v) = (eval(a, &vars, mem)?.v, eval(e, &vars, mem)?);
+                // Assigning to a `uint64_t` lvalue converts the value: an `int` is sign-extended.
+                let bits = if *size == 8 { v.conv(64, true).v } else { v.v };
+                mem.write(addr, *size, bits)?;
                 pc += 1;
             }
             Op::Jz(c, t) => pc = if eval(c, &vars, mem)?.v == 0 { *t } else { pc + 1 },
             Op::Jmp(t) => pc = *t,
-            Op::Ret(e) => return e.as_ref().map(|e| eval(e, &vars, mem).map(|v| v.v)).transpose(),
+            Op::Ret(e) => return e.as_ref().map(|e| eval(e, &vars, mem)).transpose(),
             Op::Switch(e, cases) => {
-                let x = eval(e, &vars, mem)?.v;
+                let x = eval(e, &vars, mem)?.v as u32;
                 match cases.iter().find(|(n, _)| n.contains(&x)) {
                     Some((_, l)) => pc = p.labels[l],
                     None => pc += 1,
@@ -1076,7 +1241,8 @@ mod tests {
 
     fn run_text(text: &str, args: &[u32]) -> Result<Option<u32>, String> {
         let lines: Vec<String> = text.lines().map(str::to_string).collect();
-        run(&compile(&lines)?, args, &mut Memory::default())
+        let args: Vec<u64> = args.iter().map(|a| u64::from(*a)).collect();
+        run(&compile(&lines)?, &args, &mut Memory::new(u64::from(RAM), 0x10000)).map(|r| r.map(|v| v.v as u32))
     }
 
     #[test]
@@ -1143,7 +1309,18 @@ mod tests {
             if let Ok(keep) = std::env::var("PARANOIA_QEMU_KEEP") {
                 std::fs::write(keep, &image.bytes).unwrap();
             }
-            let expect = run_qemu(&image.bytes, chunk.len() * cases.len()).expect("QEMU");
+            let expect: Vec<u32> = run_qemu(
+                &std::env::var("PARANOIA_QEMU").unwrap(),
+                &image.bytes,
+                chunk.len() * cases.len(),
+                &["-M", "lm3s6965evb"],
+                "-kernel {}",
+                8,
+            )
+            .expect("QEMU")
+            .into_iter()
+            .map(|w| w as u32)
+            .collect();
             let mut bin = crate::Binary::load_raw("qemu.bin", image.bytes.clone(), &opts).unwrap();
             bin.analyze();
             for (fi, &addr) in image.funcs.iter().enumerate() {
@@ -1176,12 +1353,13 @@ mod tests {
                 // The driver clears the buffer before every function and the cases run in order, so each function
                 // gets fresh memory that persists across its cases, on both sides.
                 let mut function_ok = true;
-                let mut mem = Memory::default();
+                let mut mem = Memory::new(u64::from(RAM), 0x10000);
                 let mut detail = String::new();
                 for (ci, case) in image.cases.iter().enumerate() {
                     let want = expect[fi * image.cases.len() + ci];
-                    let got = match run(&prog, &case[..], &mut mem) {
-                        Ok(Some(v)) => Some(v),
+                    let args: Vec<u64> = case.iter().map(|a| u64::from(*a)).collect();
+                    let got = match run(&prog, &args, &mut mem) {
+                        Ok(Some(v)) => Some(v.v as u32),
                         Ok(None) if !prog.returns_value => {
                             // The pseudocode says the function returns nothing: r0 was not written last, so the return
                             // value is a guess and not comparable; its memory effects still replay.

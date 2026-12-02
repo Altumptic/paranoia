@@ -1,5 +1,15 @@
 Full list of changes: [CHANGELOG.md](https://github.com/Altumptic/paranoia/blob/{{tag}}/CHANGELOG.md). Known limits: [README](https://github.com/Altumptic/paranoia/blob/{{tag}}/README.md#limits).
 
+## Release information
+
+| | |
+| --- | --- |
+| Channel | Early (0.y.z): only the latest release is supported |
+| PSB | PSB-C 1.1 (labels in [docs/PSB.md](https://github.com/Altumptic/paranoia/blob/{{tag}}/docs/PSB.md)) |
+| Version check | `paranoia --version` prints the version and the commit it was built from |
+| Stored formats | workspace and knowledge-base files carry a format number; a file from a newer version is refused, never rewritten |
+| Security | [SECURITY.md](https://github.com/Altumptic/paranoia/blob/{{tag}}/SECURITY.md) (supported versions, reporting) |
+
 ## Downloads
 
 | File | For |

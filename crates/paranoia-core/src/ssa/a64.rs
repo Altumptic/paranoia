@@ -78,10 +78,13 @@ fn src(op: &Operand) -> Option<Expr> {
         Operand::RegShift(style, amount, size, n) => {
             let base = reg(&Operand::Register(size, n))?;
             let by = Expr::Const(i64::from(amount));
+            let w = width(size);
             match style {
                 ShiftStyle::LSL if amount == 0 => base,
                 ShiftStyle::LSL => bin("<<", base, by),
+                ShiftStyle::LSR if w == 32 => bin(">>", zx32(base), by),
                 ShiftStyle::LSR => bin(">>", base, by),
+                ShiftStyle::ASR if w == 32 => bin(">>s", sx32(base), by),
                 ShiftStyle::ASR => bin(">>s", base, by),
                 // Extends: the value itself (scaled), which is what address arithmetic needs.
                 ShiftStyle::ROR => return None,
@@ -188,7 +191,47 @@ pub(crate) type Blocks = BTreeMap<u64, (Vec<(u64, Instruction)>, Vec<Edge>)>;
 /// One lifted statement: the kind and whether it sets the condition flags.
 type Lifted = Vec<(Kind, bool)>;
 
+/// The low 32 bits of `e`, zero-extended: what a `w` register holds after a write. Written as a 64-bit mask
+/// (`e & 0xffffffffLL`): a cast to `unsigned` would make the whole surrounding expression 32-bit in C.
+fn zx32(e: Expr) -> Expr {
+    match e {
+        Expr::Const(c) => Expr::Const(c & 0xffff_ffff),
+        e => Expr::Bin("&", Box::new(e), Box::new(Expr::Const(0xffff_ffff))),
+    }
+}
+
+/// Whether `e` is already a zero-extended 32-bit value.
+fn is_zx32(e: &Expr) -> bool {
+    matches!(e, Expr::Load(1..=4, _)) || matches!(e, Expr::Bin("&", _, m) if **m == Expr::Const(0xffff_ffff))
+}
+
+/// The low 32 bits of `e`, sign-extended (`(int)e`): how a `w` operand compares and shifts right.
+fn sx32(e: Expr) -> Expr {
+    match e {
+        Expr::Const(c) => Expr::Const(i64::from(c as i32)),
+        e => Expr::Un("(int)", Box::new(e)),
+    }
+}
+
+/// The width of a register operand (32 for `w`, 64 for `x`).
+fn op_width(op: &Operand) -> u8 {
+    match *op {
+        Operand::Register(s, _) | Operand::RegisterOrSP(s, _) => width(s),
+        _ => 64,
+    }
+}
+
 fn assign(def: Var, width: u8, expr: Expr) -> Kind {
+    // A `w` write clears the upper half; a load of up to 4 bytes is already that, and a constant is masked.
+    let expr = if width == 32 {
+        match expr {
+            Expr::Const(c) => Expr::Const(c & 0xffff_ffff),
+            e if is_zx32(&e) => e,
+            e => zx32(e),
+        }
+    } else {
+        expr
+    };
     Kind::Assign { def, ver: 0, expr, width }
 }
 
@@ -209,7 +252,7 @@ fn lift(i: &Instruction, ip: u64) -> Lifted {
         O::Bcc(c) => vec![(Kind::Branch { cond: cond(c).map(str::to_string), uses: Vec::new(), target: target(i, ip) }, false)],
         O::CBZ | O::CBNZ => match reg(&ops[0]) {
             Some(r) => vec![
-                (Kind::Flags { test: false, a: r, b: Expr::Const(0) }, true),
+                (Kind::Flags { test: false, a: if op_width(&ops[0]) == 32 { sx32(r) } else { r }, b: Expr::Const(0) }, true),
                 (
                     Kind::Branch {
                         cond: Some(if i.opcode == O::CBZ { "e" } else { "ne" }.into()),
@@ -291,14 +334,14 @@ fn lift(i: &Instruction, ip: u64) -> Lifted {
             let sets = matches!(i.opcode, O::ADDS | O::SUBS | O::ANDS | O::BICS);
             match (dst(&ops[0]), i.opcode) {
                 // cmp / tst: only the flags.
-                (None, O::SUBS) => vec![(Kind::Flags { test: false, a, b }, true)],
-                (None, O::ANDS) => vec![(Kind::Flags { test: true, a, b }, true)],
+                (None, O::SUBS) | (None, O::ANDS) => {
+                    let test = i.opcode == O::ANDS;
+                    // (the order of sign-extended values is the order of the 32-bit ones, signed or unsigned)
+                    let (a, b) = if op_width(&ops[0]) == 32 { (sx32(a), sx32(b)) } else { (a, b) };
+                    vec![(Kind::Flags { test, a, b }, true)]
+                }
                 (None, _) if sets => generic(),
                 (None, _) => Vec::new(),
-                // subs rd, rn, op2: the comparison for the branch, then the result.
-                (Some((d, w)), O::SUBS) => {
-                    vec![(Kind::Flags { test: false, a: a.clone(), b: b.clone() }, true), (assign(d, w, bin(op, a, b)), false)]
-                }
                 // mov rd, rm (orr rd, xzr, rm) and mov rd, sp (add rd, sp, #0).
                 (Some((d, w)), O::ORR) if a == Expr::Const(0) => vec![(assign(d, w, b), false)],
                 (Some((d, w)), O::ADD) if b == Expr::Const(0) => vec![(assign(d, w, a), false)],
@@ -307,12 +350,16 @@ fn lift(i: &Instruction, ip: u64) -> Lifted {
         }
         O::LSLV | O::LSRV | O::ASRV => match (dst(&ops[0]), src(&ops[1]), src(&ops[2])) {
             (Some((d, w)), Some(a), Some(b)) => {
-                let op = match i.opcode {
-                    O::LSLV => "<<",
-                    O::LSRV => ">>",
-                    _ => ">>s",
+                let (op, a) = match i.opcode {
+                    O::LSLV => ("<<", a),
+                    O::LSRV if w == 32 => (">>", zx32(a)),
+                    O::LSRV => (">>", a),
+                    _ if w == 32 => (">>s", sx32(a)),
+                    _ => (">>s", a),
                 };
-                vec![(assign(d, w, bin(op, a, b)), false)]
+                // the hardware uses the low 5 (w) or 6 (x) bits of the amount; C leaves a larger shift undefined
+                let amount = bin("&", b, Expr::Const(i64::from(w) - 1));
+                vec![(assign(d, w, bin(op, a, amount)), false)]
             }
             _ => generic(),
         },
@@ -321,15 +368,32 @@ fn lift(i: &Instruction, ip: u64) -> Lifted {
             (Some((d, w)), Some(a), Operand::Immediate(immr), Operand::Immediate(imms)) => {
                 let top = u32::from(w) - 1;
                 let (immr, imms) = (*immr, *imms);
+                // The source as the instruction sees it: a `w` register is its low 32 bits.
+                let unsigned_src = if w == 32 { zx32(a.clone()) } else { a.clone() };
                 let e = if imms == top {
-                    let op = if i.opcode == O::UBFM { ">>" } else { ">>s" };
+                    // lsr / asr (and mov, with a shift of 0)
                     if immr == 0 {
                         a
+                    } else if i.opcode == O::UBFM {
+                        bin(">>", unsigned_src, Expr::Const(immr.into()))
                     } else {
-                        bin(op, a, Expr::Const(immr.into()))
+                        bin(">>s", if w == 32 { sx32(a) } else { a }, Expr::Const(immr.into()))
                     }
                 } else if i.opcode == O::UBFM && imms + 1 == immr {
                     bin("<<", a, Expr::Const((top - imms).into()))
+                } else if imms >= immr {
+                    // ubfx / uxtb / uxth / sbfx / sxtb / sxth / sxtw: the field, at the bottom, zero- or sign-extended
+                    let bits = imms - immr + 1;
+                    let field = bin(
+                        "&",
+                        if immr == 0 { a } else { bin(">>", unsigned_src, Expr::Const(immr.into())) },
+                        Expr::Const(((1u64 << bits) - 1) as i64),
+                    );
+                    if i.opcode == O::UBFM {
+                        field
+                    } else {
+                        sign_extend(field, bits as u8, 64)
+                    }
                 } else {
                     return generic();
                 };
@@ -350,7 +414,14 @@ fn lift(i: &Instruction, ip: u64) -> Lifted {
             _ => generic(),
         },
         O::SDIV | O::UDIV => match (dst(&ops[0]), src(&ops[1]), src(&ops[2])) {
-            (Some((d, w)), Some(a), Some(b)) => vec![(assign(d, w, bin("/", a, b)), false)],
+            (Some((d, w)), Some(a), Some(b)) => {
+                let (a, b) = match (w, i.opcode) {
+                    (32, O::UDIV) => (zx32(a), zx32(b)),
+                    (32, _) => (sx32(a), sx32(b)),
+                    _ => (a, b),
+                };
+                vec![(assign(d, w, bin(if i.opcode == O::UDIV { "/u" } else { "/" }, a, b)), false)]
+            }
             _ => generic(),
         },
         O::NEG => match (dst(&ops[0]), src(&ops[1])) {
@@ -362,7 +433,12 @@ fn lift(i: &Instruction, ip: u64) -> Lifted {
         O::LDR | O::LDRB | O::LDRH | O::LDRSB | O::LDRSH | O::LDRSW | O::LDUR | O::LDURB | O::LDURH | O::LDURSB | O::LDURSH | O::LDURSW => {
             match (dst(&ops[0]), access_size(i.opcode, &ops[0]), mem(&ops[1], ip)) {
                 (Some((d, w)), Some(size), Some(m)) => {
-                    with_writeback(m, |addr| vec![(assign(d, w, Expr::Load(size, Box::new(addr))), false)])
+                    let signed = matches!(i.opcode, O::LDRSB | O::LDRSH | O::LDRSW | O::LDURSB | O::LDURSH | O::LDURSW);
+                    with_writeback(m, |addr| {
+                        let load = Expr::Load(size, Box::new(addr));
+                        // `ldrsb x0, [..]` sign-extends to 64 bits, `ldrsb w0, [..]` to 32 (then zero-extended)
+                        vec![(assign(d, w, if signed { sign_extend(load, size * 8, 64) } else { load }), false)]
+                    })
                 }
                 _ => generic(),
             }
@@ -389,6 +465,12 @@ fn lift(i: &Instruction, ip: u64) -> Lifted {
         },
         _ => generic(),
     }
+}
+
+/// The low `bits` bits of `e` sign-extended to the register width `w`: `(e << 56) >> 56` for a byte in an x register.
+fn sign_extend(e: Expr, bits: u8, w: u8) -> Expr {
+    let by = Expr::Const(i64::from(w - bits));
+    bin(">>s", bin("<<", e, by.clone()), by)
 }
 
 /// Wraps an access in its base-register updates; `access` gets the address to use.

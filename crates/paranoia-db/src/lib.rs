@@ -17,8 +17,30 @@ pub use knowledge::{Knowledge, KnowledgeStats, LearnStats, SourceInfo};
 
 const ANNOTATIONS: TableDefinition<'_, &str, &str> = TableDefinition::new("annotations");
 const RECENT: TableDefinition<'_, &str, &str> = TableDefinition::new("recent");
+const META: TableDefinition<'_, &str, u64> = TableDefinition::new("meta");
 
 const MAX_RECENT: usize = 30;
+
+/// The layout of the stored records. A file without a number is format 1 (every file written before the number
+/// existed has that layout); a file with a higher number was written by a newer Paranoia and is refused rather
+/// than read wrongly or rewritten. The number is raised, and a migration written, when a layout changes.
+pub const FORMAT: u64 = 1;
+const FORMAT_KEY: &str = "format";
+
+/// Checks the format number of an open database inside `tx`'s `meta` table, and stamps a file that has none.
+fn check_format(meta: &mut redb::Table<'_, &str, u64>, what: &str) -> Result<()> {
+    let stored = meta.get(FORMAT_KEY)?.map(|v| v.value());
+    match stored {
+        Some(found) if found > FORMAT => Err(Error::Db(format!(
+            "this {what} was written by a newer Paranoia (format {found}); this version reads format {FORMAT} and older. Update Paranoia; the file was not changed"
+        ))),
+        Some(_) => Ok(()),
+        None => {
+            meta.insert(FORMAT_KEY, FORMAT)?;
+            Ok(())
+        }
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -55,6 +77,8 @@ impl Store {
         let tx = db.begin_write()?;
         tx.open_table(ANNOTATIONS)?;
         tx.open_table(RECENT)?;
+        // A newer file is refused before anything is written (the transaction is dropped, not committed).
+        check_format(&mut tx.open_table(META)?, "workspace")?;
         tx.commit()?;
         Ok(Store { db })
     }
@@ -134,6 +158,42 @@ fn opened(v: &Value) -> f64 {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_file_from_a_newer_paranoia_is_refused_and_an_old_one_is_stamped() {
+        let dir = std::env::temp_dir().join(format!("paranoia-db-format-{}", std::process::id()));
+        let path = dir.join("workspace.redb");
+        {
+            // an old file: no number at all
+            let db = Database::create({
+                std::fs::create_dir_all(&dir).unwrap();
+                &path
+            })
+            .unwrap();
+            let tx = db.begin_write().unwrap();
+            tx.open_table(ANNOTATIONS).unwrap().insert("k", "{}").unwrap();
+            tx.commit().unwrap();
+        }
+        // opening stamps it and keeps its records
+        let s = Store::open(&path).unwrap();
+        assert!(s.annotations("k").unwrap().is_some());
+        drop(s);
+        // a file that says it is newer is refused, and left as it was
+        {
+            let db = Database::create(&path).unwrap();
+            let tx = db.begin_write().unwrap();
+            tx.open_table(META).unwrap().insert(FORMAT_KEY, FORMAT + 1).unwrap();
+            tx.commit().unwrap();
+        }
+        let e = Store::open(&path).err().expect("refused").to_string();
+        assert!(e.contains("newer Paranoia"), "{e}");
+        let db = Database::create(&path).unwrap();
+        let tx = db.begin_read().unwrap();
+        assert_eq!(tx.open_table(META).unwrap().get(FORMAT_KEY).unwrap().unwrap().value(), FORMAT + 1);
+        drop(tx);
+        drop(db);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn roundtrip() {

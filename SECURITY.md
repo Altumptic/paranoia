@@ -41,4 +41,10 @@ Good-faith research within the policy is covered by the safe harbor described at
 
 ## Supported versions
 
-Only the latest release receives security fixes (see [docs/RELEASING.md](docs/RELEASING.md) for versioning and why). A security fix ships as a patch release as soon as it is verified, with the advisory in the CHANGELOG. Releases are published at <https://github.com/Altumptic/paranoia/releases>; [docs/VERIFY.md](docs/VERIFY.md) shows how to check that a download is genuine.
+| Version | Channel | Security fixes |
+| --- | --- | --- |
+| 0.10.x | RC, Early (0.y.z) | yes: the latest release only |
+| 0.9.x | Early (0.y.z) | until 0.10.0 is final; then end of life |
+| older | Early (0.y.z) | end of life |
+
+Paranoia is in the Early channel (version 0.y.z): only the latest release receives security fixes (see [docs/RELEASING.md](docs/RELEASING.md) for versioning and why). A security fix ships as a patch release as soon as it is verified, with the advisory in the CHANGELOG. Releases are published at <https://github.com/Altumptic/paranoia/releases>; [docs/VERIFY.md](docs/VERIFY.md) shows how to check that a download is genuine.

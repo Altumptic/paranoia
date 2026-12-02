@@ -94,7 +94,7 @@ impl Knowledge {
         tx.open_multimap_table(BY_NAME)?;
         tx.open_table(BY_IDENTITY)?;
         tx.open_table(SOURCES)?;
-        tx.open_table(META)?;
+        crate::check_format(&mut tx.open_table(META)?, "function knowledge base")?;
         tx.commit()?;
         Ok(Knowledge { db })
     }
