@@ -226,6 +226,7 @@ fn propagate_constant(
     lines: &mut Vec<PseudoLine>,
     i: usize,
     fam: &str,
+    def_width: u32,
     expr: &[Token],
     labels: &HashMap<String, usize>,
     volatile: &[&str],
@@ -275,8 +276,15 @@ fn propagate_constant(
         let toks = std::mem::take(&mut lines[j].tokens);
         let mut new = Vec::with_capacity(toks.len());
         for t in toks {
-            if fam_of(&t).is_some_and(|f| f.0 == fam) {
-                new.extend(expr.iter().cloned());
+            if let Some((_, use_width)) = fam_of(&t).filter(|f| f.0 == fam) {
+                // A 32-bit write zero-extends: a negative 32-bit constant read as 64 bits is its unsigned value.
+                match (def_width, use_width, expr) {
+                    (32, 64, [n]) if parse_c_number(&n.t).is_some_and(|v| v < 0) => {
+                        let v = parse_c_number(&n.t).unwrap_or(0) as u32;
+                        new.push(Token { t: format!("{v:#x}"), k: TokenKind::Number });
+                    }
+                    _ => new.extend(expr.iter().cloned()),
+                }
             } else {
                 new.push(t);
             }
@@ -361,7 +369,7 @@ fn try_at(lines: &mut Vec<PseudoLine>, i: usize, labels: &HashMap<String, usize>
             || (t.k == TokenKind::Symbol && !(k > 0 && expr[k - 1].t.ends_with('&')))
     });
     if let [t] = expr.as_slice() {
-        if t.k == TokenKind::Number && propagate_constant(lines, i, &fam, &expr, labels, volatile) {
+        if t.k == TokenKind::Number && propagate_constant(lines, i, &fam, width, &expr, labels, volatile) {
             return true;
         }
     }

@@ -585,25 +585,40 @@ pub(super) struct CT {
     w: u8,
     unsigned: bool,
     narrow: Option<u8>,
+    /// `int8_t`, `int16_t`, `char`, `short` without `unsigned`: the kept bits are sign-extended.
+    narrow_signed: bool,
 }
 
-const TYPE_WORDS: [&str; 17] = [
+impl CT {
+    /// What an integer of a narrow type holds after promotion to `int`.
+    fn narrowed(self, v: u64, bits: u8) -> V {
+        let low = v & ((1u64 << bits) - 1);
+        if self.narrow_signed && low >> (bits - 1) != 0 {
+            V::new(low | !((1u64 << bits) - 1), 32, false)
+        } else {
+            V::new(low, 32, false)
+        }
+    }
+}
+
+const TYPE_WORDS: [&str; 20] = [
     "int", "unsigned", "uint8_t", "uint16_t", "uint32_t", "uint64_t", "int8_t", "int16_t", "int32_t", "int64_t", "size_t", "__int64",
-    "long", "short", "char", "const", "signed",
+    "long", "short", "char", "const", "signed", "__int8", "__int16", "__int32",
 ];
 
 fn ctype(words: &[&str]) -> CT {
     let has = |w: &str| words.contains(&w);
     let wide = has("__int64") || has("int64_t") || has("uint64_t") || has("size_t") || has("long");
-    let narrow = if has("uint8_t") || has("int8_t") || has("char") {
+    let narrow = if has("uint8_t") || has("int8_t") || has("char") || has("__int8") {
         Some(8)
-    } else if has("uint16_t") || has("int16_t") || has("short") {
+    } else if has("uint16_t") || has("int16_t") || has("short") || has("__int16") {
         Some(16)
     } else {
         None
     };
     let unsigned = has("unsigned") || has("uint32_t") || has("uint64_t") || has("size_t");
-    CT { w: if wide { 64 } else { 32 }, unsigned: unsigned && narrow.is_none(), narrow }
+    let narrow_signed = narrow.is_some() && !unsigned && !has("uint8_t") && !has("uint16_t");
+    CT { w: if wide { 64 } else { 32 }, unsigned: unsigned && narrow.is_none(), narrow, narrow_signed }
 }
 
 #[derive(Debug, Clone)]
@@ -719,7 +734,7 @@ impl P {
                 };
                 Ok(E::Load(
                     size,
-                    !ty.unsigned && ty.narrow.is_none() && words.iter().any(|x| x.starts_with("int")),
+                    ty.narrow_signed || (!ty.unsigned && ty.narrow.is_none() && words.iter().any(|x| x.starts_with("int"))),
                     Box::new(self.unary()?),
                 ))
             }
@@ -769,6 +784,15 @@ impl P {
                     let v: u64 = digits.parse().map_err(|_| format!("bad number {t}"))?;
                     return Ok(E::Num(literal(v, false)));
                 }
+                if let Some(ty) = part_type(&t) {
+                    if self.eat("(") {
+                        let e = self.expr(1)?;
+                        if !self.eat(")") {
+                            return Err("missing )".into());
+                        }
+                        return Ok(E::Cast(ty, Box::new(e)));
+                    }
+                }
                 if t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
                     return Ok(E::Var(t));
                 }
@@ -776,6 +800,72 @@ impl P {
             }
         }
     }
+}
+
+/// The type of the part an IDA access macro names.
+fn part_type(name: &str) -> Option<CT> {
+    match name {
+        "LOBYTE" => Some(ctype(&["uint8_t"])),
+        "LOWORD" => Some(ctype(&["uint16_t"])),
+        "LODWORD" => Some(ctype(&["uint32_t"])),
+        _ => None,
+    }
+}
+
+/// One statement without control flow: `x = e`, `x op= e`, `x++`, a store, or an assignment to the low part of a
+/// variable (`LOBYTE(x) = e`).
+fn simple(text: &str) -> Result<Op, String> {
+    const COMPOUND: [&str; 10] = ["<<=", ">>=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^="];
+    let (lhs, rhs) = if let Some((l, r)) = text.split_once(" = ") {
+        (l.to_string(), r.to_string())
+    } else if let Some((op, (l, r))) = COMPOUND.iter().find_map(|op| text.split_once(&format!(" {op} ")).map(|p| (*op, p))) {
+        (l.to_string(), format!("{l} {} ({r})", &op[..op.len() - 1]))
+    } else if let Some(l) = text.strip_suffix("++").or_else(|| text.strip_prefix("++")) {
+        (l.to_string(), format!("{l} + 1"))
+    } else if let Some(l) = text.strip_suffix("--").or_else(|| text.strip_prefix("--")) {
+        (l.to_string(), format!("{l} - 1"))
+    } else {
+        return Err(format!("unsupported statement: {text}"));
+    };
+    let name = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if lhs.starts_with('*') {
+        let E::Load(size, _, addr) = parse_expr(&lhs)? else { return Err(format!("bad store target {lhs}")) };
+        return Ok(Op::Store(size, *addr, parse_expr(&rhs)?));
+    }
+    if let Some((part, inner)) = lhs.split_once('(').and_then(|(m, r)| Some((part_type(m)?, r.strip_suffix(')')?))) {
+        if !name(inner) {
+            return Err(format!("unsupported assignment target: {text}"));
+        }
+        // the rest of the variable stays
+        let mask = match part.narrow {
+            Some(bits) => E::Num(V::int(-(1i64 << bits))),
+            None => E::Num(V::new(0xffff_ffff_0000_0000, 64, false)),
+        };
+        let kept = E::Bin("&".into(), Box::new(E::Var(inner.to_string())), Box::new(mask));
+        let low = E::Cast(part, Box::new(parse_expr(&rhs)?));
+        return Ok(Op::Assign(inner.to_string(), E::Bin("|".into(), Box::new(kept), Box::new(low))));
+    }
+    if !name(&lhs) {
+        return Err(format!("unsupported assignment target: {text}"));
+    }
+    Ok(Op::Assign(lhs, parse_expr(&rhs)?))
+}
+
+/// `if (c) statement`: the condition and the statement, split at the parenthesis that closes the condition.
+fn split_if(rest: &str) -> Option<(&str, &str)> {
+    let body = rest.strip_prefix("if (")?;
+    let mut depth = 1;
+    for (i, c) in body.char_indices() {
+        depth += match c {
+            '(' => 1,
+            ')' => -1,
+            _ => 0,
+        };
+        if depth == 0 {
+            return Some((&body[..i], body[i + 1..].trim()));
+        }
+    }
+    None
 }
 
 fn parse_expr(s: &str) -> Result<E, String> {
@@ -833,8 +923,9 @@ pub(super) fn compile(lines: &[String]) -> Result<Program, String> {
     let mut started = false;
     let mut closed = false;
     for raw in lines {
-        let l = raw.trim();
-        if l.is_empty() || l.starts_with("//") {
+        // a trailing comment (the register a local stands for) is not part of the statement
+        let l = raw.find("//").map_or(raw.as_str(), |at| &raw[..at]).trim();
+        if l.is_empty() {
             continue;
         }
         if !started {
@@ -912,17 +1003,14 @@ pub(super) fn compile(lines: &[String]) -> Result<Program, String> {
             if rest.contains("__asm") {
                 return Err(format!("unsupported: {l}"));
             }
-            // assignment or store
-            let (lhs, rhs) = rest.split_once(" = ").ok_or_else(|| format!("unsupported statement: {l}"))?;
-            if lhs.starts_with('*') {
-                let p = parse_expr(lhs)?;
-                let E::Load(size, _, addr) = p else { return Err(format!("bad store target {lhs}")) };
-                prog.code.push(Op::Store(size, *addr, parse_expr(rhs)?));
-            } else {
-                if !lhs.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-                    return Err(format!("unsupported assignment target: {l}"));
+            // an assignment, alone or under a one-line `if`
+            match split_if(rest) {
+                Some((cond, statement)) => {
+                    let op = simple(statement)?;
+                    prog.code.push(Op::Jz(parse_expr(cond)?, here + 2));
+                    prog.code.push(op);
                 }
-                prog.code.push(Op::Assign(lhs.to_string(), parse_expr(rhs)?));
+                None => prog.code.push(simple(rest)?),
             }
             continue;
         }
@@ -1095,7 +1183,7 @@ fn eval(e: &E, vars: &HashMap<String, V>, mem: &Memory) -> Result<V, String> {
         E::Cast(ty, a) => {
             let a = eval(a, vars, mem)?;
             match ty.narrow {
-                Some(bits) => V::new(a.v & ((1u64 << bits) - 1), 32, false),
+                Some(bits) => ty.narrowed(a.v, bits),
                 None => a.conv(ty.w, ty.unsigned),
             }
         }
@@ -1103,7 +1191,9 @@ fn eval(e: &E, vars: &HashMap<String, V>, mem: &Memory) -> Result<V, String> {
             let addr = eval(a, vars, mem)?.v;
             let raw = mem.read(addr, *size)?;
             match size {
-                // uint8_t / uint16_t promote to int
+                // narrow values promote to int: zero- or sign-extended by the type
+                1 if *signed => V::new(raw as u8 as i8 as u64, 32, false),
+                2 if *signed => V::new(raw as u16 as i16 as u64, 32, false),
                 1 | 2 => V::new(raw, 32, false),
                 4 => V::new(raw, 32, !*signed),
                 _ => V::new(raw, 64, !*signed),
@@ -1180,7 +1270,7 @@ fn eval(e: &E, vars: &HashMap<String, V>, mem: &Memory) -> Result<V, String> {
 pub(super) fn run(p: &Program, args: &[u64], mem: &mut Memory) -> Result<Option<V>, String> {
     let mut vars: HashMap<String, V> = HashMap::new();
     for (k, name) in p.params.iter().enumerate() {
-        let ty = p.var_types.get(name).copied().unwrap_or(CT { w: 32, unsigned: false, narrow: None });
+        let ty = p.var_types.get(name).copied().unwrap_or(CT { w: 32, unsigned: false, narrow: None, narrow_signed: false });
         let raw = *args.get(k).ok_or("more parameters than inputs")?;
         vars.insert(name.clone(), V::new(raw, ty.w, ty.unsigned));
     }
@@ -1196,7 +1286,7 @@ pub(super) fn run(p: &Program, args: &[u64], mem: &mut Memory) -> Result<Option<
                 // A variable keeps its declared type: the value is converted to it.
                 let v = match p.var_types.get(n) {
                     Some(ty) => match ty.narrow {
-                        Some(bits) => V::new(v.v & ((1u64 << bits) - 1), 32, false),
+                        Some(bits) => ty.narrowed(v.v, bits),
                         None => v.conv(ty.w, ty.unsigned),
                     },
                     None => v,

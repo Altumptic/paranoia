@@ -34,6 +34,8 @@ pub mod memory;
 mod metrics;
 mod mips;
 pub mod model;
+#[cfg(test)]
+mod native_diff_x86;
 mod nav;
 mod operands;
 mod pdbsym;
