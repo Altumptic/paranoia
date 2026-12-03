@@ -220,12 +220,18 @@ impl Gen<'_> {
                     out.push(tok(")", TokenKind::Punct));
                 }
             }
+            // A whole value cut to 32 bits reads as the cast it is. (Only a whole value: inside a larger expression a
+            // `uint32_t` operand would make C compute in 32 bits.)
+            Expr::Bin("&", a, m) if top && self.f.isa == Isa::X86 && self.wide64() && **m == Expr::Const(0xffff_ffff) => {
+                out.push(tok("(uint32_t)", TokenKind::Keyword));
+                self.operand(&super::low_bits_only((**a).clone()), out);
+            }
             Expr::Bin(op, a, b) => {
                 if !top {
                     out.push(tok("(", TokenKind::Punct));
                 }
                 // A logical shift right on an `int` would be arithmetic in C: say it is unsigned.
-                if *op == "/u"
+                if matches!(*op, "/u" | "%u")
                     || (*op == ">>"
                         && !matches!(**a, Expr::Const(c) if c >= 0)
                         && !matches!(&**a, Expr::Bin("&", _, m) if matches!(**m, Expr::Const(0xffff_ffff))))
@@ -242,7 +248,21 @@ impl Gen<'_> {
                     Expr::Const(c) if matches!(*op, "<<" | ">>" | ">>s") => out.push(self.num_tok(*c, true)),
                     _ => self.operand(a, out),
                 }
-                out.push(tok(format!(" {} ", if *op == "/u" { "/" } else { op.trim_end_matches('s') }), TokenKind::Punct));
+                let unsigned_right = matches!(*op, "/u" | "%u");
+                out.push(tok(
+                    format!(
+                        " {} ",
+                        match *op {
+                            "/u" => "/",
+                            "%u" => "%",
+                            op => op.trim_end_matches('s'),
+                        }
+                    ),
+                    TokenKind::Punct,
+                ));
+                if unsigned_right && !matches!(**b, Expr::Const(c) if c >= 0) {
+                    out.push(tok(self.unsigned_cast(), TokenKind::Keyword));
+                }
                 self.operand(b, out);
                 if !top {
                     out.push(tok(")", TokenKind::Punct));
@@ -302,6 +322,11 @@ impl Gen<'_> {
         }
     }
 
+    /// 64-bit registers (AArch64, x86-64): variables are `__int64` and the casts and literals say so.
+    fn wide64(&self) -> bool {
+        self.f.isa == Isa::A64 || (self.f.isa == Isa::X86 && self.f.bits == 64)
+    }
+
     fn e(&self, e: &Expr) -> Vec<Token> {
         let mut v = Vec::new();
         self.expr(e, true, &mut v);
@@ -312,7 +337,7 @@ impl Gen<'_> {
     /// without it C would do `~0xae390000` or `1 << 40` in 32 bits.
     fn num_tok(&self, v: i64, force: bool) -> Token {
         let t = num(v);
-        if self.f.isa == Isa::A64 && (force || i32::try_from(v).is_err()) {
+        if self.wide64() && (force || i32::try_from(v).is_err()) {
             return tok(format!("{}LL", t.t), TokenKind::Number);
         }
         t
@@ -331,7 +356,7 @@ impl Gen<'_> {
     /// An operand of an operator. On AArch64 a narrow load is a zero-extended 64-bit value, so it is cast: C would
     /// make `*(uint16_t *)p << 48` an `int` shift.
     fn operand(&self, e: &Expr, out: &mut Vec<Token>) {
-        if self.f.isa == Isa::A64 && self.small_load(e) {
+        if self.wide64() && self.small_load(e) {
             out.push(tok("(uint64_t)", TokenKind::Keyword));
         }
         self.expr(e, false, out);
@@ -339,7 +364,7 @@ impl Gen<'_> {
 
     /// The cast that makes an operand unsigned: AArch64's registers are 64 bits wide, so `(unsigned)` would cut them.
     fn unsigned_cast(&self) -> &'static str {
-        if self.f.isa == Isa::A64 {
+        if self.wide64() {
             "(uint64_t)"
         } else {
             "(unsigned)"
@@ -347,7 +372,7 @@ impl Gen<'_> {
     }
 
     fn signed_cast(&self) -> &'static str {
-        if self.f.isa == Isa::A64 {
+        if self.wide64() {
             "(__int64)"
         } else {
             "(int)"
@@ -359,9 +384,9 @@ impl Gen<'_> {
     /// A signed operation on it (an arithmetic shift, `<`, `< 0`) needs an `(int)` cast to mean what the code does.
     fn has_big_const(&self, e: &Expr) -> bool {
         // AArch64 registers are 64 bits: only a 64-bit load, logical shift or unsigned division is unsigned there.
-        if self.f.isa == Isa::A64 {
+        if self.wide64() {
             return match e {
-                Expr::Bin(op, a, b) => matches!(*op, ">>" | "/u") || self.has_big_const(a) || self.has_big_const(b),
+                Expr::Bin(op, a, b) => matches!(*op, ">>" | "/u" | "%u") || self.has_big_const(a) || self.has_big_const(b),
                 Expr::Un(_, a) => self.has_big_const(a),
                 // (a narrow load is cast to `uint64_t` when it is an operand, see `operand`)
                 Expr::Load(..) => true,
@@ -374,7 +399,7 @@ impl Gen<'_> {
         }
         match e {
             Expr::Const(c) => (0x8000_0000..0x1_0000_0000).contains(c),
-            Expr::Bin(op, a, b) => matches!(*op, ">>" | "/u") || self.has_big_const(a) || self.has_big_const(b),
+            Expr::Bin(op, a, b) => matches!(*op, ">>" | "/u" | "%u") || self.has_big_const(a) || self.has_big_const(b),
             Expr::Un(_, a) => self.has_big_const(a),
             Expr::Load(size, _) => *size == 4,
             // A value written in place is printed as its expression.
@@ -491,7 +516,7 @@ impl Gen<'_> {
                     _ => None,
                 };
                 if let Some(r) = rel {
-                    if matches!(cc, "s" | "ns") && *width == 32 && self.f.isa == Isa::A64 {
+                    if matches!(cc, "s" | "ns") && *width == 32 && self.wide64() {
                         // a `w` result sits zero-extended in the register: its sign is bit 31
                         out.push(tok("(int)", TokenKind::Keyword));
                     } else if matches!(cc, "s" | "ns") && self.has_big_const(&Expr::Use(*def, *ver)) {
@@ -1252,7 +1277,7 @@ impl SsaFunction {
                 // `char *` reads as `char *v1`, other types as `size_t v1`.
                 Some(ty) if ty.ends_with('*') => vec![tok(ty.clone(), TokenKind::Keyword)],
                 Some(ty) => vec![tok(ty.clone(), TokenKind::Keyword), tok(" ", TokenKind::Text)],
-                None if f.isa == Isa::A64 => vec![tok("__int64 ", TokenKind::Keyword)],
+                None if f.isa == Isa::A64 || (f.isa == Isa::X86 && f.bits == 64) => vec![tok("__int64 ", TokenKind::Keyword)],
                 None => vec![tok("int ", TokenKind::Keyword)],
             }
         };
@@ -1602,7 +1627,7 @@ mod tests {
         // f(a1, a2): return puts(a1 + a2 * 4) + 1
         let b = func(64, &[(0x100, &["lea rax, [rcx+rdx*4]", "mov rcx, rax", "call 0x500", "add rax, 1", "ret"], &[])]);
         let t = c(64, &b, true);
-        assert!(t.contains("__int64 f(int a1, int a2)"), "{t}");
+        assert!(t.contains("__int64 f(__int64 a1, __int64 a2)"), "{t}");
         assert!(t.contains("puts(a1 + (a2 * 4))"), "{t}");
         assert!(t.contains("return v") && t.contains(" + 1"), "{t}");
     }
@@ -1629,7 +1654,7 @@ mod tests {
         // f(a1, a2) { return puts2(0, a2); }: rdx moves to r8, so a2 is read.
         let b = func(64, &[(0x100, &["mov r8, rdx", "xor edx, edx", "call 0x800", "ret"], &[])]);
         let t = c(64, &b, true);
-        assert!(t.contains("f(int a1, int a2)"), "{t}");
+        assert!(t.contains("f(__int64 a1, __int64 a2)"), "{t}");
         assert!(!t.contains("rdx"), "{t}");
     }
 
@@ -1645,7 +1670,7 @@ mod tests {
             ],
         );
         let t = c(64, &b, true);
-        assert!(t.contains("if (a1 == 0) {"), "{t}");
+        assert!(t.contains("if ((int)a1 == 0) {"), "{t}");
         assert!(t.contains("v1 = 1;") && t.contains("v1 = 2;"), "the phi and its inputs share one variable: {t}");
         assert!(!t.contains("goto"), "{t}");
     }
@@ -1662,7 +1687,7 @@ mod tests {
             ],
         );
         let t = c(64, &b, true);
-        assert!(t.contains("f(int a1)"), "the loop counter arrives as the first argument: {t}");
+        assert!(t.contains("f(__int64 a1)"), "the loop counter arrives as the first argument: {t}");
         assert!(t.contains("while"), "{t}");
     }
 
@@ -1679,7 +1704,7 @@ mod tests {
         );
         let t = c(64, &b, true);
         assert!(!t.contains("rax") && !t.contains("eax"), "no raw register leaks into the C: {t}");
-        assert!(t.contains("a1 - 5") || t.contains("a1 != 5") || t.contains("a1 == 5"), "the condition is about a1 - 5: {t}");
+        assert!(t.contains(" - 5") || t.contains("a1 != 5") || t.contains("a1 == 5"), "the condition is about a1 - 5: {t}");
     }
 
     #[test]
