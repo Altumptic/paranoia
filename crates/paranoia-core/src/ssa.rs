@@ -283,12 +283,99 @@ impl Lifter {
         (w >= 32).then_some((v, w))
     }
 
-    fn lift(&self, i: &Ins, info: &mut InstructionInfoFactory) -> Vec<Kind> {
+    /// What a 32-bit register or memory operand is to a signed or unsigned operation of its own width (x86-64).
+    fn operand_as(&self, i: &Ins, n: u32, signed: bool) -> Expr {
+        let e = self.operand(i, n);
+        let size = match i.op_kind(n) {
+            OpKind::Register => i.op_register(n).size(),
+            OpKind::Memory => i.memory_size().size(),
+            _ => 8,
+        };
+        let operand0 = if i.op_kind(0) == OpKind::Register { i.op_register(0).size() } else { i.memory_size().size() };
+        if self.bits != 64 {
+            return e;
+        }
+        match (size, operand0) {
+            // an immediate has the width of the operation: `cmp eax, 0xa2f126ac` compares with a negative number
+            _ if !matches!(i.op_kind(n), OpKind::Register | OpKind::Memory) => match e {
+                Expr::Const(c) if matches!(operand0, 1 | 2 | 4) => {
+                    let bits = operand0 as u32 * 8;
+                    let low = c & ((1i64 << bits) - 1);
+                    Expr::Const(if signed { (low << (64 - bits)) >> (64 - bits) } else { low })
+                }
+                e => e,
+            },
+            (4, _) if signed => a64::sx32(e),
+            (4, _) => a64::zx32(e),
+            (1 | 2, _) if signed => a64::sign_extend(e, size as u8 * 8, 64),
+            (1 | 2, _) => Expr::Bin("&", Box::new(e), Box::new(Expr::Const((1i64 << (size * 8)) - 1))),
+            _ => e,
+        }
+    }
+
+    /// `xor edx, edx; div x` and `cdq` / `cqo; idiv x`: quotient and remainder of the accumulator alone.
+    fn division(&self, i: &Ins, prev: Option<&Ins>) -> Option<Vec<Kind>> {
+        let signed = match i.mnemonic() {
+            Mnemonic::Div => false,
+            Mnemonic::Idiv => true,
+            _ => return None,
+        };
+        let size = if i.op_kind(0) == OpKind::Register { i.op_register(0).size() } else { i.memory_size().size() };
+        if !matches!(size, 4 | 8)
+            || (i.op_kind(0) == OpKind::Register && matches!(i.op_register(0).full_register(), Register::RAX | Register::RDX))
+        {
+            return None;
+        }
+        let prev = prev?;
+        let prepared = if signed {
+            prev.mnemonic() == if size == 8 { Mnemonic::Cqo } else { Mnemonic::Cdq }
+        } else {
+            prev.mnemonic() == Mnemonic::Xor
+                && prev.op_kind(0) == OpKind::Register
+                && prev.op_kind(1) == OpKind::Register
+                && prev.op_register(0).full_register() == Register::RDX
+                && prev.op_register(1).full_register() == Register::RDX
+        };
+        if !prepared {
+            return None;
+        }
+        let (rax, rdx) = (var_of(Register::RAX)?, var_of(Register::RDX)?);
+        let width = size as u8 * 8;
+        let acc = match (size, self.bits) {
+            (4, 64) if signed => a64::sx32(Expr::Use(rax, 0)),
+            (4, 64) => a64::zx32(Expr::Use(rax, 0)),
+            _ => Expr::Use(rax, 0),
+        };
+        let by = self.operand_as(i, 0, signed);
+        let value = |op: &'static str| {
+            let e = Expr::Bin(op, Box::new(acc.clone()), Box::new(by.clone()));
+            if self.bits == 64 && width == 32 {
+                a64::zx32(e)
+            } else {
+                e
+            }
+        };
+        // remainder first: both read the accumulator, which the quotient replaces
+        Some(vec![
+            Kind::Assign { def: rdx, ver: 0, expr: value(if signed { "%" } else { "%u" }), width },
+            Kind::Assign { def: rax, ver: 0, expr: value(if signed { "/" } else { "/u" }), width },
+        ])
+    }
+
+    fn lift(&self, i: &Ins, prev: Option<&Ins>, info: &mut InstructionInfoFactory) -> Vec<Kind> {
         use Expr::{Bin, Const, Use};
         let a = i.ip();
         let _ = a;
         let m = i.mnemonic();
-        let assign = |def: Var, width: u8, expr: Expr| Kind::Assign { def, ver: 0, expr, width };
+        let wide = self.bits == 64;
+        // On x86-64 a 32-bit write clears the upper half: the value says so.
+        let assign = |def: Var, width: u8, expr: Expr| {
+            let expr = if wide && width == 32 && !a64::is_zx32(&expr) { a64::zx32(low_bits_only(expr)) } else { expr };
+            Kind::Assign { def, ver: 0, expr, width }
+        };
+        if let Some(k) = self.division(i, prev) {
+            return k;
+        }
         // Stack push / pop.
         if m == Mnemonic::Push && i.op_count() == 1 {
             let size = if self.bits == 64 { 8 } else { 4 };
@@ -350,7 +437,8 @@ impl Lifter {
             _ => {}
         }
         if matches!(m, Mnemonic::Cmp | Mnemonic::Test) && i.op_count() == 2 {
-            return vec![Kind::Flags { test: m == Mnemonic::Test, a: self.operand(i, 0), b: self.operand(i, 1) }];
+            // sign-extended values keep both the signed and the unsigned order of the narrower ones
+            return vec![Kind::Flags { test: m == Mnemonic::Test, a: self.operand_as(i, 0, true), b: self.operand_as(i, 1, true) }];
         }
         // xor r, r / sub r, r: zero, independent of the old value.
         if matches!(m, Mnemonic::Xor | Mnemonic::Sub)
@@ -372,7 +460,24 @@ impl Lifter {
                 if i.op_kind(0) == OpKind::Memory {
                     Some(vec![Kind::Store { size: i.memory_size().size() as u8, addr: self.mem(i), val: self.operand(i, 1) }])
                 } else if let Some((v, w)) = self.full_def(i) {
-                    Some(vec![assign(v, w, self.operand(i, 1))])
+                    let source = match m {
+                        Mnemonic::Mov => self.operand(i, 1),
+                        _ => {
+                            let signed = m != Mnemonic::Movzx;
+                            let e = self.operand(i, 1);
+                            let size = if i.op_kind(1) == OpKind::Register { i.op_register(1).size() } else { i.memory_size().size() };
+                            let high = i.op_kind(1) == OpKind::Register
+                                && matches!(i.op_register(1), Register::AH | Register::BH | Register::CH | Register::DH);
+                            match (size, signed) {
+                                _ if high => Expr::Opaque("high byte".into()),
+                                (4, true) => a64::sx32(e),
+                                (_, true) => a64::sign_extend(e, size as u8 * 8, 64),
+                                (_, false) if i.op_kind(1) == OpKind::Memory => e,
+                                (_, false) => Expr::Bin("&", Box::new(e), Box::new(Const((1i64 << (size * 8)) - 1))),
+                            }
+                        }
+                    };
+                    Some(vec![assign(v, w, source)])
                 } else {
                     // `mov ax, …` / `mov al, …`: the low bits change, the rest of the register stays.
                     let r = i.op_register(0);
@@ -401,9 +506,25 @@ impl Lifter {
             Mnemonic::And => bin("&"),
             Mnemonic::Or => bin("|"),
             Mnemonic::Xor => bin("^"),
-            Mnemonic::Shl | Mnemonic::Sal => bin("<<"),
-            Mnemonic::Shr => bin(">>"),
-            Mnemonic::Sar => bin(">>s"),
+            Mnemonic::Shl | Mnemonic::Sal | Mnemonic::Shr | Mnemonic::Sar if i.op_count() == 2 => self.full_def(i).map(|(v, w)| {
+                let op = match m {
+                    Mnemonic::Shr => ">>",
+                    Mnemonic::Sar => ">>s",
+                    _ => "<<",
+                };
+                let value = match m {
+                    Mnemonic::Shr => self.operand_as(i, 0, false),
+                    Mnemonic::Sar => self.operand_as(i, 0, true),
+                    _ => self.operand(i, 0),
+                };
+                // the processor uses the low 5 (32-bit) or 6 (64-bit) bits of the count; C leaves a larger one undefined
+                let mask = i64::from(w) - 1;
+                let count = match self.operand(i, 1) {
+                    Const(c) => Const(c & mask),
+                    e => Bin("&", Box::new(e), Box::new(Const(mask))),
+                };
+                vec![assign(v, w, Bin(op, Box::new(value), Box::new(count)))]
+            }),
             Mnemonic::Imul if i.op_count() == 2 => bin("*"),
             Mnemonic::Imul if i.op_count() == 3 => {
                 self.full_def(i).map(|(v, w)| vec![assign(v, w, Bin("*", Box::new(self.operand(i, 1)), Box::new(self.operand(i, 2))))])
@@ -451,6 +572,20 @@ impl Lifter {
         fmt.options_mut().set_uppercase_hex(false);
         fmt.format(i, &mut text);
         vec![Kind::Other { text, uses, defs }]
+    }
+}
+
+/// Under a 32-bit mask the operands of `+ - * & | ^` and the value of `<<` need no mask of their own: the low half of
+/// such a result depends only on the low halves.
+fn low_bits_only(e: Expr) -> Expr {
+    let strip = |x: Box<Expr>| match *x {
+        Expr::Bin("&", inner, m) if *m == Expr::Const(0xffff_ffff) => Box::new(low_bits_only(*inner)),
+        other => Box::new(low_bits_only(other)),
+    };
+    match e {
+        Expr::Bin(op @ ("+" | "-" | "*" | "&" | "|" | "^"), a, b) => Expr::Bin(op, strip(a), strip(b)),
+        Expr::Bin("<<", a, b) => Expr::Bin("<<", strip(a), b),
+        other => other,
     }
 }
 
@@ -702,13 +837,16 @@ pub(crate) fn build_switches(
     let mut lifted: BTreeMap<u64, (Vec<Stmt>, Vec<Edge>)> = BTreeMap::new();
     for (s, (insns, succs)) in blocks {
         let mut stmts: Vec<Stmt> = Vec::new();
+        // `div` / `idiv` read how the instruction before them prepared the high half
+        let mut previous: Option<Ins> = None;
         for i in insns {
             let first = stmts.len();
             let sets_flags = i.rflags_modified() != 0;
             let is_push = i.mnemonic() == Mnemonic::Push;
-            for k in lifter.lift(i, &mut info) {
+            for k in lifter.lift(i, previous.as_ref(), &mut info) {
                 stmts.push(Stmt { address: i.ip(), kind: k, dead: false, flags: false, push: false });
             }
+            previous = Some(*i);
             let grew = stmts.len() > first;
             if let Some(last) = stmts.last_mut().filter(|_| grew) {
                 last.flags = sets_flags;
@@ -1321,7 +1459,7 @@ mod tests {
         let s = build(0x100, &f, 64, &VOL, &ARGS);
         let t = text(&s);
         assert!(t.contains("rax_3 = phi(1 [0x100], 2 [0x150])"), "{t}");
-        assert!(t.contains("rax_4 = rax_3 + 3"), "{t}");
+        assert!(t.contains("rax_4 = (rax_3 + 3) & 0xffffffff"), "{t}");
         assert!(t.contains("return rax_4"), "{t}");
         assert_eq!(s.stats.phis, 1);
     }
@@ -1371,7 +1509,7 @@ mod tests {
         let s = build(0x100, &f, 64, &VOL, &ARGS);
         let t = text(&s);
         // rbx survives the call (constant 4), rcx does not.
-        assert!(t.contains("rcx_3 = rcx_2 + 4"), "{t}");
+        assert!(t.contains("rcx_3 = (rcx_2 + 4) & 0xffffffff"), "{t}");
         assert!(
             t.contains("rax_1 = call sub_500(3, rdx_0, r8_0, r9_0)") || t.contains("rax_1 = call sub_500(3, rdx, r8, r9)"),
             "the call reads the argument registers: {t}"
