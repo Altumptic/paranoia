@@ -1559,6 +1559,14 @@ fn condition(ctx: &Ctx<'_>, insns: &[Ins], cc: ConditionCode) -> Expr {
             };
             Expr::binop(v, op, Expr::num(0))
         }
+        // `cmp a, b` then `js` / `jns`: the sign of the difference, at the width of the comparison
+        (Some(Flags::Cmp(a, b)), ConditionCode::s | ConditionCode::ns) => {
+            let size =
+                producer.map_or(8, |p| if p.op_kind(0) == OpKind::Register { p.op_register(0).size() } else { p.memory_size().size() });
+            let diff = Expr::binop(a, "-", b).wrap();
+            let signed = Expr(vec![Token { t: format!("(int{}_t)", size * 8), k: TokenKind::Keyword }], false).cat(diff);
+            Expr::binop(signed, if cc == ConditionCode::s { "<" } else { ">=" }, Expr::num(0))
+        }
         (Some(Flags::Result(r)), ConditionCode::e | ConditionCode::ne | ConditionCode::s | ConditionCode::ns) => {
             let op = match cc {
                 ConditionCode::e => "==",
@@ -1626,12 +1634,24 @@ fn emit_insns(
                     (_, 4) => "(int32_t)",
                     _ => "(int64_t)",
                 };
-                l.extend(dst()).p(" = ").kw(ty).extend(src(1).wrap()).p(";");
+                let mut source = src(1);
+                if m != Mnemonic::Movzx {
+                    // sign extension reads the source as a signed value of its own width
+                    let size = if ins.op_kind(1) == OpKind::Register { ins.op_register(1).size() } else { ins.memory_size().size() };
+                    let signed = format!("int{}_t", size * 8);
+                    match source.0.first_mut() {
+                        Some(first) if ins.op_kind(1) == OpKind::Memory && first.t.starts_with("*(uint") => {
+                            first.t = format!("*({signed} *)")
+                        }
+                        _ => source = Expr(vec![Token { t: format!("({signed})"), k: TokenKind::Keyword }], false).cat(source.wrap()),
+                    }
+                }
+                l.extend(dst()).p(" = ").kw(ty).extend(source.wrap()).p(";");
             }
             Mnemonic::Lea => {
                 l.extend(dst()).p(" = ").extend(ctx.mem(ins, false)).p(";");
             }
-            Mnemonic::Xor
+            Mnemonic::Xor | Mnemonic::Sub
                 if ins.op_count() == 2
                     && ins.op_kind(0) == OpKind::Register
                     && ins.op_kind(1) == OpKind::Register
@@ -1661,21 +1681,33 @@ fn emit_insns(
             | Mnemonic::Sar
             | Mnemonic::Rol
             | Mnemonic::Ror => {
-                let op = match m {
-                    Mnemonic::Add => "+=",
-                    Mnemonic::Sub => "-=",
-                    Mnemonic::And => "&=",
-                    Mnemonic::Or => "|=",
-                    Mnemonic::Xor => "^=",
-                    Mnemonic::Shl => "<<=",
-                    Mnemonic::Shr | Mnemonic::Sar => ">>=",
-                    Mnemonic::Rol => "= __ROL__",
-                    _ => "= __ROR__",
+                // A variable is signed unless something says otherwise, so a logical shift has to name the unsigned
+                // type (and an arithmetic one the narrow signed type) or `>>` would compute something else.
+                let size = if ins.op_kind(0) == OpKind::Register { ins.op_register(0).size() } else { ins.memory_size().size() };
+                let cast = match m {
+                    Mnemonic::Shr if ins.op_kind(0) == OpKind::Register => Some(format!("(uint{}_t)", size * 8)),
+                    Mnemonic::Sar if size < 8 => Some(format!("(int{}_t)", size * 8)),
+                    _ => None,
                 };
-                if op.starts_with("= __") {
-                    l.extend(dst()).p(" = ").kw(&op[2..]).p("(").extend(dst()).p(", ").extend(src(1)).p(");");
+                if let Some(cast) = cast {
+                    l.extend(dst()).p(" = ").kw(&cast).extend(dst().wrap()).p(" >> ").extend(src(1)).p(";");
                 } else {
-                    l.extend(dst()).p(&format!(" {op} ")).extend(src(1)).p(";");
+                    let op = match m {
+                        Mnemonic::Add => "+=",
+                        Mnemonic::Sub => "-=",
+                        Mnemonic::And => "&=",
+                        Mnemonic::Or => "|=",
+                        Mnemonic::Xor => "^=",
+                        Mnemonic::Shl => "<<=",
+                        Mnemonic::Shr | Mnemonic::Sar => ">>=",
+                        Mnemonic::Rol => "= __ROL__",
+                        _ => "= __ROR__",
+                    };
+                    if op.starts_with("= __") {
+                        l.extend(dst()).p(" = ").kw(&op[2..]).p("(").extend(dst()).p(", ").extend(src(1)).p(");");
+                    } else {
+                        l.extend(dst()).p(&format!(" {op} ")).extend(src(1)).p(";");
+                    }
                 }
             }
             Mnemonic::Inc => {
@@ -1803,6 +1835,36 @@ fn emit_insns(
             Mnemonic::Cpuid => {
                 l.kw("__cpuid").p("(").push("eax", TokenKind::Register).p(", ").push("ecx", TokenKind::Register).p(");");
             }
+            // `xor edx, edx; div x` and `cdq/cqo; idiv x` divide the accumulator alone: quotient and remainder.
+            Mnemonic::Div | Mnemonic::Idiv if dividend_is_accumulator(&insns[..n], ins) => {
+                let size = if ins.op_kind(0) == OpKind::Register { ins.op_register(0).size() } else { ins.memory_size().size() };
+                let (acc, rem) = if size == 8 { ("rax", "rdx") } else { ("eax", "edx") };
+                let cast = format!("({}int{}_t)", if m == Mnemonic::Div { "u" } else { "" }, size * 8);
+                // the instruction that prepared the high half is part of the division
+                let prepared = insns[n - 1].ip();
+                if out.last().is_some_and(|p| p.address == Some(prepared)) {
+                    out.pop();
+                }
+                // remainder first: both read the accumulator, which the quotient replaces
+                let divisor = src(0).wrap();
+                for (target, op) in [(rem, " % "), (acc, " / ")] {
+                    let mut d = Line::default();
+                    d.push(target, TokenKind::Register)
+                        .p(" = ")
+                        .kw(&cast)
+                        .push(acc, TokenKind::Register)
+                        .p(op)
+                        .kw(&cast)
+                        .extend(divisor.clone())
+                        .p(";");
+                    out.push(PseudoLine { address: Some(ins.ip()), indent, tokens: d.toks });
+                    let family = if target == acc { Register::RAX } else { Register::RDX };
+                    if !ctx.written.contains(&family) {
+                        ctx.written.push(family);
+                    }
+                }
+                continue;
+            }
             Mnemonic::Cdq | Mnemonic::Cqo | Mnemonic::Cdqe | Mnemonic::Cwde => continue,
             Mnemonic::Ud2 | Mnemonic::Hlt => {
                 l.kw("__fastfail").p("();");
@@ -1818,6 +1880,28 @@ fn emit_insns(
             }
         }
         out.push(PseudoLine { address: Some(ins.ip()), indent, tokens: l.toks });
+    }
+}
+
+/// Whether the instruction before a `div` / `idiv` makes the dividend the accumulator alone (`xor edx, edx` for an
+/// unsigned division, the sign extension `cdq` / `cqo` for a signed one) and the divisor is not part of it.
+fn dividend_is_accumulator(before: &[Ins], div: &Ins) -> bool {
+    let size = if div.op_kind(0) == OpKind::Register { div.op_register(0).size() } else { div.memory_size().size() };
+    if !matches!(size, 4 | 8)
+        || (div.op_kind(0) == OpKind::Register && matches!(div.op_register(0).full_register(), Register::RAX | Register::RDX))
+    {
+        return false;
+    }
+    let Some(prev) = before.last() else { return false };
+    match div.mnemonic() {
+        Mnemonic::Div => {
+            prev.mnemonic() == Mnemonic::Xor
+                && prev.op_kind(0) == OpKind::Register
+                && prev.op_kind(1) == OpKind::Register
+                && prev.op_register(0).full_register() == Register::RDX
+                && prev.op_register(1).full_register() == Register::RDX
+        }
+        _ => prev.mnemonic() == if size == 8 { Mnemonic::Cqo } else { Mnemonic::Cdq },
     }
 }
 

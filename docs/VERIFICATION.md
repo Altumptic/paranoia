@@ -52,3 +52,18 @@ Honest limits of this check, so a green run is not read as more than it is:
 - It checks that the C computes what the code computes, not that it is *readable* or that variables and types are the ones a programmer wrote.
 
 The same idea is not yet applied to x86-64 (it is checked on real programs for structure and call targets, see [BENCHMARK.md](BENCHMARK.md) and [ROADMAP.md](ROADMAP.md)).
+
+## x86-64
+
+`x86_pseudocode_matches_the_processor` (`crates/paranoia-core/src/native_diff_x86.rs`) needs no emulator: random functions are assembled into a small static ELF that runs on the CPU itself (directly on x86-64 Linux, or in WSL), and the same file is decompiled and the C text executed by the interpreter. Set `PARANOIA_X86_RUN` to the command that runs a Linux program (`env` on Linux, `wsl -d kali --` on Windows); `PARANOIA_X86_FUNCS`, `PARANOIA_X86_SEED`, `PARANOIA_X86_VIEW=ssa` (the C·SSA view) and `PARANOIA_X86_SHOW=<text of a reason>` work as expected. The first mismatch is reduced to the instructions that matter.
+
+**x86 does not pass yet, so CI does not run this comparison.** On 3 000 functions (seeds 11 to 13, 1 000 each, ten inputs per function):
+
+| View | agree | differ | not comparable |
+| --- | --- | --- | --- |
+| C (default) | 19 % | 27 % | 54 % |
+| C·SSA | 3 % | 7 % | 90 % |
+
+The functions are deliberately hostile (many narrow and partial register operations, flags read across instructions), so the shares are not what compiled programs would show; they do say that the x86 pseudocode must be checked against the listing. The main causes: the C view ignores operand width (a 32-bit move between registers keeps all 64 bits), partial registers and flags that survive a branch are not modelled, shifts by a register are written without the CPU's mask, and C·SSA leaves `cmov`, `setcc`, `div` and 8-bit arithmetic as `__asm`.
+
+Fixed because of this comparison (C view): sign extension from memory or a narrow register read the value as unsigned; `shr` was printed as an arithmetic shift of a signed variable; `div` / `idiv` after `xor edx, edx` / `cdq` / `cqo` were `__asm` blocks; a negative 32-bit constant stayed negative in a 64-bit use; `sub r, r` read a variable that no longer had a value; `cmp` followed by `js` / `jns` printed an undeclared `__flags_s`.

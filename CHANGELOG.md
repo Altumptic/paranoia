@@ -4,6 +4,10 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+### Fixed
+- x86 pseudocode (C view): `movsx` / `movsxd` keep the sign; `shr` is written as an unsigned shift; `div` and `idiv` are written as `/` and `%` instead of `__asm`; a 32-bit constant used as 64 bits is zero-extended; `sub r, r` is `= 0`; `js` / `jns` after `cmp` have a condition instead of `__flags_s`.
+- A comparison of x86-64 pseudocode with the processor itself, which found these ([docs/VERIFICATION.md](docs/VERIFICATION.md#x86-64)). It does not pass yet: see the numbers and causes there.
+
 ### Added
 - Release notes state the channel (Early, 0.y.z), the PSB version and the stored-format policy; `SECURITY.md` has a supported-versions table.
 - `paranoia --version` and `paranoia-engine --version` print the commit the binary was built from (`0.10.0 (3a8081dc76dd)`); `PARANOIA_COMMIT` sets it for a build without git.
