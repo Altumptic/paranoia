@@ -22,6 +22,12 @@ async function key(win, keyCode, modifiers = []) {
   await sleep(700);
 }
 
+/** Clicks the centre tab with this label (Overview, Disassembly, Graph, Pseudocode, ...). */
+async function tab(win, label) {
+  await js(win, `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click();`);
+  await sleep(1500);
+}
+
 async function js(win, code) {
   return win.webContents.executeJavaScript(`(async () => { ${code} })()`);
 }
@@ -37,7 +43,7 @@ async function open(win) {
   await js(win, `
     const buf = await (await fetch("/sample.bin")).arrayBuffer();
     const dt = new DataTransfer();
-    dt.items.add(new File([buf], "ls", { type: "application/octet-stream" }));
+    dt.items.add(new File([buf], "gzip", { type: "application/octet-stream" }));
     const target = document.querySelector("main button") || document.body;
     for (const type of ["dragenter", "dragover", "drop"]) target.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
   `);
@@ -52,9 +58,10 @@ async function open(win) {
 async function pickFunction(win) {
   await js(win, `
     const sortBtn = document.querySelector('button[title="Change sort order"]');
-    for (let i = 0; i < 4 && sortBtn && !/size/.test(sortBtn.textContent); i++) { sortBtn.click(); await new Promise(r => setTimeout(r, 150)); }
+    for (let i = 0; i < 4 && sortBtn && !/xrefs/.test(sortBtn.textContent); i++) { sortBtn.click(); await new Promise(r => setTimeout(r, 150)); }
     const rows = [...document.querySelectorAll(".fn-row")];
-    const good = rows.find((r) => { const m = /(\d+) blocks/.exec(r.title); return m && +m[1] >= 12 && +m[1] <= 40; }) || rows[0];
+    const blocks = (r) => +((/(\d+) blocks/.exec(r.title) || [])[1] || 0);
+    const good = rows.find((r) => blocks(r) >= 8 && blocks(r) <= 30) || rows.sort((a, b) => blocks(b) - blocks(a))[0];
     good.click();
   `);
   await sleep(900);
@@ -81,20 +88,18 @@ app.whenReady().then(async () => {
 
     await fresh(win, "dark");
     await open(win);
-    await key(win, "1");
+    await tab(win, "Overview");
     await shot(win, "overview-dark.png");
     await pickFunction(win);
-    await key(win, "2");
-    await key(win, "Space");
+    await tab(win, "Graph");
     await shot(win, "graph-dark.png");
-    await key(win, "Tab");
-    await sleep(1500);
+    await tab(win, "Pseudocode");
     await shot(win, "pseudocode-dark.png");
 
     await fresh(win, "light");
     await open(win);
     await pickFunction(win);
-    await key(win, "2");
+    await tab(win, "Disassembly");
     await shot(win, "listing-light.png");
 
     await fresh(win, "dark");
