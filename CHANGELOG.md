@@ -8,6 +8,7 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - The interface follows `docs/BRAND.md`: flat colour only. Shadows, blur behind dialogs, the glow around focused fields and the gradients are gone (separation comes from borders; a focused field gets an accent border).
 
 ### Added
+- The security policy follows the Altumptic standard (PSB 1.1 draft): reports go to altumptic@gmail.com, response targets by severity, a table of where to send what, an impersonation notice, the audit status and a supported-versions table with dates. [docs/PRIVACY.md](docs/PRIVACY.md) says what is stored and what is not and what accessibility exists. `scripts/release.mjs check` also fails on the words the baseline forbids in marketing. About shows where to send reports.
 - Help → About has three tabs: what the program is and how to reach its documentation and security policy; the standards it is measured against (a self-assessment, with what is not claimed); credits and licences of what it is built from. Help also links to the documentation, the security policy, bug reports and the release notes.
 - View → Preferences: theme, interface size (85 – 140 %) and reduced motion, kept on this computer only.
 ### Added

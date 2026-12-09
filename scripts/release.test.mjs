@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseTag, sections, check, notes, versions } from "./release.mjs";
+import { parseTag, sections, check, notes, versions, forbiddenWords } from "./release.mjs";
 
 test("tags: release, candidate, and everything else", () => {
   assert.deepEqual(parseTag("v0.10.0"), { version: "0.10.0", rc: null, pre: false });
@@ -34,4 +34,8 @@ test("a candidate of the current version gets a banner and the download table", 
   assert.ok(text.includes(`paranoia-cli-v${base}-rc.2-linux-x64.tar.gz`));
   assert.ok(!text.includes("{{"), "unreplaced placeholder");
   assert.ok(!notes(`v${base}`).includes("Release candidate"));
+});
+
+test("no word the baseline forbids in marketing is used", () => {
+  assert.deepEqual(forbiddenWords(), []);
 });

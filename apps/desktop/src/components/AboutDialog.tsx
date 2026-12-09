@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { CREDITS, DESCRIPTION, LINKS, STANDARDS } from "../about";
+import { CREDITS, DESCRIPTION, LINKS, REPORT_EMAIL, STANDARDS } from "../about";
 import { desktop } from "../engine/client";
 import { useStore } from "../store";
 import { AppIcon } from "./Logo";
@@ -70,9 +70,13 @@ export function AboutDialog() {
               <dd>
                 {link(LINKS.docs, "docs")} · {link(LINKS.architecture, "architecture")} · {link(LINKS.verification, "how it is verified")}
               </dd>
-              <dt>Security</dt>
+              <dt>Reports</dt>
               <dd>
-                {link(LINKS.security, "report a vulnerability")} · {link(LINKS.verify, "verify a download")}
+                Vulnerabilities, corrections, fake copies: <span className="mono">{REPORT_EMAIL}</span> ({link(LINKS.security, "policy and PGP key")}). Bugs: {link(LINKS.issues, "GitHub issues")}. No usage data is collected, so there is nothing else to send.
+              </dd>
+              <dt>Privacy</dt>
+              <dd>
+                {link(LINKS.privacy, "what is stored and what is not")} · {link(LINKS.verify, "verify a download")}
               </dd>
               <dt>Project</dt>
               <dd>
@@ -83,7 +87,7 @@ export function AboutDialog() {
         )}
         {tab === "standards" && (
           <div className="about-pane">
-            <p className="muted small">A self-assessment, not a certification. Details: {link(LINKS.standards, "STANDARDS.md")} and {link(LINKS.psb, "PSB.md")}.</p>
+            <p className="muted small">A self-assessment, not a certification. Details: {link(LINKS.standards, "STANDARDS.md")}, {link(LINKS.psb, "PSB.md")} and the {link(LINKS.altumptic, "Altumptic standard")}.</p>
             <ul className="about-list">
               {STANDARDS.map((s) => (
                 <li key={s.name}>

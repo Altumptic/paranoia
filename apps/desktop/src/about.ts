@@ -15,7 +15,12 @@ export const LINKS = {
   issues: `${REPO}/issues`,
   roadmap: `${REPO}/blob/main/docs/ROADMAP.md`,
   verify: `${REPO}/blob/main/docs/VERIFY.md`,
+  privacy: `${REPO}/blob/main/docs/PRIVACY.md`,
+  altumptic: "https://altumptic.com/standards",
 } as const;
+
+/** Where vulnerability reports, corrections and reports of fake copies go (also in SECURITY.md). */
+export const REPORT_EMAIL = "altumptic@gmail.com";
 
 export const DESCRIPTION =
   "Paranoia opens PE, ELF and Mach-O programs and raw firmware images, disassembles them, recovers functions and cross-references, " +
@@ -30,7 +35,7 @@ export interface Standard {
 /** Self-assessment, not certification. Kept in step with docs/STANDARDS.md and docs/PSB.md. */
 export const STANDARDS: Standard[] = [
   {
-    name: "Altumptic Product Security Baseline",
+    name: "Altumptic Product Security Baseline (PSB 1.0, 1.1 draft)",
     status: "PSB-C, Early (0.y.z)",
     note: "Signed checksums, build attestations, SBOM, no telemetry, local-first. Open exceptions (unsigned Windows files, ad-hoc signed macOS builds) are listed with expiry dates.",
   },
