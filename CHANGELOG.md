@@ -6,6 +6,7 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 
 ### Changed
 - C·SSA on x86-64 declares a variable `uint32_t` when every value it holds was written as 32 bits (1 338 variables on `ls`), and drops the `(uint32_t)(…)` around those assignments (31 % fewer such casts). Where such a variable meets another 32-bit value in a 64-bit computation it is widened with `(__int64)`. Agreement with the processor is unchanged.
+- New README screenshots of the current interface (flat brand, About with the standards). They are taken by `scripts/screenshots.cjs`, which CI runs under xvfb when the workflow is started by hand, so they can be renewed with every release.
 - The tooltips of the pseudocode views say what each is good for: C·SSA agrees with the processor far more often on x86-64 but shows more casts; the C view can compute something else when 32-bit values or partial registers are involved.
 - The interface follows `docs/BRAND.md`: flat colour only. Shadows, blur behind dialogs, the glow around focused fields and the gradients are gone (separation comes from borders; a focused field gets an accent border).
 
