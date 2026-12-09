@@ -101,7 +101,7 @@ Moved to the next releases: redaction of symbol and function names on request. S
 - [ ] Widen what the comparison generates (`rol`, `adc`, string instructions, 8-bit shifts, calls, stack variables, jump tables) and fix what it finds
 - [ ] Fewer casts in C·SSA through variable type recovery (a variable whose every write is 32-bit is an `int`)
 - [x] The QEMU comparison for AArch64 (64-bit and 32-bit forms; 60 000 random functions agree, see [VERIFICATION.md](VERIFICATION.md#aarch64))
-- [ ] Make C·SSA the default on x86/x64: it still lacks what the line-based view has (variable types you set, struct member access, API constants, bodies inside `case`s instead of `goto`s), so it stays the second view
+- [ ] Make C·SSA the default on x86/x64, in this order: (1) variable type recovery so `int` variables lose their casts, checked by the processor comparison after each change; (2) user-set types and struct member access; (3) API constants; (4) `case` bodies instead of `goto`s; (5) switch the default and keep the old view as the second one. Open now: it still lacks what the line-based view has (variable types you set, struct member access, API constants, bodies inside `case`s instead of `goto`s), so it stays the second view
 
 ### 0.11: Linux and macOS packaging
 
