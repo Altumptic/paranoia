@@ -150,6 +150,14 @@ struct Gen<'a> {
     inline: HashMap<(Var, u32), Expr>,
     params: Vec<String>,
     locals: Vec<String>,
+    /// Variables declared `uint32_t` (x86-64: every value they hold was written as 32 bits).
+    narrow: HashSet<String>,
+    /// Printing inside the value of a `uint32_t` variable, under operators whose low half depends only on the
+    /// low halves of their operands: such a variable needs no widening cast there.
+    in32: std::cell::Cell<bool>,
+    /// Whether a `uint32_t` operand printed now needs its widening cast: not when the other operand already makes
+    /// the operation 64 bits wide, and not in a comparison (zero-extended values compare the same either way).
+    widen: std::cell::Cell<bool>,
 }
 
 impl Gen<'_> {
@@ -182,6 +190,25 @@ impl Gen<'_> {
     }
 
     fn expr(&self, e: &Expr, top: bool, out: &mut Vec<Token>) {
+        // Only `+ - * & | ^`, negation, complement and the width casts keep a 32-bit result's low half a function
+        // of the low halves of their operands; anything else (a shift, a division, a load's address, a comparison)
+        // computes at the operands' own width.
+        let keeps = matches!(
+            e,
+            Expr::Bin("+" | "-" | "*" | "&" | "|" | "^", ..)
+                | Expr::Un("-" | "~" | "(int)" | "(unsigned)", _)
+                | Expr::Use(..)
+                | Expr::Const(_)
+        );
+        let saved = self.in32.get();
+        if !keeps {
+            self.in32.set(false);
+        }
+        self.expr_at(e, top, out);
+        self.in32.set(saved);
+    }
+
+    fn expr_at(&self, e: &Expr, top: bool, out: &mut Vec<Token>) {
         if let Some(off) = self.stack_off(e) {
             out.push(tok("&", TokenKind::Punct));
             out.push(tok(Self::slot(off), TokenKind::Register));
@@ -224,7 +251,9 @@ impl Gen<'_> {
             // `uint32_t` operand would make C compute in 32 bits.)
             Expr::Bin("&", a, m) if top && self.f.isa == Isa::X86 && self.wide64() && **m == Expr::Const(0xffff_ffff) => {
                 out.push(tok("(uint32_t)", TokenKind::Keyword));
+                let saved = self.in32.replace(true);
                 self.operand(&super::low_bits_only((**a).clone()), out);
+                self.in32.set(saved);
             }
             Expr::Bin(op, a, b) => {
                 if !top {
@@ -246,7 +275,9 @@ impl Gen<'_> {
                 // `1 << 40` shifts an int: on AArch64 the constant is a 64-bit value.
                 match &**a {
                     Expr::Const(c) if matches!(*op, "<<" | ">>" | ">>s") => out.push(self.num_tok(*c, true)),
-                    _ => self.operand(a, out),
+                    // a shift's width is its left operand's own: the count does not widen it
+                    _ if matches!(*op, "<<" | ">>" | ">>s") => self.operand_widened(a, true, out),
+                    _ => self.operand_beside(a, b, out),
                 }
                 let unsigned_right = matches!(*op, "/u" | "%u");
                 out.push(tok(
@@ -263,14 +294,18 @@ impl Gen<'_> {
                 if unsigned_right && !matches!(**b, Expr::Const(c) if c >= 0) {
                     out.push(tok(self.unsigned_cast(), TokenKind::Keyword));
                 }
-                self.operand(b, out);
+                if matches!(*op, "<<" | ">>" | ">>s") {
+                    self.compared(b, out);
+                } else {
+                    self.operand_beside(b, a, out);
+                }
                 if !top {
                     out.push(tok(")", TokenKind::Punct));
                 }
             }
             Expr::Un(op, a) => {
                 out.push(tok(*op, TokenKind::Punct));
-                self.operand(a, out);
+                self.operand_widened(a, !matches!(*op, "(int)" | "(unsigned)"), out);
             }
             Expr::Load(size, a) => {
                 // A constant address, also one built in steps (`adrp` + `ldr [x1, #0x7c8]`).
@@ -374,7 +409,58 @@ impl Gen<'_> {
         if self.wide64() && self.small_load(e) {
             out.push(tok("(uint64_t)", TokenKind::Keyword));
         }
+        // A `uint32_t` variable in a 64-bit computation: widened as the register holds it (zero-extended), and
+        // signed like the other variables, so `a - b < 0` and `a + b` mean what the 64-bit instruction did.
+        if let Expr::Use(v, n) = e {
+            if self.wide64()
+                && !self.in32.get()
+                && self.widen.get()
+                && !self.inline.contains_key(&(*v, *n))
+                && self.names.get(&(*v, *n)).is_some_and(|x| self.narrow.contains(x))
+            {
+                out.push(tok(self.signed_cast(), TokenKind::Keyword));
+            }
+        }
         self.expr(e, false, out);
+    }
+
+    /// Whether C types `e` 64 bits wide as it is printed (an `__int64` variable, an `LL` constant, a widened load),
+    /// so that it widens the other operand of an arithmetic operator by itself.
+    fn wide_typed(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Use(v, n) => match self.inline.get(&(*v, *n)) {
+                Some(x) => self.wide_typed(x),
+                None => !self.names.get(&(*v, *n)).is_some_and(|x| self.narrow.contains(x)),
+            },
+            Expr::Const(c) => i32::try_from(*c).is_err() || *c == i64::from(i32::MIN),
+            Expr::Load(..) => true,
+            Expr::Bin("==" | "!=" | "<" | "<=" | ">" | ">=", ..) => false,
+            Expr::Bin(_, a, b) => self.wide_typed(a) || self.wide_typed(b),
+            Expr::Un("(int)" | "(unsigned)", _) => false,
+            Expr::Un(_, a) => self.wide_typed(a),
+            Expr::Select(s) => self.wide_typed(&s.then) || self.wide_typed(&s.otherwise),
+            Expr::Opaque(_) => true,
+        }
+    }
+
+    /// Prints the operand `e` of a binary operator whose other operand is `other`.
+    fn operand_beside(&self, e: &Expr, other: &Expr, out: &mut Vec<Token>) {
+        self.operand_widened(e, !self.wide_typed(other), out);
+    }
+
+    /// Prints `e` with the widening of a `uint32_t` variable on or off. The choice is about `e` alone: an
+    /// expression inside it decides again for its own operands (widening is on by default).
+    fn operand_widened(&self, e: &Expr, widen: bool, out: &mut Vec<Token>) {
+        let lone = matches!(e, Expr::Use(v, n) if !self.inline.contains_key(&(*v, *n)));
+        let saved = self.widen.replace(widen || !lone);
+        self.operand(e, out);
+        self.widen.set(saved);
+    }
+
+    /// Prints an operand that needs no widening: a shift count, or the value of a width cast. (Not `&`: its value
+    /// would be right, but the expression would be typed 32 bits wide and a later shift by 32 or more undefined.)
+    fn compared(&self, e: &Expr, out: &mut Vec<Token>) {
+        self.operand_widened(e, false, out);
     }
 
     /// The cast that makes an operand unsigned: AArch64's registers are 64 bits wide, so `(unsigned)` would cut them.
@@ -485,13 +571,13 @@ impl Gen<'_> {
                     if !unsigned && self.has_big_const(&a) && !matches!(a, Expr::Const(_)) {
                         out.push(tok(self.signed_cast(), TokenKind::Keyword));
                     }
-                    self.operand(&a, &mut out);
+                    self.operand_beside(&a, &b, &mut out);
                     out.push(tok(format!(" {o} "), TokenKind::Punct));
                     // the other side too: a signed comparison with an unsigned-typed operand is unsigned in C
                     if !unsigned && self.has_big_const(&b) && !matches!(b, Expr::Const(_)) {
                         out.push(tok(self.signed_cast(), TokenKind::Keyword));
                     }
-                    self.operand(&b, &mut out);
+                    self.operand_beside(&b, &a, &mut out);
                     return out;
                 }
                 if cc == "s" || cc == "ns" {
@@ -673,8 +759,19 @@ impl SsaFunction {
                 }
             }
         }
-        let mut g =
-            Gen { f, o, rsp, ptr: HashMap::new(), names: HashMap::new(), inline: HashMap::new(), params: Vec::new(), locals: Vec::new() };
+        let mut g = Gen {
+            f,
+            o,
+            rsp,
+            ptr: HashMap::new(),
+            names: HashMap::new(),
+            inline: HashMap::new(),
+            params: Vec::new(),
+            locals: Vec::new(),
+            narrow: HashSet::new(),
+            in32: std::cell::Cell::new(false),
+            widen: std::cell::Cell::new(true),
+        };
         // Values holding stack addresses, through assignments and agreeing phis.
         let mut more = true;
         while more {
@@ -873,6 +970,34 @@ impl SsaFunction {
             g.names.insert(k, n);
         }
 
+        // x86-64: a variable all of whose values were written as 32 bits is a `uint32_t`. A value on entry (version
+        // 0), a call result or anything the IR does not model keeps it 64 bits.
+        if f.isa == Isa::X86 && f.bits == 64 {
+            let mut wide: HashSet<String> = HashSet::new();
+            let mut thin: HashSet<String> = HashSet::new();
+            for (k, n) in &g.names {
+                if k.1 == 0 {
+                    wide.insert(n.clone());
+                }
+            }
+            for b in &f.blocks {
+                for s in &b.stmts {
+                    let mut k = s.kind.clone();
+                    let w32 = matches!(s.kind, Kind::Assign { width: 32, .. });
+                    k.defs_mut(&mut |v, n| {
+                        if let Some(name) = g.names.get(&(*v, *n)) {
+                            if w32 {
+                                thin.insert(name.clone());
+                            } else {
+                                wide.insert(name.clone());
+                            }
+                        }
+                    });
+                }
+            }
+            g.narrow = thin.difference(&wide).filter(|n| g.locals.contains(n)).cloned().collect();
+        }
+
         // Classes of values some statement really reads (phi inputs alone do not count).
         // The prologue's saves of callee-saved registers are bookkeeping and do not count as reads.
         let mut read_classes: HashSet<(Var, u32)> = HashSet::new();
@@ -984,8 +1109,20 @@ impl SsaFunction {
                         ];
                         // A value the passes know to be constant is written as that constant: `0 - (0xf37c * 0xf37c)`
                         // would be evaluated in `int` by C.
-                        match f.consts.get(&(*def, *ver)) {
-                            Some(c) if !matches!(expr, Expr::Const(_)) => t.push(g.num_tok(*c, false)),
+                        let target = g.names.get(&(*def, *ver)).cloned().unwrap_or_default();
+                        match (f.consts.get(&(*def, *ver)), expr) {
+                            (Some(c), e) if !matches!(e, Expr::Const(_)) => {
+                                // a `uint32_t` holds the low half
+                                let c = if g.narrow.contains(&target) { *c & 0xffff_ffff } else { *c };
+                                t.push(g.num_tok(c, false))
+                            }
+                            // storing into a `uint32_t` keeps the low half: the mask is the assignment itself
+                            (_, Expr::Bin("&", inner, m)) if g.narrow.contains(&target) && **m == Expr::Const(0xffff_ffff) => {
+                                g.in32.set(true);
+                                let inner = super::low_bits_only((**inner).clone());
+                                t.extend(g.e(&inner));
+                                g.in32.set(false);
+                            }
                             _ => t.extend(g.e(expr)),
                         }
                         t.push(tok(";", TokenKind::Punct));
@@ -1301,8 +1438,11 @@ impl SsaFunction {
         let mut locals: Vec<String> = renum.values().cloned().collect();
         locals.sort_by_key(|n| n[1..].parse::<usize>().unwrap_or(0));
         g.locals = locals;
-        let types: HashMap<String, String> =
+        let mut types: HashMap<String, String> =
             types.into_iter().filter_map(|(k, v)| Some((renum.get(&k).cloned().unwrap_or(k), v?))).collect();
+        for n in &g.narrow {
+            types.insert(renum.get(n).cloned().unwrap_or_else(|| n.clone()), "uint32_t".into());
+        }
         let decl = |v: &str| -> Vec<Token> {
             match types.get(v) {
                 // `char *` reads as `char *v1`, other types as `size_t v1`.
@@ -1720,6 +1860,25 @@ mod tests {
         let t = c(64, &b, true);
         assert!(t.contains("f(__int64 a1)"), "the loop counter arrives as the first argument: {t}");
         assert!(t.contains("while"), "{t}");
+    }
+
+    #[test]
+    fn a_variable_written_only_as_32_bits_is_a_uint32_t() {
+        // eax = 0; do { eax += ecx; ecx--; } while (ecx != 0); rdx = rax * 8 (64-bit); return rdx
+        let b = func(
+            64,
+            &[
+                (0x100, &["xor eax, eax"], &[(0x110, EdgeKind::Fall)]),
+                (0x110, &["add eax, ecx", "dec ecx", "jnz 0x110"], &[(0x110, EdgeKind::True), (0x120, EdgeKind::False)]),
+                (0x120, &["lea rdx, [rax+rax*1]", "add rdx, rax", "mov rax, rdx", "ret"], &[]),
+            ],
+        );
+        let t = c(64, &b, true);
+        assert!(t.contains("uint32_t v1;"), "the sum is written only as 32 bits: {t}");
+        // the assignment itself keeps the low half: no mask on it
+        assert!(!t.contains("v1 = (uint32_t)") && !t.contains("0xffffffffLL"), "{t}");
+        // in the 64-bit sum both operands are 32-bit values, so C must widen them first
+        assert!(t.contains("(__int64)v1"), "a 64-bit sum of two uint32_t values is widened: {t}");
     }
 
     #[test]
