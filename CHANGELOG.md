@@ -5,6 +5,7 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 ## Unreleased
 
 ### Fixed
+- The dependency audit accepts, until 2027-01-31 and with the reasons in docs/PSB.md (PSB-EX-7, PSB-EX-8), three more build-time node-tar advisories and one glob advisory whose fixes are major versions the packaging tools do not accept.
 - C·SSA on x86: 8- and 16-bit `add` / `sub` / `and` / `or` / `xor` change only their part of the register, `cdq` / `cqo` are written out, and the constant `-0x80000000` is printed with `LL` (in C it is an unsigned `int`). Of 3 000 random functions compared with the processor, 2 989 now agree.
 - `serde_json` 1.0.157 (three advisories of 2026-12-06: stack overflow on untrusted input, unchecked `RawValue`, a non-UTF-8 error message).
 - C·SSA on x86 writes `cmovcc` and `setcc` as `cond ? a : b` (after a `cmp` / `test` whose operands are unchanged), and a second conditional jump on the same compare finds its flags in the block before. Of 3 000 random functions compared with the processor, 1 548 now agree (446 before).
