@@ -5,6 +5,7 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 ## Unreleased
 
 ### Fixed
+- C·SSA on x86 writes `cmovcc` and `setcc` as `cond ? a : b` (after a `cmp` / `test` whose operands are unchanged), and a second conditional jump on the same compare finds its flags in the block before. Of 3 000 random functions compared with the processor, 1 548 now agree (446 before).
 - C·SSA on x86-64 respects operand widths: 32-bit writes zero-extend, `movsx` keeps the sign, signed and unsigned shifts and compares use the operand's width, a shift by a register is masked as the processor does it, and `div` / `idiv` after their usual set-up are `/` and `%`. Variables are `__int64` and the casts show the widths (more of them than before; the C view is unchanged). Of the comparable random functions about 99 % now agree with the processor, up from about 29 %.
 - x86 pseudocode (C view): `movsx` / `movsxd` keep the sign; `shr` is written as an unsigned shift; `div` and `idiv` are written as `/` and `%` instead of `__asm`; a 32-bit constant used as 64 bits is zero-extended; `sub r, r` is `= 0`; `js` / `jns` after `cmp` have a condition instead of `__flags_s`.
 - A comparison of x86-64 pseudocode with the processor itself, which found these ([docs/VERIFICATION.md](docs/VERIFICATION.md#x86-64)). It does not pass yet: see the numbers and causes there.

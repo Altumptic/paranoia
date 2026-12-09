@@ -94,8 +94,21 @@ enum Expr {
     Bin(&'static str, Box<Expr>, Box<Expr>),
     Un(&'static str, Box<Expr>),
     Load(u8, Box<Expr>),
+    /// `cmovcc` / `setcc`: `then` if the condition holds after `cmp a, b` (or `test a, b`), else `otherwise`.
+    Select(Box<Select>),
     /// A value the IR does not model (`mul` high half, `cpuid`, a clobber, …).
     Opaque(String),
+}
+
+/// The parts of a conditional value.
+#[derive(Debug, Clone, PartialEq)]
+struct Select {
+    cc: String,
+    test: bool,
+    a: Expr,
+    b: Expr,
+    then: Expr,
+    otherwise: Expr,
 }
 
 #[derive(Debug, Clone)]
@@ -362,7 +375,31 @@ impl Lifter {
         ])
     }
 
-    fn lift(&self, i: &Ins, prev: Option<&Ins>, info: &mut InstructionInfoFactory) -> Vec<Kind> {
+    /// `cmovcc` / `setcc` after a `cmp` / `test` whose operands still hold (`flags`).
+    fn conditional(&self, i: &Ins, flags: Option<&(Expr, Expr, bool)>) -> Option<Vec<Kind>> {
+        let (a, b, test) = flags?.clone();
+        let name = format!("{:?}", i.mnemonic());
+        let cc = format!("{:?}", i.condition_code()).to_ascii_lowercase();
+        if i.condition_code() == iced_x86::ConditionCode::None || !(name.starts_with("Cmov") || name.starts_with("Set")) {
+            return None;
+        }
+        let (v, w) = if name.starts_with("Cmov") { self.full_def(i)? } else { (var_of(i.op_register(0))?, 8) };
+        let old = Expr::Use(v, 0);
+        let (then, otherwise) = if name.starts_with("Cmov") { (self.operand(i, 1), old.clone()) } else { (Expr::Const(1), Expr::Const(0)) };
+        let select = Expr::Select(Box::new(Select { cc, test, a, b, then, otherwise }));
+        if name.starts_with("Cmov") {
+            let value = if self.bits == 64 && w == 32 { a64::zx32(select) } else { select };
+            return Some(vec![Kind::Assign { def: v, ver: 0, expr: value, width: w }]);
+        }
+        // `setcc r8`: the low byte changes, the rest of the register stays
+        if matches!(i.op_register(0), Register::AH | Register::BH | Register::CH | Register::DH) {
+            return None;
+        }
+        let keep = Expr::Bin("&", Box::new(old), Box::new(Expr::Const(!0xff)));
+        Some(vec![Kind::Assign { def: v, ver: 0, expr: Expr::Bin("|", Box::new(keep), Box::new(select)), width: self.bits as u8 }])
+    }
+
+    fn lift(&self, i: &Ins, prev: Option<&Ins>, flags: Option<&(Expr, Expr, bool)>, info: &mut InstructionInfoFactory) -> Vec<Kind> {
         use Expr::{Bin, Const, Use};
         let a = i.ip();
         let _ = a;
@@ -374,6 +411,9 @@ impl Lifter {
             Kind::Assign { def, ver: 0, expr, width }
         };
         if let Some(k) = self.division(i, prev) {
+            return k;
+        }
+        if let Some(k) = self.conditional(i, flags) {
             return k;
         }
         // Stack push / pop.
@@ -601,6 +641,11 @@ impl Expr {
                 b.uses_mut(f);
             }
             Expr::Un(_, a) | Expr::Load(_, a) => a.uses_mut(f),
+            Expr::Select(s) => {
+                for e in [&mut s.a, &mut s.b, &mut s.then, &mut s.otherwise] {
+                    e.uses_mut(f);
+                }
+            }
             Expr::Const(_) | Expr::Opaque(_) => {}
         }
     }
@@ -613,6 +658,11 @@ impl Expr {
                 b.uses(out);
             }
             Expr::Un(_, a) | Expr::Load(_, a) => a.uses(out),
+            Expr::Select(s) => {
+                for e in [&s.a, &s.b, &s.then, &s.otherwise] {
+                    e.uses(out);
+                }
+            }
             Expr::Const(_) | Expr::Opaque(_) => {}
         }
     }
@@ -642,6 +692,14 @@ impl Expr {
             }
             Expr::Un(op, a) => format!("{op}{}", Self::text(a, names, sub, false)),
             Expr::Load(size, a) => format!("*(u{} *){}", *size as u32 * 8, Self::text(a, names, sub, false)),
+            Expr::Select(s) => format!(
+                "{}({}, {}) ? {} : {}",
+                s.cc,
+                Self::text(&s.a, names, sub, false),
+                Self::text(&s.b, names, sub, false),
+                Self::text(&s.then, names, sub, false),
+                Self::text(&s.otherwise, names, sub, false)
+            ),
             Expr::Opaque(s) => s.clone(),
         }
     }
@@ -705,6 +763,11 @@ fn propagate(e: &mut Expr, consts: &HashMap<(Var, u32), i64>, copies: &HashMap<(
             propagate(b, consts, copies, resolve);
         }
         Expr::Un(_, a) | Expr::Load(_, a) => propagate(a, consts, copies, resolve),
+        Expr::Select(s) => {
+            for e in [&mut s.a, &mut s.b, &mut s.then, &mut s.otherwise] {
+                propagate(e, consts, copies, resolve);
+            }
+        }
         Expr::Const(_) | Expr::Opaque(_) => {}
     }
 }
@@ -839,11 +902,33 @@ pub(crate) fn build_switches(
         let mut stmts: Vec<Stmt> = Vec::new();
         // `div` / `idiv` read how the instruction before them prepared the high half
         let mut previous: Option<Ins> = None;
+        let mut compare: Option<((Expr, Expr, bool), Vec<Var>)> = None;
         for i in insns {
             let first = stmts.len();
             let sets_flags = i.rflags_modified() != 0;
             let is_push = i.mnemonic() == Mnemonic::Push;
-            for k in lifter.lift(i, previous.as_ref(), &mut info) {
+            let lifted_now = lifter.lift(i, previous.as_ref(), compare.as_ref().map(|c| &c.0), &mut info);
+            // A later `cmov` / `setcc` may read this compare's operands as they are now, unless a register they
+            // read changes first (a `mov` does not touch the flags but can change what the compare saw).
+            if let Some(Kind::Flags { test, a, b }) = lifted_now.last() {
+                let mut read = Vec::new();
+                a.uses(&mut read);
+                b.uses(&mut read);
+                compare = Some(((a.clone(), b.clone(), *test), read.into_iter().map(|(v, _)| v).collect::<Vec<Var>>()));
+            } else if i.rflags_modified() != 0 {
+                compare = None;
+            } else if let Some((_, vars)) = &compare {
+                let writes = lifted_now.iter().any(|k| match k {
+                    Kind::Assign { def, .. } => vars.contains(def),
+                    Kind::Store { .. } => true,
+                    Kind::Call { .. } | Kind::Other { .. } => true,
+                    _ => false,
+                });
+                if writes {
+                    compare = None;
+                }
+            }
+            for k in lifted_now {
                 stmts.push(Stmt { address: i.ip(), kind: k, dead: false, flags: false, push: false });
             }
             previous = Some(*i);
