@@ -152,8 +152,8 @@ export function PseudocodeView() {
                 m === "ssa"
                   ? "SSA form: phi nodes, one definition per value, constants and dead code"
                   : m === "cssa"
-                    ? "C generated from the SSA form (experimental)"
-                    : "C-like pseudocode"
+                    ? "C generated from the SSA form. On random x86-64 functions it agrees with the processor far more often than the C view (docs/VERIFICATION.md); it shows more casts and has no user types or struct members yet"
+                    : "C-like pseudocode built line by line. On x86 it can compute something else than the code does when 32-bit values or partial registers are involved: check the listing, or try C·SSA"
               }
               onClick={() => {
                 if (m === mode) return;
