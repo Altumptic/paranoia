@@ -351,7 +351,8 @@ impl Gen<'_> {
     /// without it C would do `~0xae390000` or `1 << 40` in 32 bits.
     fn num_tok(&self, v: i64, force: bool) -> Token {
         let t = num(v);
-        if self.wide64() && (force || i32::try_from(v).is_err()) {
+        // (`-0x80000000` is an unsigned int in C: the literal 0x80000000 does not fit an int)
+        if self.wide64() && (force || i32::try_from(v).is_err() || v == i64::from(i32::MIN)) {
             return tok(format!("{}LL", t.t), TokenKind::Number);
         }
         t

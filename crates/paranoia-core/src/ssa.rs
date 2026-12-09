@@ -416,6 +416,13 @@ impl Lifter {
         if let Some(k) = self.conditional(i, flags) {
             return k;
         }
+        // `cdq` / `cqo`: the sign of the accumulator fills `edx` / `rdx`
+        if wide && matches!(m, Mnemonic::Cdq | Mnemonic::Cqo) {
+            let (rax, rdx) = (Use(0, 0), 2);
+            let width = if m == Mnemonic::Cdq { 32 } else { 64 };
+            let acc = if width == 32 { a64::sx32(rax) } else { rax };
+            return vec![assign(rdx, width, Bin(">>s", Box::new(acc), Box::new(Const(i64::from(width) - 1))))];
+        }
         // Stack push / pop.
         if m == Mnemonic::Push && i.op_count() == 1 {
             let size = if self.bits == 64 { 8 } else { 4 };
@@ -492,7 +499,31 @@ impl Lifter {
             }
         }
         let bin = |op: &'static str| -> Option<Vec<Kind>> {
-            let (v, w) = self.full_def(i)?;
+            let Some((v, w)) = self.full_def(i) else {
+                // `add al, cl` and the like: the low byte (or word) changes and the rest of the register stays
+                let r = i.op_register(0);
+                let narrow = i.op_kind(0) == OpKind::Register
+                    && matches!(r.size(), 1 | 2)
+                    && !matches!(r, Register::AH | Register::BH | Register::CH | Register::DH)
+                    && (i.op_kind(1) != OpKind::Register
+                        || !matches!(i.op_register(1), Register::AH | Register::BH | Register::CH | Register::DH));
+                if !narrow || !matches!(op, "+" | "-" | "&" | "|" | "^") {
+                    return None;
+                }
+                let v = var_of(r)?;
+                let bits = r.size() as u32 * 8;
+                let mask = (1i64 << bits) - 1;
+                let old = Use(v, 0);
+                let low = Bin("&", Box::new(Bin(op, Box::new(old.clone()), Box::new(self.operand(i, 1)))), Box::new(Const(mask)));
+                let keep = Bin("&", Box::new(old), Box::new(Const(!mask)));
+                let result = Bin("|", Box::new(keep), Box::new(low));
+                // the flags describe the narrow result: sign-extended, so a zero or negative test reads right
+                let narrow_value = a64::sign_extend(Bin("&", Box::new(Use(v, 0)), Box::new(Const(mask))), bits as u8, 64);
+                return Some(vec![
+                    assign(v, self.bits as u8, result),
+                    Kind::Flags { test: true, a: narrow_value.clone(), b: narrow_value },
+                ]);
+            };
             Some(vec![assign(v, w, Bin(op, Box::new(self.operand(i, 0)), Box::new(self.operand(i, 1))))])
         };
         let out = match m {
