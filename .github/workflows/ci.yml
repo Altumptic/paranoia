@@ -92,7 +92,7 @@ jobs:
           npm test
           npm run wasm
           npm run build
-      # README screenshots of the current interface, from the browser build with /usr/bin/ls as the sample
+      # README screenshots of the current interface, from the browser build with /usr/bin/gzip as the sample
       # (scripts/screenshots.cjs). Only when the workflow is started by hand; the PNGs are an artifact to review
       # and commit, never committed by CI.
       - name: Screenshots
@@ -100,7 +100,7 @@ jobs:
         working-directory: apps/desktop
         run: |
           sudo apt-get update && sudo apt-get install -y xvfb libgbm1 libnss3 libasound2t64 libgtk-3-0t64 libxss1
-          cp /usr/bin/ls dist/sample.bin
+          cp /usr/bin/gzip dist/sample.bin
           (cd dist && python3 -m http.server 4173 --bind 127.0.0.1 >/dev/null 2>&1 &)
           sleep 2
           mkdir -p "$RUNNER_TEMP/screenshots"
