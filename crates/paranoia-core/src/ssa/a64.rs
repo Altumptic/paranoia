@@ -193,7 +193,7 @@ type Lifted = Vec<(Kind, bool)>;
 
 /// The low 32 bits of `e`, zero-extended: what a `w` register holds after a write. Written as a 64-bit mask
 /// (`e & 0xffffffffLL`): a cast to `unsigned` would make the whole surrounding expression 32-bit in C.
-fn zx32(e: Expr) -> Expr {
+pub(super) fn zx32(e: Expr) -> Expr {
     match e {
         Expr::Const(c) => Expr::Const(c & 0xffff_ffff),
         e => Expr::Bin("&", Box::new(e), Box::new(Expr::Const(0xffff_ffff))),
@@ -201,12 +201,12 @@ fn zx32(e: Expr) -> Expr {
 }
 
 /// Whether `e` is already a zero-extended 32-bit value.
-fn is_zx32(e: &Expr) -> bool {
+pub(super) fn is_zx32(e: &Expr) -> bool {
     matches!(e, Expr::Load(1..=4, _)) || matches!(e, Expr::Bin("&", _, m) if **m == Expr::Const(0xffff_ffff))
 }
 
 /// The low 32 bits of `e`, sign-extended (`(int)e`): how a `w` operand compares and shifts right.
-fn sx32(e: Expr) -> Expr {
+pub(super) fn sx32(e: Expr) -> Expr {
     match e {
         Expr::Const(c) => Expr::Const(i64::from(c as i32)),
         e => Expr::Un("(int)", Box::new(e)),
@@ -468,7 +468,7 @@ fn lift(i: &Instruction, ip: u64) -> Lifted {
 }
 
 /// The low `bits` bits of `e` sign-extended to the register width `w`: `(e << 56) >> 56` for a byte in an x register.
-fn sign_extend(e: Expr, bits: u8, w: u8) -> Expr {
+pub(super) fn sign_extend(e: Expr, bits: u8, w: u8) -> Expr {
     let by = Expr::Const(i64::from(w - bits));
     bin(">>s", bin("<<", e, by.clone()), by)
 }
