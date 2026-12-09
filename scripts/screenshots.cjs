@@ -63,13 +63,18 @@ async function pickFunction(win) {
 async function shot(win, name) {
   await js(win, `document.activeElement && document.activeElement.blur && document.activeElement.blur();`);
   await sleep(300);
-  const img = await win.webContents.capturePage();
-  fs.writeFileSync(path.join(outDir, name), img.toPNG());
-  log("saved", name, JSON.stringify(img.getSize()));
+  // The DevTools protocol renders the page itself, which works without a GPU (capturePage does not under xvfb).
+  const { data } = await win.webContents.debugger.sendCommand("Page.captureScreenshot", { format: "png" });
+  const png = Buffer.from(data, "base64");
+  fs.writeFileSync(path.join(outDir, name), png);
+  log("saved", name, `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`);
 }
+
+app.disableHardwareAcceleration();
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: 1440, height: 900, show: true, useContentSize: true, webPreferences: { backgroundThrottling: false } });
+  win.webContents.debugger.attach("1.3");
   try {
     await fresh(win, "light");
     await shot(win, "welcome-light.png");
