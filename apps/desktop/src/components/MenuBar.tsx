@@ -92,6 +92,8 @@ function useMenus(): Menu[] {
           sep,
           { label: patches ? `Save patched file (${patches} byte${patches === 1 ? "" : "s"})…` : "Save a copy of the file…", disabled: noFile, run: () => st().savePatched() },
           { label: "Export names & comments as IDC…", disabled: noFile, run: () => st().exportIdc() },
+          { label: "Export function list (CSV)…", disabled: noFile, run: () => st().exportFunctionsCsv() },
+          { label: "Export pseudocode of all functions…", disabled: noFile, run: () => st().exportAllPseudocode() },
           sep,
           { label: "Apply signature file (.sig / .pat)…", disabled: noFile, run: () => st().applySignatures() },
           { label: "Create signature file (.pat)…", disabled: noFile, run: () => st().makeSignatures() },

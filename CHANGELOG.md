@@ -5,10 +5,12 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 ## Unreleased
 
 ### Changed
+- The tooltips of the pseudocode views say what each is good for: C·SSA agrees with the processor far more often on x86-64 but shows more casts; the C view can compute something else when 32-bit values or partial registers are involved.
 - The interface follows `docs/BRAND.md`: flat colour only. Shadows, blur behind dialogs, the glow around focused fields and the gradients are gone (separation comes from borders; a focused field gets an accent border).
 
 ### Added
 - Help → Keyboard shortcuts: every shortcut, grouped, with a filter. View → Preferences also sets the pseudocode text size (11 – 20 px).
+- File → Export function list (CSV) and File → Export pseudocode of all functions (one C text file). Checked on `ls` (446 functions, 340 with pseudocode, 93 000 lines). Names that start with `=`, `+`, `-` or `@` are quoted so a spreadsheet does not run them.
 - The security policy follows the Altumptic standard (PSB 1.1 draft): reports go to altumptic@gmail.com, response targets by severity, a table of where to send what, an impersonation notice, the audit status and a supported-versions table with dates. [docs/PRIVACY.md](docs/PRIVACY.md) says what is stored and what is not and what accessibility exists. `scripts/release.mjs check` also fails on the words the baseline forbids in marketing. About shows where to send reports.
 - Help → About has three tabs: what the program is and how to reach its documentation and security policy; the standards it is measured against (a self-assessment, with what is not claimed); credits and licences of what it is built from. Help also links to the documentation, the security policy, bug reports and the release notes.
 - View → Preferences: theme, interface size (85 – 140 %) and reduced motion, kept on this computer only.
