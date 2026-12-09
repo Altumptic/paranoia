@@ -5,6 +5,7 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 ## Unreleased
 
 ### Changed
+- New README screenshots of the current interface (flat brand, About with the standards). They are taken by `scripts/screenshots.cjs`, which CI runs under xvfb when the workflow is started by hand, so they can be renewed with every release.
 - The tooltips of the pseudocode views say what each is good for: C·SSA agrees with the processor far more often on x86-64 but shows more casts; the C view can compute something else when 32-bit values or partial registers are involved.
 - The interface follows `docs/BRAND.md`: flat colour only. Shadows, blur behind dialogs, the glow around focused fields and the gradients are gone (separation comes from borders; a focused field gets an accent border).
 

@@ -24,6 +24,11 @@ A local-first reverse-engineering tool for PE, ELF and Mach-O.
   <img src="docs/screenshots/listing-light.png" alt="Listing" width="49%" />
   <img src="docs/screenshots/overview-dark.png" alt="File overview" width="49%" />
 </p>
+<p align="center">
+  <img src="docs/screenshots/welcome-light.png" alt="Welcome screen" width="49%" />
+  <img src="docs/screenshots/about-standards-dark.png" alt="About: the standards Paranoia is measured against" width="49%" />
+</p>
+<p align="center"><sub>Screenshots of the current build, taken by <code>scripts/screenshots.cjs</code> (gzip as the sample).</sub></p>
 
 Paranoia does disassembly, control-flow graphs, decompilation, debugging and scripting, with keys and scripting names that IDA users will recognise. It remembers the functions you name and recognises them in the next file you open, and it compares two versions of a program function by function. It runs entirely on your machine: no account, no telemetry, no background network traffic. The engine is written in Rust and the same engine is used by the desktop app, the command-line tool, a browser build (WebAssembly) and an MCP server for AI agents.
 
