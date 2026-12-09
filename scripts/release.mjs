@@ -8,7 +8,7 @@
 // Versioning rules are in docs/RELEASING.md. In short: the files carry the plain version
 // (`0.10.0`); a tag is `v0.10.0` for the release and `v0.10.0-rc.1` for a release candidate
 // of that same version, which the publish job marks as a pre-release.
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -89,7 +89,29 @@ export function check({ tag } = {}) {
     if (cmp(dated[i - 1].version, dated[i].version) <= 0) problems.push(`CHANGELOG.md: ${dated[i - 1].version} must come before ${dated[i].version} (newest first, no repeats)`);
   }
   for (const s of all) if (s.title !== "Unreleased" && !s.version) problems.push(`CHANGELOG.md: heading "## ${s.title}" is neither "Unreleased" nor "X.Y.Z — YYYY-MM-DD"`);
+  problems.push(...forbiddenWords());
   return problems;
+}
+
+/** Words the Altumptic baseline forbids in marketing (PSB 1.1). docs/PSB.md and this script quote them. */
+const FORBIDDEN = /military[- ]grade|unhackable|100 ?% anonymous|ai[- ]secured/i;
+
+/** The README, the documentation and the interface text must not use them. */
+export function forbiddenWords() {
+  const out = [];
+  const roots = ["README.md", "SECURITY.md", "CHANGELOG.md", "docs", "apps/desktop/src"];
+  const walk = (rel) => {
+    const abs = file(rel);
+    if (!existsSync(abs)) return;
+    if (statSync(abs).isDirectory()) {
+      for (const name of readdirSync(abs)) if (name !== "node_modules" && name !== "screenshots") walk(`${rel}/${name}`);
+    } else if (/\.(md|ts|tsx|css|html)$/.test(rel) && rel !== "docs/PSB.md") {
+      const hit = FORBIDDEN.exec(readFileSync(abs, "utf8"));
+      if (hit) out.push(`${rel}: "${hit[0]}" is a word the baseline forbids in marketing`);
+    }
+  };
+  roots.forEach(walk);
+  return out;
 }
 
 function cmp(a, b) {

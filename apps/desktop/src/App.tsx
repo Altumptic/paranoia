@@ -4,6 +4,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { EditDialog } from "./components/EditDialog";
 import { SearchDialog } from "./components/SearchDialog";
 import { AboutDialog } from "./components/AboutDialog";
+import { PreferencesDialog } from "./components/PreferencesDialog";
 import { BatchNameDialog } from "./components/BatchNameDialog";
 import { RawOpenDialog } from "./components/RawOpenDialog";
 import { UpdateDialog } from "./components/UpdateDialog";
@@ -199,6 +200,7 @@ export function App() {
       <XrefsDialog />
       <ContextMenu />
       <AboutDialog />
+      <PreferencesDialog />
       <UpdateDialog />
       <RawOpenDialog />
       <BatchNameDialog />

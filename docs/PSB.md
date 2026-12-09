@@ -4,7 +4,7 @@ Paranoia is in class C, local-first tooling (a reverse-engineering tool, offline
 
 Status key: ✅ met · ⚠️ met with an exception · ➖ not applicable to class C · ❌ not met
 
-Last reviewed: 2026-12-02 (against PSB 1.1) · Applies from release v0.5.1.
+Last reviewed: 2026-12-09 (against PSB 1.0 and the PSB 1.1 draft of 2 December 2026) · Applies from release v0.5.1.
 
 ## Labels
 
@@ -32,6 +32,10 @@ Last reviewed: 2026-12-02 (against PSB 1.1) · Applies from release v0.5.1.
 | Data at rest | ➖ | Only the user's own annotations and recent-file list, stored locally ([data inventory](SECURITY-DESIGN.md#data-inventory)) |
 | Data in transit | ➖ | No network traffic unless the user connects the debugger to a GDB server (confirmed in a native dialog, [§ Remote debugging](SECURITY-DESIGN.md#remote-debugging)), presses Check for updates (one request to the GitHub release list, [§ Update check](SECURITY-DESIGN.md#update-check)) or configures the optional AI assistant: loopback by default, `https://` otherwise, with native consent ([SECURITY-DESIGN.md § AI assistant](SECURITY-DESIGN.md#ai-assistant-optional)). The MCP server (`paranoia mcp`) uses stdio only ([SECURITY-DESIGN.md § MCP server](SECURITY-DESIGN.md#mcp-server-paranoia-mcp)) |
 
+Where reports go: vulnerabilities, corrections and fake sites or apps to **altumptic@gmail.com** (PGP for exploit details; see [SECURITY.md](../SECURITY.md)), bugs and feature requests to GitHub issues. Paranoia collects no usage data, so there are no analytics to send anywhere.
+
+MD5 and SHA-1 appear in the program only to identify files (the hashes and the import hash that other tools and databases use, such as VirusTotal); nothing is signed, authenticated or protected with them. Everything the project signs or verifies uses SHA-256 and Sigstore.
+
 ## 3. Release authenticity
 
 | Requirement | Status | Evidence |
@@ -42,8 +46,22 @@ Last reviewed: 2026-12-02 (against PSB 1.1) · Applies from release v0.5.1.
 | SBOM | ✅ | CycloneDX JSON for Rust crates and npm packages, attached to the release and attested (v0.5.1's SBOM lacked the npm packages; fixed from v0.6.0) |
 | Security changes in release notes | ✅ | Release checklist below |
 | Windows Authenticode | ⚠️ | PSB-EX-1 |
-| macOS Developer ID signing and notarisation | ⚠️ | PSB-EX-6 | `npm audit` accepts GHSA-fc5q-39xc-vjpf (picomatch 4.0.7, high, ReDoS through repeated extglobs) | No fixed version exists yet (4.0.7 is the latest). Only build tools use it (Vite, tinyglobby, fdir; node-gyp via `@electron/rebuild`), with glob patterns from our own config and sources, never from a file the app opens. The app has no runtime dependencies and `app.asar` contains no `node_modules` (see PSB-EX-4) | The gate fails again on 2026-12-18 and on every other advisory; Dependabot will propose the fix when picomatch publishes one | 2026-12-18 |
-| PSB-EX-5 |
+| macOS Developer ID signing and notarisation | ⚠️ | PSB-EX-5 |
+
+## PSB 1.1 (draft): versions and releases
+
+| Rule | Status | Evidence |
+| --- | --- | --- |
+| Semantic Versioning, pre-releases as `-rc.N` | ✅ | `scripts/release.mjs check` |
+| One version everywhere (tag, file names, `--version`, About, README) | ⚠️ | The files of a release candidate say the final number (`0.10.0` inside `v0.10.0-rc.1`); `--version` and About also show the commit and the Early channel. The build checks the files against each other, not against the tag |
+| Pre-releases are never "Latest"; an update never offers one to a stable user | ✅ | `scripts/release.mjs`, `electron/update.test.cjs` |
+| Stable means checked (14 / 7 / 1 day candidate, no open Critical or High) | ➖ | Early (0.y.z) line: no Stable release yet |
+| Releases are built and signed by CI from a signed tag | ✅ | `ci.yml` publish job; nothing is uploaded by hand |
+| Honest, dated notes; no silent security fixes | ✅ | CHANGELOG, release notes template |
+| Nothing is deleted | ✅ | A bad release is withdrawn with a notice |
+| Support table with real dates | ✅ | [SECURITY.md](../SECURITY.md#supported-versions) |
+| Response targets (Critical 72 h / 7 days, High 7 / 30 days, Medium 90 days) | ✅ | [SECURITY.md](../SECURITY.md#what-you-can-expect) |
+| Marketing words forbidden by the baseline ("military-grade", "unhackable", "100% anonymous", "AI-secured") | ✅ | Not used anywhere in the repository; checked by `scripts/release.mjs check` |
 
 ## 5. Hardened surfaces (desktop)
 
@@ -92,6 +110,7 @@ Last reviewed: 2026-12-02 (against PSB 1.1) · Applies from release v0.5.1.
 | PSB-EX-3 | Electron fuse `grantFileProtocolExtraPrivileges` left on | The app is loaded from `file://` and starts workers from it | Navigation blocked, no remote content, CSP; plan: move to a custom `app://` protocol | 2027-04-30 |
 | PSB-EX-4 | `npm audit` accepts GHSA-g3hv-75wg-m249 (minimatch < 11.0.1, moderate, DoS through glob amplification) | Only electron-builder's packaging tools (`@electron/asar`, `@electron/universal`, `dir-compare`, `filelist`) use it, with fixed glob patterns from our own `package.json`; upstream pins minimatch 3 / 5 / 9, which have no fix. The app has no runtime dependencies and `app.asar` contains no `node_modules` (checked: 34 own files) | The gate script fails on every other advisory and on this one after the expiry date; Dependabot proposes electron-builder updates | 2027-01-31 |
 | PSB-EX-5 | macOS builds are ad-hoc signed, not Developer ID-signed or notarised | No Apple Developer Program membership / Developer ID certificate yet ([SIGNING.md](SIGNING.md)); CI signing and notarisation are wired but gated on secrets | `SHA256SUMS` + Sigstore signature + GitHub attestations cover the `.dmg`/`.zip`; the Gatekeeper limitation is stated in the README and [VERIFY.md](VERIFY.md); the app runs after the user allows it once | 2027-04-30 |
+| PSB-EX-6 | `npm audit` accepts GHSA-fc5q-39xc-vjpf (picomatch 4.0.7, high, ReDoS through repeated extglobs) | No fixed version exists yet (4.0.7 is the latest). Only build tools use it (Vite, tinyglobby, fdir; node-gyp via `@electron/rebuild`), with glob patterns from our own config and sources, never from a file the app opens. The app has no runtime dependencies and `app.asar` contains no `node_modules` (see PSB-EX-4) | The gate fails again on 2026-12-18 and on every other advisory; Dependabot will propose the fix when picomatch publishes one | 2026-12-18 |
 | PSB-EX-7 | `npm audit` accepts 22 node-tar advisories (tar <= 8.0.1: symlink escapes, PAX header injection, resource use; GHSA-xm6h-2993-3ch9 and GHSA-9hmx-4f52-v64x, unbounded memory use on a crafted archive, added 2026-12-02; three more, GHSA-9239-v992-p74f, GHSA-5qxq-cgm8-6j7r and GHSA-343g-5v7x-x325, added 2026-12-09) and minimatch's `escape()` advisory GHSA-c859-jr93-m5j4 | electron-builder pins tar 7.5.24 (fix: tar 8, a major version `app-builder-lib` and `node-gyp` do not accept) and uses minimatch only for fixed patterns. tar runs on the build machine only: it packs archives the build makes and unpacks the Electron and Node archives downloaded over HTTPS from their release servers; nothing is extracted from a file the app or a user opens. The app has no runtime dependencies and `app.asar` contains no `node_modules` | The gate script fails on every other advisory and on these after the expiry date; Dependabot proposes electron-builder updates; `cross-spawn` (critical, Windows batch-file injection) was fixed by updating the lockfile | 2027-01-31 |
 | PSB-EX-8 | `npm audit` accepts the `glob` advisory GHSA-c6wh-w8c3-cv3g (an absolute `ignore` pattern is skipped when the root path contains braces) | The lockfile has glob 7.2.3, used by `@electron/asar` and (through `rimraf`) `electron-winstaller`; the fix is glob 14, a major version they do not accept. Both run on the build machine with fixed patterns from our own configuration; the app has no runtime dependencies and `app.asar` contains no `node_modules` | The gate script fails on every other advisory and on this one after the expiry date; Dependabot proposes electron-builder updates | 2027-01-31 |
 

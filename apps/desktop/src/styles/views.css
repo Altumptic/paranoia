@@ -15,7 +15,7 @@
   border-radius: 18px;
   border: 1px solid var(--line);
   background: var(--bg-2);
-  box-shadow: var(--shadow);
+  box-shadow: none;
   margin-bottom: 16px;
   flex-wrap: wrap;
 }
@@ -510,7 +510,7 @@
   opacity: 0.85;
 }
 .lrow.fnhead {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 70%);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
   border-top: 1px solid color-mix(in srgb, var(--accent) 16%, transparent);
 }
 .fn-title {
@@ -547,7 +547,7 @@
   color: var(--text-2);
   font-size: 11.5px;
   cursor: pointer;
-  box-shadow: var(--shadow);
+  box-shadow: none;
   animation: fade-in 0.2s ease-out;
 }
 .load-prev:hover {
@@ -642,7 +642,7 @@
   border-radius: 10px;
   border: 1px solid var(--line-2);
   background: var(--bg-2);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent), 0 6px 18px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+  box-shadow: none;
   font-size: 12px;
   line-height: 18px;
   cursor: default;
@@ -650,15 +650,11 @@
 }
 .gblock.entry {
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--accent) 15%, transparent),
-    0 8px 30px color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: none;
 }
 .gblock.active {
   border-color: var(--accent);
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent),
-    0 8px 30px color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: none;
 }
 .gb-label {
   padding: 0 12px;
@@ -702,7 +698,6 @@
   border-radius: 9px;
   background: color-mix(in srgb, var(--bg-2) 88%, transparent);
   border: 1px solid var(--line-2);
-  backdrop-filter: blur(6px);
   font-size: 12px;
 }
 .graph-title {
@@ -935,7 +930,7 @@
   border-radius: 12px;
   border: 1px solid var(--line-2);
   background: var(--bg-2);
-  box-shadow: var(--shadow);
+  box-shadow: none;
   animation: fade-in 0.12s ease-out;
 }
 .menu-group + .menu-group {
@@ -1003,7 +998,7 @@
 .seg-btn.on {
   background: var(--bg-2);
   color: var(--text);
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 15%, transparent);
+  box-shadow: none;
 }
 .seg-btn .kbd {
   height: 16px;
@@ -1140,7 +1135,7 @@
   border-radius: 5px;
   background: var(--bg-2);
   border: 1px solid var(--line-2);
-  box-shadow: var(--shadow);
+  box-shadow: none;
   font-size: 11px;
   pointer-events: none;
   white-space: nowrap;
@@ -1151,7 +1146,7 @@
 .hl {
   background: color-mix(in srgb, var(--warn) 32%, transparent);
   border-radius: 3px;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent);
+  box-shadow: none;
 }
 .ops > span,
 .mnem {
@@ -1249,7 +1244,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+  box-shadow: none;
 }
 .cnode:hover {
   border-color: var(--accent);

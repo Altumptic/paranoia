@@ -3,3 +3,6 @@ contact_links:
   - name: Report a security vulnerability
     url: https://github.com/Altumptic/paranoia/blob/main/SECURITY.md
     about: Please report privately, not in a public issue.
+  - name: Report a fake site, account or app, or ask for a correction
+    url: https://github.com/Altumptic/paranoia/blob/main/SECURITY.md#where-to-send-what
+    about: Write to altumptic@gmail.com, not in a public issue.

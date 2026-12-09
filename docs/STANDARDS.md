@@ -1,8 +1,8 @@
 # Standards
 
-What Paranoia does about the standards people ask about, and where it falls short. This is a self-assessment, not a certification: nobody outside the project has audited it, and none of the standards below can be "met" by code alone. The Altumptic Product Security Baseline is tracked in detail in [PSB.md](PSB.md).
+What Paranoia does about the standards people ask about, and where it falls short. This is a self-assessment, not a certification: nobody outside the project has audited it, and none of the standards below can be "met" by code alone. The Altumptic Product Security Baseline (<https://altumptic.com/standards>: PSB 1.0 and the 1.1 draft) is tracked line by line in [PSB.md](PSB.md). Privacy and accessibility: [PRIVACY.md](PRIVACY.md). Reports (vulnerabilities, corrections, fake copies): altumptic@gmail.com; bugs: GitHub issues; see [SECURITY.md](../SECURITY.md#where-to-send-what).
 
-Last reviewed: 2026-12-09.
+Last reviewed: 2026-12-09. Like the Altumptic baseline itself, this page claims no certification and no independent audit.
 
 ## ISO/IEC 25010 (product quality)
 

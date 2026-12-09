@@ -112,7 +112,7 @@
       "icon": "build/icon.png",
       "category": "Development",
       "executableName": "paranoia",
-      "maintainer": "Paranoia contributors <thefear078@gmail.com>",
+      "maintainer": "Paranoia contributors <altumptic@gmail.com>",
       "synopsis": "Local-first reverse-engineering tool for PE, ELF and Mach-O",
       "artifactName": "Paranoia-${version}-linux-${arch}.${ext}",
       "extraResources": [
