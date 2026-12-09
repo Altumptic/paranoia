@@ -12,7 +12,7 @@ A local-first reverse-engineering tool for PE, ELF and Mach-O.
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Channel](https://img.shields.io/badge/channel-early%200.y.z-orange)](SECURITY.md#supported-versions)
 
-`PSB-C` · `SIGNED` · `ATTESTED` · `SBOM` · `NO-TELEMETRY` · `LOCAL-FIRST` · `AUDIT:NONE` · `DISCLOSURE:OK` ([what these mean](docs/PSB.md))
+`PSB-C` · `SIGNED` · `ATTESTED` · `SBOM` · `NO-TELEMETRY` · `LOCAL-FIRST` · `AUDIT:NONE` · `DISCLOSURE:OK` ([what these mean](docs/PSB.md); [standards self-assessment](docs/STANDARDS.md))
 
 </div>
 

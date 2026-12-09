@@ -4,6 +4,9 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+### Added
+- [docs/STANDARDS.md](docs/STANDARDS.md): a self-assessment against ISO/IEC 25010 and the vulnerability-handling and secure-development standards, with what is missing and what is not claimed.
+
 ### Fixed
 - The dependency audit accepts, until 2027-01-31 and with the reasons in docs/PSB.md (PSB-EX-7, PSB-EX-8), three more build-time node-tar advisories and one glob advisory whose fixes are major versions the packaging tools do not accept.
 - C·SSA on x86: 8- and 16-bit `add` / `sub` / `and` / `or` / `xor` change only their part of the register, `cdq` / `cqo` are written out, and the constant `-0x80000000` is printed with `LL` (in C it is an unsigned `int`). Of 3 000 random functions compared with the processor, 2 989 now agree.

@@ -1,0 +1,32 @@
+# Standards
+
+What Paranoia does about the standards people ask about, and where it falls short. This is a self-assessment, not a certification: nobody outside the project has audited it, and none of the standards below can be "met" by code alone. The Altumptic Product Security Baseline is tracked in detail in [PSB.md](PSB.md).
+
+Last reviewed: 2026-12-09.
+
+## ISO/IEC 25010 (product quality)
+
+| Characteristic | What there is | What is missing |
+| --- | --- | --- |
+| Functional correctness | Pseudocode is executed against the machine: AArch64 and Thumb agree with QEMU on tens of thousands of random functions, x86-64 C·SSA agrees with the processor on 99.6 % of 3 000 ([VERIFICATION.md](VERIFICATION.md)). Real-binary tests (31) run on every push | The default x86 C view agrees on about a fifth of the random functions; the comparison generates only integer leaf functions (no calls, floating point, `rol`, `adc`, string instructions) |
+| Performance efficiency | Benchmarks against known binaries ([BENCHMARK.md](BENCHMARK.md)) | No performance budget enforced in CI |
+| Compatibility | PE, ELF, Mach-O, firmware images; Windows, Linux (x64, ARM64) and macOS (x64, arm64) builds; a documented JSON-RPC and MCP interface ([MCP.md](MCP.md)) | Flatpak is unbuilt; the macOS builds are not notarised |
+| Usability | Interface checked in the real app by `scripts/smoke-app.mjs` on every platform; screenshots in the README | No usability study, no accessibility audit |
+| Reliability | Fuzz-style tests of the file and debugger parsers; stored files carry a format number and a newer one is refused instead of read wrongly | No long-running soak test; the debugger is covered on Windows and Linux only |
+| Security | See PSB.md and [SECURITY-DESIGN.md](SECURITY-DESIGN.md): no telemetry, local-first, signed checksums, build attestations, SBOM, dependency audit in CI | No independent audit or penetration test; Windows files are not Authenticode-signed (PSB-EX-1) |
+| Maintainability | Rust with clippy `-D warnings`, a pinned toolchain, ARCHITECTURE.md, tests beside the code | No measured code-quality metric (ISO/IEC 5055 style); some files are very large |
+| Portability | One engine, a sidecar process, a WebAssembly build | The desktop shell is Electron |
+
+## Security process
+
+- **Vulnerability handling (ISO/IEC 29147, 30111):** [SECURITY.md](../SECURITY.md) gives a private channel, response times (3 and 10 business days), a supported-versions table and credit. No bug bounty.
+- **Secure development (ISO/IEC 27034 spirit):** reviewed pull requests are required on `main` (one code-owner approval, signed commits, linear history). The project has one maintainer, so in practice a second pair of eyes is not guaranteed: merges by the maintainer lift the admin enforcement for the merge and restore it, and each is a deliberate act. Dependency advisories fail CI unless accepted with a reason and an expiry date (PSB-EX-4, -6, -7, -8).
+- **Supply chain:** pinned actions and toolchain, `cargo audit` and `npm audit` gates, signed `SHA256SUMS`, build provenance attestations ([VERIFY.md](VERIFY.md)).
+
+## Not claimed
+
+ISO/IEC 27001 (an organisation's management system), ISO/IEC 15408 (Common Criteria) and ISO 9001 are not claimed and not planned. A certification would need an accountable organisation and an independent assessor.
+
+## To close the gaps
+
+In order of value: the x86 default view ([ROADMAP.md](ROADMAP.md)), a wider comparison generator, an independent review of the file parsers and the debugger, code signing certificates, a second maintainer for review.
