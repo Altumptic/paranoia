@@ -5,6 +5,7 @@ import { EditDialog } from "./components/EditDialog";
 import { SearchDialog } from "./components/SearchDialog";
 import { AboutDialog } from "./components/AboutDialog";
 import { PreferencesDialog } from "./components/PreferencesDialog";
+import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { BatchNameDialog } from "./components/BatchNameDialog";
 import { RawOpenDialog } from "./components/RawOpenDialog";
 import { UpdateDialog } from "./components/UpdateDialog";
@@ -201,6 +202,7 @@ export function App() {
       <ContextMenu />
       <AboutDialog />
       <PreferencesDialog />
+      <ShortcutsDialog />
       <UpdateDialog />
       <RawOpenDialog />
       <BatchNameDialog />

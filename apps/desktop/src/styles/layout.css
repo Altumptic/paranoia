@@ -1948,3 +1948,15 @@ html[data-motion="reduce"] *::after {
   animation: none !important;
   scroll-behavior: auto !important;
 }
+
+.modal.shortcuts-dialog {
+  width: min(520px, 94vw);
+}
+.shortcuts-scroll {
+  max-height: 52vh;
+  margin-top: 10px;
+  overflow: auto;
+}
+.shortcuts-scroll .section-title {
+  margin-top: 12px;
+}

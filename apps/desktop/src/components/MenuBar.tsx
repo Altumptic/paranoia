@@ -261,6 +261,7 @@ function useMenus(): Menu[] {
         items: [
           { label: "Command palette…", keys: "Ctrl+K", run: () => st().set("paletteOpen", true) },
           sep,
+          { label: "Keyboard shortcuts…", run: () => st().set("shortcutsOpen", true) },
           { label: "Documentation", run: () => openLink(LINKS.docs) },
           { label: "Standards and security", run: () => openLink(LINKS.standards) },
           { label: "Report a vulnerability", run: () => openLink(LINKS.security) },
