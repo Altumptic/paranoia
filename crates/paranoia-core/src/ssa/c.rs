@@ -289,6 +289,20 @@ impl Gen<'_> {
                     out.push(tok(")", TokenKind::Punct));
                 }
             }
+            Expr::Select(s) => {
+                if !top {
+                    out.push(tok("(", TokenKind::Punct));
+                }
+                let flags = Kind::Flags { test: s.test, a: s.a.clone(), b: s.b.clone() };
+                out.extend(self.condition_of(Some(&flags), &s.cc));
+                out.push(tok(" ? ", TokenKind::Punct));
+                self.operand(&s.then, out);
+                out.push(tok(" : ", TokenKind::Punct));
+                self.operand(&s.otherwise, out);
+                if !top {
+                    out.push(tok(")", TokenKind::Punct));
+                }
+            }
             Expr::Opaque(s) => out.push(tok(s.clone(), TokenKind::Text)),
         }
     }
@@ -337,7 +351,8 @@ impl Gen<'_> {
     /// without it C would do `~0xae390000` or `1 << 40` in 32 bits.
     fn num_tok(&self, v: i64, force: bool) -> Token {
         let t = num(v);
-        if self.wide64() && (force || i32::try_from(v).is_err()) {
+        // (`-0x80000000` is an unsigned int in C: the literal 0x80000000 does not fit an int)
+        if self.wide64() && (force || i32::try_from(v).is_err() || v == i64::from(i32::MIN)) {
             return tok(format!("{}LL", t.t), TokenKind::Number);
         }
         t
@@ -418,7 +433,23 @@ impl Gen<'_> {
 
     /// The condition a branch at the end of `b` tests, from the last flag setter before it.
     fn condition(&self, b: &Block, cc: &str) -> Vec<Token> {
-        let setter = b.stmts.iter().rev().find(|s| s.flags);
+        // The flags may come from an earlier block: a second conditional jump on the same compare starts a block
+        // of its own. Follow the only way in.
+        let mut block = b;
+        let mut setter = block.stmts.iter().rev().find(|s| s.flags);
+        for _ in 0..8 {
+            if setter.is_some() || block.preds.len() != 1 {
+                break;
+            }
+            let Some(prev) = self.f.blocks.iter().find(|x| x.start == block.preds[0]) else { break };
+            block = prev;
+            setter = block.stmts.iter().rev().find(|s| s.flags);
+        }
+        self.condition_of(setter.map(|s| &s.kind), cc)
+    }
+
+    /// The condition `cc` tests after the flag setter `setter`.
+    fn condition_of(&self, setter: Option<&Kind>, cc: &str) -> Vec<Token> {
         let op = |cc: &str| -> Option<(&'static str, bool)> {
             Some(match cc {
                 "e" => ("==", false),
@@ -435,7 +466,7 @@ impl Gen<'_> {
             })
         };
         let mut out = Vec::new();
-        match setter.map(|s| &s.kind) {
+        match setter {
             Some(Kind::Flags { test: false, a, b }) => {
                 if let Some((o, unsigned)) = op(cc) {
                     // `cmp w0, w1` stores sign-extended values; an unsigned condition reads them as `(unsigned)`.

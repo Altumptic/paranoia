@@ -629,6 +629,8 @@ pub(super) enum E {
     Bin(String, Box<E>, Box<E>),
     Cast(CT, Box<E>),
     Load(u8, bool, Box<E>),
+    /// `c ? a : b`
+    Cond(Box<E>, Box<E>, Box<E>),
 }
 
 fn tokenize(s: &str) -> Result<Vec<String>, String> {
@@ -699,6 +701,14 @@ impl P {
             self.i += 1;
             let r = self.expr(p + 1)?;
             l = E::Bin(op, Box::new(l), Box::new(r));
+        }
+        if min <= 1 && self.eat("?") {
+            let a = self.expr(1)?;
+            if !self.eat(":") {
+                return Err("a `?` without `:`".into());
+            }
+            let b = self.expr(1)?;
+            l = E::Cond(Box::new(l), Box::new(a), Box::new(b));
         }
         Ok(l)
     }
@@ -1178,6 +1188,17 @@ fn eval(e: &E, vars: &HashMap<String, V>, mem: &Memory) -> Result<V, String> {
                 '-' => V::new(a.v.wrapping_neg(), a.w, a.unsigned),
                 '~' => V::new(!a.v, a.w, a.unsigned),
                 _ => V::int(i64::from(a.v == 0)),
+            }
+        }
+        E::Cond(c, a, b) => {
+            let taken = eval(c, vars, mem)?.v != 0;
+            let chosen = eval(if taken { a } else { b }, vars, mem)?;
+            // the result has the type both branches are converted to (the unchosen one is only typed, never read)
+            let other = eval(if taken { b } else { a }, vars, mem).ok();
+            match other {
+                Some(o) if o.w > chosen.w => chosen.conv(o.w, o.unsigned),
+                Some(o) if o.w == chosen.w && o.unsigned => chosen.conv(o.w, true),
+                _ => chosen,
             }
         }
         E::Cast(ty, a) => {
