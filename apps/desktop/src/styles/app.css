@@ -55,8 +55,7 @@
   --accent-glow: color-mix(in srgb, var(--accent) 28%, transparent);
   --radius: 10px;
   --radius-sm: 6px;
-  --shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent),
-    0 10px 30px color-mix(in srgb, var(--shadow-color) 14%, transparent);
+  --shadow: none;
   --font-ui: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-serif: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
@@ -366,8 +365,7 @@ textarea {
     box-shadow 0.15s;
 }
 .input:focus {
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: var(--accent);
 }
 .input::placeholder {
   color: var(--faint);

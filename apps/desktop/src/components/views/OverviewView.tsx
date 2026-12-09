@@ -202,16 +202,13 @@ function EntropyChart({ info }: { info: BinaryInfo }) {
       }
       g.setLineDash([]);
       if (data.length < 2) return;
-      const grad = g.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, withAlpha(accent, 0.38));
-      grad.addColorStop(1, withAlpha(accent, 0.02));
       const pts = data.map((v, i) => [(i / (data.length - 1)) * w, h - (v / 8) * (h - 2) - 1] as const);
       g.beginPath();
       g.moveTo(0, h);
       pts.forEach(([x, y]) => g.lineTo(x, y));
       g.lineTo(w, h);
       g.closePath();
-      g.fillStyle = grad;
+      g.fillStyle = withAlpha(accent, 0.16);
       g.fill();
       g.beginPath();
       pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));

@@ -17,4 +17,4 @@ Assets:
 - `assets/brand/paranoia-mark.svg`, `paranoia-mark-ivory.svg`: the whale on its own
 - `assets/brand/lockup-light.png`, `lockup-dark.png`: whale and wordmark
 
-Regenerate the SVGs with `node scripts/brand.mjs`. The design uses flat colour only: no gradients, glows or outlines.
+Regenerate the SVGs with `node scripts/brand.mjs`. The design uses flat colour only: no gradients, glows, shadows or blur. Layers are separated by 1 px borders; a focused field gets an accent border; the only soft-edged marks allowed are the 2 px accent or warning bars on the edge of a selected row. Users can change the theme, interface size and motion (View → Preferences), not the colours or typefaces.

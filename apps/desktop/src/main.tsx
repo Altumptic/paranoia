@@ -10,6 +10,7 @@ import "./styles/views.css";
 
 import { App } from "./App";
 import { desktop, isDesktop } from "./engine/client";
+import { initPrefs } from "./prefs";
 import { initTheme } from "./theme";
 
 // Desktop shell: custom title bar (drag regions + room for native window controls).
@@ -19,6 +20,7 @@ if (isDesktop) {
   if (desktop?.platform === "darwin") document.documentElement.classList.add("macos");
 }
 initTheme();
+initPrefs();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

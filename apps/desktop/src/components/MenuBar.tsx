@@ -1,11 +1,17 @@
 import { Check } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { LINKS } from "../about";
 import { desktop } from "../engine/client";
 import { debug } from "../debug";
 import { pickFile } from "../files";
 import { useStore } from "../store";
 import { useTheme, type ThemePref } from "../theme";
+
+/** Opens a project page: the desktop app hands allow-listed https links to the system browser. */
+function openLink(url: string): void {
+  window.open(url, "_blank", "noopener");
+}
 
 /** One row of a drop-down. */
 interface Item {
@@ -130,6 +136,7 @@ function useMenus(): Menu[] {
         label: "View",
         items: [
           { label: "Command palette…", keys: "Ctrl+K", run: () => st().set("paletteOpen", true) },
+          { label: "Preferences…", run: () => st().set("prefsOpen", true) },
           sep,
           tab("overview", "Overview", "1"),
           tab("disasm", "Disassembly", "2"),
@@ -253,6 +260,12 @@ function useMenus(): Menu[] {
         label: "Help",
         items: [
           { label: "Command palette…", keys: "Ctrl+K", run: () => st().set("paletteOpen", true) },
+          sep,
+          { label: "Documentation", run: () => openLink(LINKS.docs) },
+          { label: "Standards and security", run: () => openLink(LINKS.standards) },
+          { label: "Report a vulnerability", run: () => openLink(LINKS.security) },
+          { label: "Report a bug", run: () => openLink(LINKS.issues) },
+          { label: "Release notes", run: () => openLink(LINKS.changelog) },
           sep,
           ...(desktop ? [{ label: "Check for updates…", run: () => st().set("updateOpen", true) }] : []),
           { label: "About Paranoia", run: () => st().set("aboutOpen", true) },

@@ -16,7 +16,6 @@
   height: 38px;
   padding: 0 10px 0 10px;
   background: color-mix(in srgb, var(--bg-0) 85%, transparent);
-  backdrop-filter: blur(10px);
 }
 .welcome-top-left {
   display: flex;
@@ -54,7 +53,6 @@
 }
 .hero-whale {
   margin-bottom: 22px;
-  filter: drop-shadow(0 6px 18px color-mix(in srgb, var(--shadow-color) 18%, transparent));
 }
 .hero h1 {
   margin: 0;
@@ -80,7 +78,7 @@
   border-radius: 20px;
   border: 1px solid var(--line-2);
   background: var(--bg-2);
-  box-shadow: var(--shadow);
+  box-shadow: none;
   cursor: pointer;
   transition:
     border-color 0.2s,
@@ -91,9 +89,7 @@
 .composer:hover,
 .composer:focus-visible {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--line-2));
-  box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--accent) 8%, transparent),
-    var(--shadow);
+  box-shadow: none;
 }
 .composer-body {
   display: flex;
@@ -365,7 +361,6 @@
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--veil) 35%, transparent);
-  backdrop-filter: blur(6px);
   animation: fade-in 0.15s ease-out;
 }
 .loading-card {
@@ -377,7 +372,7 @@
   border-radius: 16px;
   background: var(--bg-2);
   border: 1px solid var(--line-2);
-  box-shadow: var(--shadow);
+  box-shadow: none;
 }
 .loading-orbit {
   display: grid;
@@ -576,7 +571,7 @@
   border-radius: 9px;
   border: 1px solid var(--line-2);
   background: var(--bg-2);
-  box-shadow: var(--shadow);
+  box-shadow: none;
   animation: fade-in 0.1s ease-out;
 }
 .mb-item {
@@ -1254,7 +1249,6 @@
   justify-content: center;
   padding-top: 14vh;
   background: color-mix(in srgb, var(--veil) 28%, transparent);
-  backdrop-filter: blur(3px);
   animation: fade-in 0.12s ease-out;
 }
 .palette {
@@ -1262,9 +1256,7 @@
   border-radius: 14px;
   border: 1px solid var(--line-2);
   background: var(--bg-2);
-  box-shadow:
-    0 30px 80px color-mix(in srgb, var(--shadow-color) 60%, transparent),
-    0 0 0 1px color-mix(in srgb, var(--accent) 6%, transparent);
+  box-shadow: none;
   overflow: hidden;
 }
 .palette-input {
@@ -1338,7 +1330,7 @@
   border-radius: 14px;
   border: 1px solid var(--line-2);
   background: var(--bg-2);
-  box-shadow: var(--shadow);
+  box-shadow: none;
 }
 .modal-title {
   display: flex;
@@ -1382,7 +1374,7 @@
   border-radius: 10px;
   border: 1px solid var(--line-2);
   background: var(--bg-3);
-  box-shadow: var(--shadow);
+  box-shadow: none;
   animation: fade-in 0.2s ease-out;
   pointer-events: auto;
 }
@@ -1490,7 +1482,7 @@
 /* ================= About ================= */
 
 .modal.about {
-  width: min(380px, 92vw);
+  width: min(520px, 94vw);
   align-items: center;
   text-align: center;
 }
@@ -1867,4 +1859,92 @@
 }
 .cmp-line.cmp-b {
   background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+
+/* ---- About tabs and lists, Preferences ---- */
+.about-tabs {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  margin-top: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.about-tab {
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.about-tab.on {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.about-pane {
+  width: 100%;
+  min-height: 220px;
+  max-height: 46vh;
+  overflow: auto;
+  text-align: left;
+}
+.about-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+  font-size: 12.5px;
+}
+.about-badge {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.about a {
+  color: var(--accent);
+}
+.modal.prefs {
+  width: min(460px, 92vw);
+}
+.pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.seg-btn {
+  padding: 4px 12px;
+  border: 0;
+  border-right: 1px solid var(--line-2);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font: inherit;
+  cursor: pointer;
+}
+.seg-btn:last-child {
+  border-right: 0;
+}
+.seg-btn.on {
+  background: var(--accent);
+  color: var(--bg-0);
+}
+html[data-motion="reduce"] *,
+html[data-motion="reduce"] *::before,
+html[data-motion="reduce"] *::after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
 }
