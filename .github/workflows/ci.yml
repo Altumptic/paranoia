@@ -92,6 +92,27 @@ jobs:
           npm test
           npm run wasm
           npm run build
+      # README screenshots of the current interface, from the browser build with /usr/bin/gzip as the sample
+      # (scripts/screenshots.cjs). Only when the workflow is started by hand; the PNGs are an artifact to review
+      # and commit, never committed by CI.
+      - name: Screenshots
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: apps/desktop
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb libgbm1 libnss3 libasound2t64 libgtk-3-0t64 libxss1
+          cp /usr/bin/gzip dist/sample.bin
+          (cd dist && python3 -m http.server 4173 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          sleep 2
+          mkdir -p "$RUNNER_TEMP/screenshots"
+          TEMP="$RUNNER_TEMP" xvfb-run -a -s "-screen 0 1600x1000x24" npx electron --no-sandbox ../../scripts/screenshots.cjs http://127.0.0.1:4173 "$RUNNER_TEMP/screenshots"
+          cat "$RUNNER_TEMP/paranoia-shots.log"
+          test "$(ls "$RUNNER_TEMP/screenshots" | wc -l)" -ge 6
+      - name: Upload screenshots
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
 
   # Known-vulnerable dependencies block the build (PSB §7). Electron ships inside the app,
   # so the npm audit covers development dependencies too.
