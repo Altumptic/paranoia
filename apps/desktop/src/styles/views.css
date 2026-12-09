@@ -882,8 +882,8 @@
   overflow: auto;
   outline: none;
   padding: 10px 0 40px;
-  font-size: 13px;
-  line-height: 21px;
+  font-size: var(--pseudo-size, 13px);
+  line-height: 1.6;
   background: var(--bg-0);
 }
 .pl {

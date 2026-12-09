@@ -8,6 +8,7 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - The interface follows `docs/BRAND.md`: flat colour only. Shadows, blur behind dialogs, the glow around focused fields and the gradients are gone (separation comes from borders; a focused field gets an accent border).
 
 ### Added
+- Help → Keyboard shortcuts: every shortcut, grouped, with a filter. View → Preferences also sets the pseudocode text size (11 – 20 px).
 - The security policy follows the Altumptic standard (PSB 1.1 draft): reports go to altumptic@gmail.com, response targets by severity, a table of where to send what, an impersonation notice, the audit status and a supported-versions table with dates. [docs/PRIVACY.md](docs/PRIVACY.md) says what is stored and what is not and what accessibility exists. `scripts/release.mjs check` also fails on the words the baseline forbids in marketing. About shows where to send reports.
 - Help → About has three tabs: what the program is and how to reach its documentation and security policy; the standards it is measured against (a self-assessment, with what is not claimed); credits and licences of what it is built from. Help also links to the documentation, the security policy, bug reports and the release notes.
 - View → Preferences: theme, interface size (85 – 140 %) and reduced motion, kept on this computer only.
@@ -15,6 +16,7 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - [docs/STANDARDS.md](docs/STANDARDS.md): a self-assessment against ISO/IEC 25010 and the vulnerability-handling and secure-development standards, with what is missing and what is not claimed.
 
 ### Fixed
+- The welcome screen footer showed a hard-coded `v0.2.0`; it shows the running version.
 - The dependency audit accepts, until 2027-01-31 and with the reasons in docs/PSB.md (PSB-EX-7, PSB-EX-8), three more build-time node-tar advisories and one glob advisory whose fixes are major versions the packaging tools do not accept.
 - C·SSA on x86: 8- and 16-bit `add` / `sub` / `and` / `or` / `xor` change only their part of the register, `cdq` / `cqo` are written out, and the constant `-0x80000000` is printed with `LL` (in C it is an unsigned `int`). Of 3 000 random functions compared with the processor, 2 989 now agree.
 - `serde_json` 1.0.157 (three advisories of 2026-12-06: stack overflow on untrusted input, unchecked `RawValue`, a non-UTF-8 error message).

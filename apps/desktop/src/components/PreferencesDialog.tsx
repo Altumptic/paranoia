@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { readPrefs, SCALES, savePrefs, type Prefs } from "../prefs";
+import { CODE_SIZES, DEFAULTS, readPrefs, SCALES, savePrefs, type Prefs } from "../prefs";
 import { useStore } from "../store";
 import { useTheme, type ThemePref } from "../theme";
 
@@ -54,12 +54,22 @@ export function PreferencesDialog() {
           </div>
         </div>
         <div className="pref-row">
+          <label id="pref-code">Pseudocode text size</label>
+          <div className="seg" role="radiogroup" aria-labelledby="pref-code">
+            {CODE_SIZES.map((s) => (
+              <button key={s} role="radio" aria-checked={prefs.codeSize === s} className={`seg-btn${prefs.codeSize === s ? " on" : ""}`} onClick={() => change({ ...prefs, codeSize: s })}>
+                {s}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="pref-row">
           <label htmlFor="pref-motion">Reduce motion</label>
           <input id="pref-motion" type="checkbox" checked={prefs.reduceMotion} onChange={(e) => change({ ...prefs, reduceMotion: e.target.checked })} />
         </div>
         <p className="muted small">Saved on this computer only. Colours and typefaces follow the Paranoia brand and are not changeable.</p>
         <div className="modal-actions">
-          <button className="btn sm" onClick={() => change({ scale: 1, reduceMotion: false })}>
+          <button className="btn sm" onClick={() => change(DEFAULTS)}>
             Reset
           </button>
           <button className="btn sm primary" onClick={close}>
