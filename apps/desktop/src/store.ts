@@ -105,6 +105,10 @@ interface State {
   patch(offset: number, hex: string): Promise<void>;
   revertPatches(): Promise<void>;
   exportIdc(): Promise<void>;
+  /** File → Export function list (CSV). */
+  exportFunctionsCsv(): Promise<void>;
+  /** File → Export pseudocode of all functions (C text). */
+  exportAllPseudocode(): Promise<void>;
   /** Apply a `.pat` signature file chosen by the user. */
   applySignatures(): Promise<void>;
   /** Save a `.pat` file for this binary's named functions. */
@@ -871,6 +875,49 @@ export const useStore = create<State>((set, get) => ({
     await saveText(name, text, [{ name: "IDC script", extensions: ["idc"] }]);
   },
 
+  async exportFunctionsCsv() {
+    const { info, functions } = get();
+    if (!info || functions.length === 0) return;
+    const cell = (v: string | number | boolean) => {
+      const s = String(v);
+      // a leading = + - @ would make a spreadsheet read a name as a formula
+      const safe = s !== "" && ("=+-@" + String.fromCharCode(9, 13)).includes(s.charAt(0)) ? `'${s}` : s;
+      return safe.includes(",") || safe.includes('"') || safe.includes(String.fromCharCode(10)) || safe.includes(String.fromCharCode(13))
+        ? `"${safe.split('"').join('""')}"`
+        : safe;
+    };
+    const rows = [["address", "name", "size", "blocks", "instructions", "calls", "xrefs", "source", "import_thunk"]];
+    for (const f of functions) {
+      rows.push([`0x${f.address.toString(16)}`, f.name, f.size, f.blocks, f.instructions, f.calls, f.xrefs, f.source, f.is_import_thunk].map(cell));
+    }
+    await saveText(`${info.file_name}.functions.csv`, rows.map((r) => r.join(",")).join(LF) + LF, [{ name: "CSV", extensions: ["csv"] }]);
+  },
+
+  async exportAllPseudocode() {
+    const { session, info, functions } = get();
+    if (!session || !info) return;
+    const todo = functions.filter((f) => !f.is_import_thunk && f.size > 0);
+    if (todo.length === 0) return;
+    get().toast(`Writing pseudocode for ${todo.length} functions…`, "info");
+    const parts = [`// Pseudocode of ${info.file_name}, written by Paranoia ${__APP_VERSION__}.`, "// Lifted pseudocode: verify against the listing.", ""];
+    let failed = 0;
+    for (let i = 0; i < todo.length; i++) {
+      try {
+        const code = await session.pseudocode(todo[i].address);
+        if (code && code.lines.length > 0) {
+          parts.push(`// 0x${todo[i].address.toString(16)}`);
+          parts.push(code.lines.map((l) => "    ".repeat(l.indent) + l.tokens.map((t) => t.t).join("")).join(LF), "");
+        }
+      } catch {
+        failed++;
+      }
+      // let the interface breathe on large files
+      if (i % 25 === 24) await new Promise((r) => setTimeout(r, 0));
+    }
+    if (failed > 0) parts.push(`// ${failed} function(s) could not be decompiled.`);
+    await saveText(`${info.file_name}.pseudocode.c`, parts.join(LF) + LF, [{ name: "C source", extensions: ["c", "txt"] }]);
+  },
+
   async savePatched() {
     const { session, info } = get();
     if (!session || !info) return;
@@ -919,6 +966,9 @@ function download(name: string, blob: Blob) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** A line break, written without an escape sequence. */
+const LF = String.fromCharCode(10);
 
 async function saveText(name: string, text: string, filters: { name: string; extensions: string[] }[]) {
   const { desktop } = await import("./engine/client");
