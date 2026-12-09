@@ -42,7 +42,7 @@ When two things compete, they're done in this order:
 | Auto names, demangling | ✅ | IDA-style names; MSVC, Itanium and Rust demangling |
 | Search | ✅ | Bytes, text, immediates |
 | Hex view, patching, assembler | ✅ | NOP/invert/force-jump on x86 and AArch64; an x86 assembler for anything else |
-| Pseudocode, x86/x64 | 🟡 | Typed variables, API constants, loops and `switch`, struct member access, types across calls. An SSA view and a second C view built from it (C·SSA: `if`/`else`, loops, `switch` as `goto` cases; fewer types) |
+| Pseudocode, x86/x64 | 🟡 | Typed variables, API constants, loops and `switch`, struct member access, types across calls. The default C view is built from SSA (C·SSA: `if`/`else`, loops, `switch` with case bodies, types you set, struct members, API constants); the line-based C view stays one click away |
 | Pseudocode, Thumb-2 | 🟡 | Experimental, same engine as AArch64 (AAPCS: `r0`–`r3`). `it` blocks are kept as text with their condition. Synthetic tests only |
 | Pseudocode, AArch64 | 🟡 | Experimental, built from the SSA form. Types come from the prototypes of called libc and WinAPI functions and from the types you set (`Y`: signature, declaration, `->field`); they do not follow calls yet |
 | Operand display (`H` `R` `B` `M`) | ✅ | Windows and POSIX enums applied to API arguments |
@@ -95,14 +95,14 @@ Moved to the next releases: redaction of symbol and function names on request. S
 - [x] Variable types you set (`Y`) apply to AArch64 pseudocode, travel with function memory, and flow from caller to callee across calls
 - [x] More prototypes: 146 for POSIX/bionic, Objective-C runtime, libdispatch, Core Foundation, Mach, Security, IOKit, dyld and Android (log, properties, assets, native window, JNI entry points)
 - [ ] A corpus of clang and Rust arm64 binaries on CI
-- [x] C·SSA recovers `else` (nested too), `while`, `do … while` and `for`, and writes a jump table as `switch (index) { case N: goto …; }`; well-formedness (balanced braces, every `goto` has its label, no unused label) is checked on 3 393 real functions from three files (763 have an `else`), and all 31 functions whose jump table the line-based pseudocode finds get a `switch` in C·SSA too
+- [x] C·SSA recovers `else` (nested too), `while`, `do … while` and `for`, and writes a jump table as `switch (index)`, moving the blocks its cases name inside the `case`s when they form a run after the switch (27 of the 31 real switches measured; a case whose block is elsewhere keeps its `goto`, and fall-through still works); well-formedness (balanced braces, every `goto` has its label, no unused label) is checked on 3 393 real functions from three files (762 have an `else`), and all 31 functions whose jump table the line-based pseudocode finds get a `switch` in C·SSA too
 - [x] A comparison of x86-64 pseudocode with the processor itself ([VERIFICATION.md](VERIFICATION.md#x86-64)); C·SSA agrees on 99.6 % of 3 000 random functions
-- [ ] The default C view agrees with the processor on about a fifth of the same functions (it ignores operand widths and partial registers): either port the width rules to it or make C·SSA the default (next item)
+- [ ] The line-based C view (now the second view) agrees with the processor on about a fifth of the same functions (it ignores operand widths and partial registers): port the width rules to it, or label it as such
 - [ ] Widen what the comparison generates (`rol`, `adc`, string instructions, 8-bit shifts, calls, stack variables, jump tables) and fix what it finds
 - [x] C·SSA declares 32-bit variables `uint32_t` (step 1 of the plan below); further cast reduction needs signedness recovery (`int` vs `unsigned`)
 - [x] The QEMU comparison for AArch64 (64-bit and 32-bit forms; 60 000 random functions agree, see [VERIFICATION.md](VERIFICATION.md#aarch64))
 - [ ] Accessibility: a screen-reader audit, a high-contrast theme that keeps the brand colours' meaning, localisation ([PRIVACY.md](PRIVACY.md#accessibility))
-- [ ] Make C·SSA the default on x86/x64, in this order: (1) variable type recovery (32-bit variables done; signedness next), checked by the processor comparison after each change; (2) user-set types and struct member access; (3) API constants; (4) `case` bodies instead of `goto`s; (5) switch the default and keep the old view as the second one. Open now: it still lacks what the line-based view has (variable types you set, struct member access, API constants, bodies inside `case`s instead of `goto`s), so it stays the second view
+- [x] Make C·SSA the default on x86/x64: (1) 32-bit variables are `uint32_t` (signedness still open); (2) it applies the prototype and variable types you set and struct member access; (3) API constants; (4) `case` bodies inside the `switch` instead of `goto`s; (5) the app opens it first, and the line-based C view stays one click away
 
 ### 0.11: Linux and macOS packaging
 
