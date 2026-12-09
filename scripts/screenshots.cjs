@@ -4,7 +4,7 @@
 //   sample binary at /sample.bin, then
 //   electron scripts/screenshots.cjs http://127.0.0.1:4173 docs/screenshots
 //
-// Electron is used only as a headless-capable browser here: the page is the same one the browser build serves.
+// The window is shown (under xvfb on CI): a hidden window cannot be captured. Electron is used only as a browser here: the page is the same one the browser build serves.
 // Each shot sets the theme, opens the sample, goes to a view and saves a 1440x900 PNG.
 const { app, BrowserWindow } = require("electron");
 const fs = require("node:fs");
@@ -69,7 +69,7 @@ async function shot(win, name) {
 }
 
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ width: 1440, height: 900, show: false, useContentSize: true, webPreferences: { backgroundThrottling: false } });
+  const win = new BrowserWindow({ width: 1440, height: 900, show: true, useContentSize: true, webPreferences: { backgroundThrottling: false } });
   try {
     await fresh(win, "light");
     await shot(win, "welcome-light.png");
