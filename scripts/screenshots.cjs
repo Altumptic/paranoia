@@ -60,7 +60,7 @@ async function pickFunction(win) {
     const sortBtn = document.querySelector('button[title="Change sort order"]');
     for (let i = 0; i < 4 && sortBtn && !/xrefs/.test(sortBtn.textContent); i++) { sortBtn.click(); await new Promise(r => setTimeout(r, 150)); }
     const rows = [...document.querySelectorAll(".fn-row")];
-    const blocks = (r) => +((/(\d+) blocks/.exec(r.title) || [])[1] || 0);
+    const blocks = (r) => +((/(\\d+) blocks/.exec(r.title) || [])[1] || 0);
     const good = rows.find((r) => blocks(r) >= 8 && blocks(r) <= 30) || rows.sort((a, b) => blocks(b) - blocks(a))[0];
     good.click();
   `);
