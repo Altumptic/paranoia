@@ -7,6 +7,8 @@
 
 A local-first reverse-engineering tool for PE, ELF and Mach-O.
 
+An [Altumptic](https://altumptic.com/products/paranoia) project · [how it compares with Ghidra, IDA and Binary Ninja](https://altumptic.com/research/paranoia-ghidra-ida-binary-ninja-radare2-compared) · [Product Security Baseline](https://altumptic.com/standards)
+
 [![CI](https://github.com/Altumptic/paranoia/actions/workflows/ci.yml/badge.svg)](https://github.com/Altumptic/paranoia/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Altumptic/paranoia?label=release)](https://github.com/Altumptic/paranoia/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
