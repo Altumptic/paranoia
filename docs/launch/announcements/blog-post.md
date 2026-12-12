@@ -1,6 +1,6 @@
 Draft, not posted.
 
-Re-check before posting: every number against [docs/VERIFICATION.md](../../VERIFICATION.md) and [docs/BENCHMARK.md](../../BENCHMARK.md) at the tagged commit; whether PR #64 has merged (it changes which x86 view is the default, and the section on x86 must then be rewritten from the merged VERIFICATION.md); the repository links. Use no remote fonts, images from other hosts or embedded scripts when publishing.
+Re-check before posting: every number against [docs/VERIFICATION.md](../../VERIFICATION.md) and [docs/BENCHMARK.md](../../BENCHMARK.md) at the tagged commit; that the release you write about contains C·SSA as the default x86 view (it is the default on main since #64; the section on x86 must match the VERIFICATION.md at the tagged commit); the repository links. Use no remote fonts, images from other hosts or embedded scripts when publishing.
 
 # How Paranoia checks its decompiler against a processor
 
@@ -47,7 +47,7 @@ For x86-64 no emulator is needed: random functions are assembled into a small st
 
 The line-based view agrees on about a fifth. It ignores operand width in places (a 32-bit move between registers keeps all 64 bits), does not model partial registers or flags that survive a branch, and writes shifts by a register without the CPU's mask. The C-SSA view follows the same width rules as the AArch64 output and agrees on 99.6 %. It still writes what it does not model, such as `rol`, `adc`, string instructions and 8-bit shifts, as `__asm`, and the generator does not produce those yet, so the table says nothing about them.
 
-Which view is the default in a given release is a separate question from which agrees more. Check the release notes and `CHANGELOG.md` for the version you run. (TODO before posting: after PR #64 is decided, state the default here as a fact from the merged documents.)
+C·SSA is the default x86 view on main since #64, and the line-based C view is one click away. Whether a particular release has that default is stated in its `CHANGELOG.md` section: check it for the version you run. The default was chosen because C·SSA agrees with the processor far more often on these functions; it also shows more casts.
 
 ## What these numbers do not say
 

@@ -4,7 +4,7 @@ Draft, not posted.
 
 This is a template, not an announcement. Fill the placeholders from the release that exists on the day, never from memory. The GitHub release body is generated from [.github/release-notes.md](../../../.github/release-notes.md) (placeholders `{{tag}}` and `{{version}}`); this text should link to it, not repeat its tables.
 
-Re-check before posting: the release exists and is not a draft; `SHA256SUMS` verifies and the asset list in the release matches the Downloads table in the release notes; the CHANGELOG section for the version is final; PR #64 state decides the x86 sentence; whether the release is marked pre-release.
+Re-check before posting: the release exists and is not a draft; `SHA256SUMS` verifies and the asset list in the release matches the Downloads table in the release notes; the CHANGELOG section for the version is final; the x86 sentence is checked against the tagged commit (C·SSA is the default x86 view on main since #64; check that this release contains it); whether the release is marked pre-release.
 
 ## Template
 

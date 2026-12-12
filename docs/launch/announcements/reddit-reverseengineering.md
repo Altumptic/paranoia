@@ -2,7 +2,7 @@ Draft, not posted.
 
 # r/ReverseEngineering
 
-Re-check before posting: the subreddit's rules and its limits on self-promotion must be read on the subreddit itself before posting. They are not recorded here and must not be guessed. If the rules do not allow a post about your own tool, or require a certain format, do not post. Also check the release you link, and the x86 sentence against PR #64.
+Re-check before posting: the subreddit's rules and its limits on self-promotion must be read on the subreddit itself before posting. They are not recorded here and must not be guessed. If the rules do not allow a post about your own tool, or require a certain format, do not post. Also check the release you link, and the x86 sentence against `docs/VERIFICATION.md` and the `CHANGELOG.md` of the tagged commit (C·SSA has been the default x86 view on main since #64; check that the release you link contains it).
 
 ## Title (draft)
 

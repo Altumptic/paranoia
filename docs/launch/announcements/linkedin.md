@@ -2,7 +2,7 @@ Draft, not posted.
 
 # LinkedIn
 
-Re-check before posting: post from a personal or company page the owner controls; the release link; the numbers against [docs/VERIFICATION.md](../../VERIFICATION.md); the x86 sentence against PR #64. Do not tag people or companies without their agreement.
+Re-check before posting: post from a personal or company page the owner controls; the release link; the numbers against [docs/VERIFICATION.md](../../VERIFICATION.md); the x86 sentence against `docs/VERIFICATION.md` and the `CHANGELOG.md` of the tagged commit (C·SSA has been the default x86 view on main since #64; check that the release you link contains it). Do not tag people or companies without their agreement.
 
 ## Post (draft)
 

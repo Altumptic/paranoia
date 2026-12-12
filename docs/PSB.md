@@ -29,8 +29,8 @@ Last reviewed: 2026-12-09 (against PSB 1.0 and the PSB 1.1 draft of 2 December 2
 | --- | --- | --- |
 | Allowed algorithms only | ✅ | SHA-256 for identity and integrity; Sigstore (ECDSA P-256 with Fulcio, justified by the Sigstore ecosystem) for signatures. MD5 / SHA-1 are displayed for file identification only, never for a security decision |
 | Keys and secrets | ➖ | The product holds no keys of its own. The optional AI assistant can store the user's own API key, encrypted with the OS keystore (`safeStorage`) and never exposed to the page. CI uses OIDC tokens for signing; the optional Authenticode certificate would live in GitHub encrypted secrets |
-| Data at rest | ➖ | Only the user's own annotations and recent-file list, stored locally ([data inventory](SECURITY-DESIGN.md#data-inventory)) |
-| Data in transit | ➖ | No network traffic unless the user connects the debugger to a GDB server (confirmed in a native dialog, [§ Remote debugging](SECURITY-DESIGN.md#remote-debugging)), presses Check for updates (one request to the GitHub release list, [§ Update check](SECURITY-DESIGN.md#update-check)) or configures the optional AI assistant: loopback by default, `https://` otherwise, with native consent ([SECURITY-DESIGN.md § AI assistant](SECURITY-DESIGN.md#ai-assistant-optional)). The MCP server (`paranoia mcp`) uses stdio only ([SECURITY-DESIGN.md § MCP server](SECURITY-DESIGN.md#mcp-server-paranoia-mcp)) |
+| Data at rest | ➖ | Only the user's own annotations and recent-file list, stored locally ([data stored](SECURITY-DESIGN.md#data-stored)) |
+| Data in transit | ➖ | No network traffic unless the user connects the debugger to a GDB server (confirmed in a native dialog, [§ Remote debugging](SECURITY-DESIGN.md#remote-debugging)), presses Check for updates (one request to the GitHub release list, [§ Update check](SECURITY-DESIGN.md#update-check)) or configures the optional AI assistant: loopback by default, `https://` otherwise, with native consent ([SECURITY-DESIGN.md § AI assistant](SECURITY-DESIGN.md#ai-assistant)). The MCP server (`paranoia mcp`) uses stdio only ([SECURITY-DESIGN.md § MCP server](SECURITY-DESIGN.md#mcp-server)) |
 
 Where reports go: vulnerabilities, corrections and fake sites or apps to **altumptic@gmail.com** (PGP for exploit details; see [SECURITY.md](../SECURITY.md)), bugs and feature requests to GitHub issues. Paranoia collects no usage data, so there are no analytics to send anywhere.
 
@@ -67,7 +67,7 @@ MD5 and SHA-1 appear in the program only to identify files (the hashes and the i
 
 | Requirement | Status | Evidence |
 | --- | --- | --- |
-| Minimal OS permissions, explained | ✅ | No admin rights, all permission requests denied ([SECURITY-DESIGN.md § Operating-system permissions](SECURITY-DESIGN.md#operating-system-permissions)) |
+| Minimal OS permissions, explained | ✅ | No admin rights, all permission requests denied ([SECURITY-DESIGN.md § OS permissions](SECURITY-DESIGN.md#os-permissions)) |
 | Auto-update only from a signed channel | ➖ | No auto-update. A user-started check tells you a newer release exists and opens its page; download and verification stay manual |
 | No debug builds on stable | ✅ | DevTools disabled in packaged builds; Electron fuses disable `RunAsNode`, `NODE_OPTIONS`, `--inspect`; asar integrity enforced |
 | CSP without eval | ⚠️ | `script-src 'self' 'wasm-unsafe-eval'`, no `'unsafe-eval'`, no inline script (PSB-EX-2 for `'wasm-unsafe-eval'`) |
@@ -77,7 +77,7 @@ MD5 and SHA-1 appear in the program only to identify files (the hashes and the i
 
 | Requirement | Status | Notes |
 | --- | --- | --- |
-| Data inventory | ✅ | [SECURITY-DESIGN.md § Data inventory](SECURITY-DESIGN.md#data-inventory) |
+| Data inventory | ✅ | [SECURITY-DESIGN.md § Data stored](SECURITY-DESIGN.md#data-stored) |
 | No silent PII | ✅ | The recent-files list stores full paths locally; this is stated in the inventory |
 | No analytics SDKs | ✅ | None in the dependency tree (see SBOM) |
 | Export / delete | ✅ | Delete the app's data folder: `%APPDATA%\Paranoia` on Windows, `~/.config/Paranoia` on Linux, `~/Library/Application Support/Paranoia` on macOS |

@@ -2,7 +2,7 @@ Draft, not posted.
 
 # FAQ
 
-Re-check before posting: each answer against the files in its Sources list at the tagged commit; release file names; the state of PR #64 for the x86 answer; whether the unsigned status has changed (see [docs/SIGNING.md](../SIGNING.md)).
+Re-check before posting: each answer against the files in its Sources list at the tagged commit; release file names; whether the release you link contains C·SSA as the default x86 view (on main since #64) for the x86 answer; whether the unsigned status has changed (see [docs/SIGNING.md](../SIGNING.md)).
 
 ## Is it as good as IDA or Ghidra?
 
@@ -10,7 +10,7 @@ No claim like that is made. The only comparison is a published benchmark against
 
 ## Can I trust the pseudocode?
 
-Read it next to the listing. On Thumb-2 and AArch64 the generated C agrees with QEMU on 40 000 and 60 000 random functions of the supported instructions; on x86-64 the line-based view agrees with the CPU on about a fifth of 3 000 random functions and the C-SSA view on 99.6 %. The functions are small random leaf functions, not compiled programs. Which x86 view is the default depends on the release (PR #64 changes it). See [docs/VERIFICATION.md](../VERIFICATION.md).
+Read it next to the listing. On Thumb-2 and AArch64 the generated C agrees with QEMU on 40 000 and 60 000 random functions of the supported instructions; on x86-64 the line-based view agrees with the CPU on about a fifth of 3 000 random functions and the C-SSA view on 99.6 %. The functions are small random leaf functions, not compiled programs. On main, C·SSA is the default x86 view and the line-based view is one click away; check that the release you use contains it. See [docs/VERIFICATION.md](../VERIFICATION.md).
 
 ## Is it safe to analyse malware with it?
 

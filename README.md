@@ -48,7 +48,7 @@ Paranoia does disassembly, control-flow graphs, decompilation, debugging and scr
 - **Architectures:** x86, x86-64, AArch64, ARM32/Thumb-2, RISC-V, MIPS, PowerPC.
 - **Analysis:** functions from entry points, exports, symbols and unwind tables (so stripped ELF and Mach-O files keep their functions), Go's function table (stripped Go programs keep their functions and names), switch tables, cross references, auto names in the IDA style.
 - **Function memory:** compare two binaries (what changed, was added or removed, both versions side by side) and keep a local database of the functions you named, so their names and comments carry over to new versions and related samples — together with the struct types their variables need. Nothing leaves your machine. See [docs/FUNCTION-MEMORY.md](docs/FUNCTION-MEMORY.md).
-- **Decompiler:** x86 and x64 (two C views), with typed variables, API constants, loops and `switch`, struct member access (`Y` on a variable), prototypes you set (`Y` on the function: return type, convention, parameter types and names) and types that follow calls. AArch64 and Thumb-2 are experimental: AArch64 applies your variable types and renames, and types follow calls; Thumb-2 has pseudocode only.
+- **Decompiler:** x86 and x64, where C·SSA (built from the SSA form) is the default view and the older line-based C view is one click away. Both have typed variables, API constants, loops and `switch`, struct member access (`Y` on a variable), prototypes you set (`Y` on the function: return type, convention, parameter types and names) and types that follow calls. AArch64 and Thumb-2 are experimental: AArch64 applies your variable types and renames, and types follow calls; Thumb-2 pseudocode comes from the same engine and is experimental too.
 - **Measured:** a reproducible benchmark compares the decompiler, symbol recovery and call-name agreement with Ghidra on real binaries, includes the failures and commits the raw results ([docs/BENCHMARK.md](docs/BENCHMARK.md)).
 - **Case studies:** three real walk-throughs — a stripped Go binary, an MSVC `/MT` binary and a version diff — with commands and hashes ([docs/CASE-STUDIES.md](docs/CASE-STUDIES.md)).
 - **Editing:** rename, comments, bookmarks, define code/data/strings, create functions, local C types, undo and redo. Everything is saved per file hash.
@@ -60,7 +60,7 @@ Paranoia does disassembly, control-flow graphs, decompilation, debugging and scr
 
 ## Limits
 
-- Pseudocode exists for x86/x64, and as experimental output for AArch64 and Thumb-2. RISC-V, MIPS, PowerPC and 32-bit ARM have disassembly and graphs only. Do not trust x86 pseudocode without the listing: compared with the processor on random functions, the two C views differ widely (the line-based view agrees on about a fifth, C·SSA on 99.6 % of 3 000 integer leaf functions; real binaries use constructs that comparison does not generate), see [docs/VERIFICATION.md](docs/VERIFICATION.md#x86-64).
+- Pseudocode exists for x86/x64, and as experimental output for AArch64 and Thumb-2. RISC-V, MIPS, PowerPC and 32-bit ARM have disassembly and graphs only. Do not trust x86 pseudocode without the listing: C·SSA is the default x86 view. Compared with the processor on 3 000 random integer leaf functions, C·SSA agrees on 99.6 % and the older line-based view, one click away, on 19 %. The comparison does not generate calls, stack variables or jump tables, nor `rol`, `adc`, string instructions and 8-bit shifts, which C·SSA still writes as `__asm`, and real binaries use all of these, so these shares do not describe compiled programs and the listing stays the reference. The comparison does not yet pass on every function and CI does not run it ([docs/VERIFICATION.md](docs/VERIFICATION.md#x86-64)).
 - AArch64 and Thumb-2 pseudocode is executed against QEMU and agrees on 60 000 and 40 000 random functions of the supported instructions ([docs/VERIFICATION.md](docs/VERIFICATION.md#aarch64)). Neither has been compared with real firmware, Thumb `it` blocks stay as text, and AArch64 has been measured on Go binaries only and tested on system programs on CI's ARM runners.
 - MIPS has only been tested on known instruction encodings, not on a full binary.
 - On a 32-bit PE, functions that nothing calls are found by a scan for prologues and relocation targets, not from an unwind table, so that list is a heuristic. Against the functions Microsoft's public symbols name it finds 99.3 % on four system DLLs and 81.7 % on a fifth (`ole32`, whose misses are a table of a thousand tiny stubs), and it agrees with Ghidra's list at about 98 % in both directions. Public symbols do not name static functions, so extra functions are not counted as errors ([docs/BENCHMARK.md](docs/BENCHMARK.md)).
@@ -200,7 +200,7 @@ crates/paranoia-wasm     the engine as WebAssembly
 apps/desktop             React UI and Electron shell
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) before sending a pull request, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit.
+See [CONTRIBUTING.md](CONTRIBUTING.md) before sending a pull request. Questions and bug reports: [SUPPORT.md](SUPPORT.md). Who decides what is merged: [GOVERNANCE.md](GOVERNANCE.md). Conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). See also [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit.
 
 ## License
 

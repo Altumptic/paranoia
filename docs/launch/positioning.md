@@ -2,7 +2,7 @@ Draft, not posted.
 
 # Positioning
 
-Re-check before posting: the release state (latest stable and pre-release), whether PR #64 has merged (it changes which x86 pseudocode view is the default and the wording below), and that every number still matches the cited file at the tagged commit.
+Re-check before posting: the release state (latest stable and pre-release), whether the release you link contains C·SSA as the default x86 view (it is the default on main since #64), and that every number still matches the cited file at the tagged commit.
 
 ## Audience
 
@@ -34,7 +34,7 @@ Supporting measured fact, usable with its limits: a published benchmark against 
 
 - **No audit.** There has been no independent audit. The label is AUDIT:NONE ([docs/PSB.md](../PSB.md), [README.md](../../README.md)).
 - **Not IDA or Ghidra parity.** The benchmark is a small corpus (13 binaries) and says itself that its result is a narrower claim than "as good as IDA/Ghidra" ([docs/BENCHMARK.md](../BENCHMARK.md)). The IDA-like keys and scripting names are for familiarity, not equivalence.
-- **x86 pseudocode must be read next to the listing.** The line-based view agrees with the CPU on about a fifth of random functions; C-SSA on 99.6 % of 3 000 integer leaf functions without calls, floating point, `rol`, `adc` or string instructions. If PR #64 has merged, C-SSA is the default; before that the default is the line-based view. Check [CHANGELOG.md](../../CHANGELOG.md) and [docs/VERIFICATION.md](../VERIFICATION.md) at the tagged commit.
+- **x86 pseudocode must be read next to the listing.** The line-based view agrees with the CPU on about a fifth of random functions; C-SSA on 99.6 % of 3 000 integer leaf functions without calls, stack variables, jump tables, `rol`, `adc` or string instructions. C-SSA is the default x86 view on main (#64) and the line-based view is one click away; whether a given release has that default is in its CHANGELOG. Check [CHANGELOG.md](../../CHANGELOG.md) and [docs/VERIFICATION.md](../VERIFICATION.md) at the tagged commit.
 - **Windows builds are not Authenticode-signed.** SmartScreen may warn (PSB-EX-1, [docs/SIGNING.md](../SIGNING.md)).
 - **macOS builds are ad-hoc signed and not notarised.** Gatekeeper blocks the first launch (PSB-EX-5).
 - **Linux and macOS packages are new.** They first shipped in 0.9.0 (TODO-VERIFY against the release page); CI starts each one except the Intel macOS package. Nobody has used them by hand beyond that ([README.md](../../README.md) Limits).

@@ -2,7 +2,7 @@ Draft, not posted.
 
 # Mastodon
 
-Re-check before posting: the character limit of the instance you post from (it differs between instances), the release link, the x86 sentence against PR #64, and that hashtags are ones you want. Alt text for any image is required.
+Re-check before posting: the character limit of the instance you post from (it differs between instances), the release link, the x86 sentence against `docs/VERIFICATION.md` and the `CHANGELOG.md` of the tagged commit (C·SSA has been the default x86 view on main since #64; check that the release you link contains it), and that hashtags are ones you want. Alt text for any image is required.
 
 ## Post 1 (main)
 

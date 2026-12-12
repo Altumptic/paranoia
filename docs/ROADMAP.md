@@ -25,7 +25,7 @@ When two things compete, they're done in this order:
 | Feature | | Notes |
 | --- | --- | --- |
 | PE, ELF, Mach-O | ✅ | Universal binaries, chained fixups, forwarders, TLS callbacks |
-| Raw images and firmware | 🟡 | Flat `.bin`, Intel HEX and S-record with the CPU and base you give (or a guess); Cortex-M vector table. See [FIRMWARE.md](FIRMWARE.md). Tested on synthetic images, not yet on real firmware |
+| Raw images and firmware | 🟡 | Flat `.bin`, Intel HEX and S-record with the CPU and base you give (or a guess); Cortex-M vector table. See [FIRMWARE.md](FIRMWARE.md). The base-address guess and the Cortex-M logic are tested on synthetic images, not yet on real firmware; function discovery in raw x86-64 and AArch64 dumps was measured on seven dumps cut from real programs (94.8–99.8 % on six, 63.7 % on MinGW Rust) |
 | COFF/OMF, DEX, NE/LE | ⏳ | |
 | x86, x86-64 | ✅ | |
 | AArch64 | ✅ | `adrp`-based references; calls through `adrp` + `add` + `blr` are followed |
@@ -33,7 +33,7 @@ When two things compete, they're done in this order:
 | RISC-V | ✅ | RV32/RV64 IMAFDC, compressed instructions |
 | MIPS | ✅ | 32/64-bit, both byte orders, delay slots. Not tested on a full binary yet |
 | PowerPC | ✅ | 32/64-bit, both byte orders, common AltiVec/VSX. No pseudocode |
-| Function discovery | ✅ | Entry, exports, symbols, `.pdata`, ELF `.eh_frame_hdr`, Mach-O `LC_FUNCTION_STARTS`, Go's function table. A stripped GNU `ls` goes from 18 functions to 446 with the unwind table; a stripped Go program keeps all its functions and names |
+| Function discovery | ✅ | Entry, exports, symbols, `.pdata`, ELF `.eh_frame_hdr`, Mach-O `LC_FUNCTION_STARTS`, Go's function table. A stripped GNU `ls` goes from 18 functions to 446 with the unwind table (TODO-VERIFY: no test or document in this repository records these two numbers); a stripped Go program keeps all its functions and names |
 | Function memory | ✅ | Binary diff and a local knowledge base of named functions, with measured accuracy. Remembers the struct types its typed variables need. See [FUNCTION-MEMORY.md](FUNCTION-MEMORY.md) |
 | Switch tables | ✅ | Absolute, MSVC RVA and PIC relative tables |
 | Listing, graph, cross references | ✅ | |
@@ -43,12 +43,12 @@ When two things compete, they're done in this order:
 | Search | ✅ | Bytes, text, immediates |
 | Hex view, patching, assembler | ✅ | NOP/invert/force-jump on x86 and AArch64; an x86 assembler for anything else |
 | Pseudocode, x86/x64 | 🟡 | Typed variables, API constants, loops and `switch`, struct member access, types across calls. The default C view is built from SSA (C·SSA: `if`/`else`, loops, `switch` with case bodies, types you set, struct members, API constants); the line-based C view stays one click away |
-| Pseudocode, Thumb-2 | 🟡 | Experimental, same engine as AArch64 (AAPCS: `r0`–`r3`). `it` blocks are kept as text with their condition. Synthetic tests only |
-| Pseudocode, AArch64 | 🟡 | Experimental, built from the SSA form. Types come from the prototypes of called libc and WinAPI functions and from the types you set (`Y`: signature, declaration, `->field`); they do not follow calls yet |
+| Pseudocode, Thumb-2 | 🟡 | Experimental, same engine as AArch64 (AAPCS: `r0`–`r3`). `it` blocks are kept as text with their condition. Compared with QEMU's Cortex-M model on 40 000 random functions of the supported instructions ([VERIFICATION.md](VERIFICATION.md)); not compared with real firmware |
+| Pseudocode, AArch64 | 🟡 | Experimental, built from the SSA form. Types come from the prototypes of called libc and WinAPI functions and from the types you set (`Y`: signature, declaration, `->field`), and they follow calls (a caller's typed argument types the callee's parameter, a callee's result type types the variable that stores it). Compared with QEMU on 60 000 random functions of the supported instructions ([VERIFICATION.md](VERIFICATION.md#aarch64)) |
 | Operand display (`H` `R` `B` `M`) | ✅ | Windows and POSIX enums applied to API arguments |
 | Local types, structs, enums | ✅ | C declarations; apply a struct to data |
 | Stack frames | ✅ | Same names as the pseudocode |
-| API prototypes | ✅ | About 250 WinAPI and libc functions |
+| API prototypes | ✅ | 365 entries in `crates/paranoia-core/src/protos.rs`: WinAPI, libc, POSIX and bionic, Apple and Android APIs (counted in the source) |
 | FLIRT signatures | ✅ | IDA `.sig` (v5–10) and `.pat`; writes `.pat`. Referenced-function checks not used yet |
 | Ready-made signatures | ✅ | MSVC x64 static CRT (4 664), Rust std (580) and musl libc (1 023) packs built in, ≥99 % precision when measured on independent builds; Go names come from the pclntab. See [SIGNATURES.md](SIGNATURES.md) |
 | Benchmark | ✅ | Reproducible comparison with Ghidra on real binaries: coverage, naming, call-name agreement, time. Raw JSON and the failures are included. See [BENCHMARK.md](BENCHMARK.md) |
@@ -59,7 +59,7 @@ When two things compete, they're done in this order:
 | Plugins | ✅ | Commands only. See [PLUGINS.md](PLUGINS.md) |
 | AI assistant | ✅ | Local or hosted models, with a model list and a connection test. Opt-in string and IP-like number redaction, and a local hash-chained disclosure ledger. Tested live with llama.cpp and a small local model; see [ASSISTANT.md](ASSISTANT.md) |
 | MCP server | ✅ | Read-only by default, string and IP-like number redaction (`--redact-ips`), disclosure log, names shared with the app. See [MCP.md](MCP.md) |
-| Debugger | 🟡 | Local Windows (x64, 32-bit), Linux x86-64 and Linux ARM64 programs. The ARM64 one is new and tested on CI's ARM runner only. No remote targets, no macOS |
+| Debugger | 🟡 | Local Windows (x64, 32-bit), Linux x86-64 and Linux ARM64 programs. The ARM64 one is new and tested on CI's ARM runner only. A GDB remote client reaches `gdbserver` and QEMU targets ([REMOTE-DEBUGGING.md](REMOTE-DEBUGGING.md)); no local macOS debugger |
 | IDC export, undo/redo | ✅ | |
 | Collaboration | ⏳ | |
 
@@ -101,7 +101,8 @@ Moved to the next releases: redaction of symbol and function names on request. S
 - [ ] Widen what the comparison generates (`rol`, `adc`, string instructions, 8-bit shifts, calls, stack variables, jump tables) and fix what it finds
 - [x] C·SSA declares 32-bit variables `uint32_t` (step 1 of the plan below); further cast reduction needs signedness recovery (`int` vs `unsigned`)
 - [x] The QEMU comparison for AArch64 (64-bit and 32-bit forms; 60 000 random functions agree, see [VERIFICATION.md](VERIFICATION.md#aarch64))
-- [ ] Accessibility: a screen-reader audit, a high-contrast theme that keeps the brand colours' meaning, localisation ([PRIVACY.md](PRIVACY.md#accessibility))
+- [x] Accessibility: a high-contrast theme with an automated contrast test, and a static lint of accessible names, labels and dialog semantics that CI runs ([PRIVACY.md](PRIVACY.md#accessibility))
+- [ ] Accessibility, still open: a screen-reader audit and localisation (the lint is static; it is not a screen-reader test)
 - [x] Make C·SSA the default on x86/x64: (1) 32-bit variables are `uint32_t` (signedness still open); (2) it applies the prototype and variable types you set and struct member access; (3) API constants; (4) `case` bodies inside the `switch` instead of `goto`s; (5) the app opens it first, and the line-based C view stays one click away
 
 ### 0.11: Linux and macOS packaging
@@ -120,7 +121,7 @@ Moved to the next releases: redaction of symbol and function names on request. S
 - [x] Cortex-M vector table: handlers become named functions automatically
 - [x] Guess the base address of a raw image: from the Cortex-M vector table, or from pointers to strings (a heuristic, [FIRMWARE.md](FIRMWARE.md))
 - [x] Guess the CPU of other raw images from machine-code patterns (36 of 37 real files right, none wrong; MIPS, PowerPC, RISC-V, ARM and Thumb only on synthetic data)
-- [x] Function discovery in raw x86-64, AArch64, ARM and Thumb images: 95–99.8 % of the functions on six of the seven dumps measured, 64 % on MinGW Rust ([FIRMWARE.md](FIRMWARE.md))
+- [x] Function discovery in raw x86-64, AArch64, ARM and Thumb images: 94.8–99.8 % of the functions on six of the seven dumps measured (x86-64 and AArch64), 63.7 % on MinGW Rust ([FIRMWARE.md](FIRMWARE.md))
 - [ ] Measure the base-address guess and the Cortex-M logic on real firmware images
 - [x] Thumb-2 pseudocode, experimental, built from the SSA form like AArch64's (`it` blocks and unmodelled instructions stay as text). Checked by executing it against QEMU's Cortex-M model: 40 000 random functions of the supported instructions agree ([VERIFICATION.md](VERIFICATION.md)); not yet compared with real firmware source ([FIRMWARE.md](FIRMWARE.md))
 - [x] SVD files: peripheral and register names in ARM / Thumb listings ([FIRMWARE.md](FIRMWARE.md)); tested on a hand-written file, not yet on vendors' files
