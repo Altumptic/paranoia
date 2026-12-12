@@ -15,7 +15,7 @@
   justify-content: space-between;
   height: 38px;
   padding: 0 10px 0 10px;
-  background: color-mix(in srgb, var(--bg-0) 85%, transparent);
+  background: var(--bg-0);
 }
 .welcome-top-left {
   display: flex;
@@ -73,23 +73,17 @@
 .composer {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 20px 20px 14px;
-  border-radius: 20px;
+  gap: 16px;
+  padding: 20px 20px 16px;
+  border-radius: 14px;
   border: 1px solid var(--line-2);
   background: var(--bg-2);
-  box-shadow: none;
   cursor: pointer;
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s,
-    transform 0.2s;
-  outline: none;
+  transition: border-color 0.2s;
 }
-.composer:hover,
-.composer:focus-visible {
+/* The drop zone is a pointer shortcut only; the Open file button inside it is the keyboard control. */
+.composer:hover {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--line-2));
-  box-shadow: none;
 }
 .composer-body {
   display: flex;
@@ -103,7 +97,7 @@
   width: 44px;
   height: 44px;
   flex: none;
-  border-radius: 12px;
+  border-radius: var(--radius);
   color: var(--accent);
   background: var(--accent-soft);
 }
@@ -135,22 +129,32 @@
   height: 36px;
   padding: 0 8px 0 14px;
 }
+/* Shortcut chip on a Clay button: no tint or opacity, so it reads at the button label's own contrast. */
 .kbd.on-accent {
-  background: color-mix(in srgb, var(--accent-ink) 18%, transparent);
-  border-color: transparent;
+  background: transparent;
+  border: 1px solid var(--accent-ink);
   color: var(--accent-ink);
-  opacity: 0.85;
 }
 
+/* Text links: body text colour with a Clay underline. Clay itself is below 4.5:1 as small text on the
+   light surfaces, so it marks the link instead of carrying the words. */
+.link,
+.about a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
 .link {
-  color: var(--accent);
   background: none;
   border: 0;
   padding: 0;
   cursor: pointer;
 }
-.link:hover {
-  text-decoration: underline;
+.link:hover,
+.about a:hover {
+  text-decoration-thickness: 2px;
 }
 .link:disabled {
   color: var(--muted);
@@ -165,10 +169,14 @@
   margin-top: 28px;
 }
 .panel-card {
-  padding: 18px 18px 14px;
-  border-radius: 16px;
+  padding: 16px;
+  border-radius: 14px;
   border: 1px solid var(--line);
   background: var(--bg-1);
+}
+/* With no recent files the card holds one sentence: let it take its own height. */
+.panel-card.recent-none {
+  align-self: start;
 }
 .section-title {
   display: flex;
@@ -187,7 +195,7 @@
   border-radius: 999px;
   background: var(--bg-4);
   color: var(--text-2);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0;
   font-variant-numeric: tabular-nums;
@@ -218,7 +226,7 @@
   column-gap: 10px;
   width: 100%;
   padding: 8px 40px 8px 8px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   border: 0;
   background: transparent;
   text-align: left;
@@ -227,27 +235,34 @@
 .recent-item:hover {
   background: var(--bg-hover);
 }
+/* Explicit placement: chip | name over meta | arrow. Auto-placement put the meta beside the name. */
 .recent-item .fmt {
-  grid-row: span 2;
+  grid-column: 1;
+  grid-row: 1 / span 2;
   align-self: center;
-}
-.recent-go {
-  grid-row: span 2;
-  align-self: center;
-  color: var(--faint);
-}
-.recent-item:hover .recent-go {
-  color: var(--accent);
 }
 .recent-name {
+  grid-column: 2;
+  grid-row: 1;
   font-weight: 550;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .recent-meta {
-  font-size: 11.5px;
+  grid-column: 2;
+  grid-row: 2;
+  font-size: 12px;
   color: var(--muted);
+}
+.recent-go {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
+  color: var(--muted);
+}
+.recent-item:hover .recent-go {
+  color: var(--accent);
 }
 .recent-x {
   position: absolute;
@@ -256,7 +271,8 @@
   transform: translateY(-50%);
   opacity: 0;
 }
-.recent-list li:hover .recent-x {
+.recent-list li:hover .recent-x,
+.recent-list li:focus-within .recent-x {
   opacity: 1;
 }
 
@@ -282,13 +298,13 @@
   grid-template-columns: repeat(3, 1fr);
   gap: 1px;
   margin-top: 28px;
-  border-radius: 16px;
+  border-radius: 14px;
   overflow: hidden;
   border: 1px solid var(--line);
   background: var(--line);
 }
 .feature {
-  padding: 18px;
+  padding: 16px;
   background: var(--bg-0);
 }
 .feature-icon {
@@ -312,14 +328,14 @@
   justify-content: center;
   gap: 10px;
   margin-top: 32px;
-  color: var(--faint);
+  color: var(--muted);
   font-size: 12px;
 }
 .welcome-foot .dot {
   width: 3px;
   height: 3px;
   border-radius: 50%;
-  background: var(--faint);
+  background: var(--muted);
 }
 
 /* Format chips */
@@ -329,8 +345,8 @@
   min-width: 46px;
   height: 22px;
   padding: 0 7px;
-  border-radius: 6px;
-  font-size: 10.5px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
   font-family: var(--font-mono);
@@ -369,7 +385,7 @@
   align-items: center;
   gap: 8px;
   padding: 30px 44px;
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--bg-2);
   border: 1px solid var(--line-2);
   box-shadow: none;
@@ -401,7 +417,7 @@
   align-items: center;
   gap: 10px;
   padding: 50px 80px;
-  border-radius: 20px;
+  border-radius: 14px;
   border: 2px dashed var(--accent);
   background: color-mix(in srgb, var(--accent) 6%, transparent);
   font-size: 20px;
@@ -449,7 +465,7 @@
   height: 28px;
   margin-right: 2px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -464,14 +480,18 @@
 .mark-btn.static:hover {
   color: var(--muted);
 }
+/* In the flow (between the menus and the toggles), so a larger interface size cannot slide the
+   menu bar under it. The free space on either side keeps the command centre near the middle. */
 .topbar-center {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  width: min(560px, 42vw);
+  flex: 1;
+  min-width: 0;
+}
+.topbar-center .command-center {
+  max-width: min(560px, 42vw);
 }
 .command-center {
   display: flex;
@@ -481,7 +501,7 @@
   min-width: 0;
   height: 26px;
   padding: 0 6px 0 10px;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--line-2);
   background: var(--bg-0);
   color: var(--muted);
@@ -529,9 +549,22 @@
   background: var(--line-2);
 }
 .topbar .icon-btn {
+  position: relative;
   width: 28px;
   height: 26px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
+}
+/* A toggle that is on gets the same 2 px Clay bar as the activity bar and the view tabs, so the state
+   does not rest on the faint accent tint alone. */
+.topbar .icon-btn.active::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
 }
 
 /* ---- Menu bar ---- */
@@ -550,7 +583,7 @@
   height: 26px;
   padding: 0 9px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-2);
   font-size: 12.5px;
@@ -568,7 +601,7 @@
   z-index: 60;
   min-width: 270px;
   padding: 5px;
-  border-radius: 9px;
+  border-radius: var(--radius);
   border: 1px solid var(--line-2);
   background: var(--bg-2);
   box-shadow: none;
@@ -582,7 +615,7 @@
   height: 28px;
   padding: 0 10px 0 4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--text);
   font-size: 12.5px;
@@ -592,7 +625,6 @@
 .mb-item:hover:not(:disabled),
 .mb-item:focus-visible {
   background: var(--accent-soft);
-  outline: none;
 }
 .mb-item:disabled {
   color: var(--faint);
@@ -615,7 +647,7 @@
 .mb-keys {
   margin-left: 24px;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 12px;
   font-family: var(--font-ui);
 }
 .mb-item:disabled .mb-keys {
@@ -745,6 +777,26 @@
   color: var(--muted);
   font-size: 12px;
   padding: 0 12px;
+  white-space: nowrap;
+}
+/* A narrow centre panel (small window, large interface size, wide side panels) first drops the cursor
+   address, which the status bar also shows, then the tab labels: every view stays reachable, as an icon
+   with its name in the tooltip and the accessible name. */
+.panel.center {
+  container-type: inline-size;
+}
+@container (max-width: 710px) {
+  .tab-cursor {
+    display: none;
+  }
+}
+@container (max-width: 600px) {
+  .tab {
+    padding: 0 12px;
+  }
+  .tab-label {
+    display: none;
+  }
 }
 .view {
   position: relative;
@@ -829,19 +881,35 @@
   cursor: default;
   color: var(--muted);
 }
+/* The name is what the list is for: when the row is short of room the address gives way first (it shrinks
+   a hundred times faster), and in a narrow sidebar it is hidden; the inspector and status bar show it. */
+.sidebar {
+  container-type: inline-size;
+}
 .row-main {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+@container (max-width: 250px) {
+  .row .row-addr {
+    display: none;
+  }
+}
 .row-addr {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 .row-xrefs {
-  font-size: 10.5px;
+  flex: none;
+  font-size: 11px;
   color: var(--text-2);
   background: var(--bg-4);
   border-radius: 999px;
@@ -850,7 +918,7 @@
 }
 .row-ord {
   font-size: 11px;
-  color: var(--faint);
+  color: var(--muted);
   min-width: 28px;
 }
 .row-fwd {
@@ -858,7 +926,7 @@
   align-items: center;
   gap: 4px;
   color: var(--violet);
-  font-size: 11.5px;
+  font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   max-width: 50%;
@@ -868,24 +936,35 @@
   color: var(--text-2);
   font-style: italic;
 }
-.fn-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
+/* How the function was found: a letter (E entry, X export, S symbol, U created by you) rather than a
+   coloured dot, so it survives colour-vision deficiencies and high contrast. Functions found by analysis
+   (unwind table, call target, scan) keep a small neutral dot. The row tooltip spells the source out. */
+.fn-src {
+  display: inline-grid;
+  place-items: center;
+  width: 10px;
   flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--muted);
+}
+.fn-dot {
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
   background: var(--faint);
 }
-.fn-dot.src-entry {
-  background: var(--accent);
-}
-.fn-dot.src-export {
-  background: var(--info);
-}
-.fn-dot.src-symbol {
-  background: var(--violet);
-}
-.fn-dot.src-user {
-  background: var(--warn);
+.fn-tag {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 14px;
 }
 .lib-row {
   font-weight: 600;
@@ -925,7 +1004,7 @@
   color: var(--muted);
 }
 .str-xrefs {
-  color: var(--accent);
+  color: var(--text-2);
 }
 .sym-kind {
   display: inline-grid;
@@ -933,7 +1012,7 @@
   width: 16px;
   height: 16px;
   border-radius: 4px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   font-family: var(--font-mono);
   background: var(--bg-4);
@@ -960,7 +1039,7 @@
   flex-direction: column;
   gap: 5px;
   padding: 9px 10px;
-  border-radius: 9px;
+  border-radius: var(--radius);
   border: 1px solid var(--line);
   background: var(--bg-2);
   cursor: pointer;
@@ -984,9 +1063,10 @@
   font-size: 11px;
   color: var(--muted);
 }
+/* r-x style: an off bit prints "-" (as IDA and readelf do); colour is only a second cue. */
 .perms b {
   font-weight: 600;
-  color: var(--faint);
+  color: var(--muted);
   padding: 0 1px;
 }
 .perms b.on {
@@ -1030,15 +1110,16 @@
 }
 .insp-card {
   padding: 12px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   border: 1px solid var(--line);
   background: var(--bg-2);
   animation: fade-in 0.2s ease-out;
 }
+/* --accent-2 rather than --accent: the card is bg-2, where it measures 4.91:1 (light) and 5.05:1 (dark). */
 .insp-addr {
   font-size: 16px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-2);
 }
 .insp-name {
   margin-top: 2px;
@@ -1058,17 +1139,21 @@
 .kv dd {
   margin: 0;
   color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.kv dd.mono {
   word-break: break-all;
 }
 .insp-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: 12px;
 }
 .insp-comment {
   margin-top: 10px;
   padding: 8px 10px;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--syn-user-comment) 8%, transparent);
   border-left: 2px solid var(--syn-user-comment);
   color: var(--syn-user-comment);
@@ -1097,6 +1182,14 @@
 .insp-card-title .ellipsis {
   flex: 1;
 }
+/* Identifiers in a card title keep their exact case (C, ELF and Mach-O symbols are case-sensitive). */
+.insp-card-name {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-2);
+}
 .insp-fn {
   display: block;
   width: 100%;
@@ -1123,7 +1216,7 @@
   flex-direction: column;
   align-items: center;
   padding: 7px 0;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: var(--bg-1);
 }
 .insp-stats b {
@@ -1131,7 +1224,7 @@
   font-variant-numeric: tabular-nums;
 }
 .insp-stats span {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
 }
 .insp-sub {
@@ -1152,7 +1245,7 @@
   width: 100%;
   padding: 4px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: none;
   cursor: pointer;
   text-align: left;
@@ -1163,7 +1256,7 @@
 }
 .xref-kind {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   width: 30px;
 }
 .xk-call {
@@ -1204,7 +1297,7 @@
   border-top: 1px solid var(--line);
   background: var(--bg-1);
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 12px;
   flex: none;
   user-select: none;
 }
@@ -1234,7 +1327,11 @@
 .sb-fn {
   color: var(--syn-sym);
 }
+/* The words in body text colour (Clay text is 3.54:1 on light bg-1); the icon keeps the Clay. */
 .sb-private {
+  color: var(--text-2);
+}
+.sb-private svg {
   color: var(--accent);
 }
 
@@ -1281,16 +1378,29 @@
   padding: 6px;
 }
 .palette-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   height: 36px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
+/* The result Enter opens: the fill alone is 1.07:1 in dark, so it also gets the 2 px Clay edge bar the
+   sidebar rows use. */
 .palette-item.sel {
   background: var(--bg-active);
+}
+.palette-item.sel::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
 }
 .palette-icon {
   color: var(--muted);
@@ -1315,8 +1425,8 @@
   white-space: nowrap;
 }
 .palette-hint {
-  color: var(--faint);
-  font-size: 11.5px;
+  color: var(--muted);
+  font-size: 12px;
 }
 .palette-empty {
   padding: 22px;
@@ -1326,44 +1436,71 @@
 
 .modal {
   width: min(480px, 92vw);
-  padding: 18px;
+  padding: 20px;
   border-radius: 14px;
   border: 1px solid var(--line-2);
   background: var(--bg-2);
   box-shadow: none;
 }
+/* One title style for every dialog: Source Serif 4, sentence case. */
 .modal-title {
   display: flex;
   gap: 8px;
   align-items: baseline;
-  font-weight: 650;
-  font-size: 15px;
-  margin-bottom: 12px;
+  min-width: 0;
+  margin: 0 0 12px;
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-size: 18px;
+  line-height: 1.3;
+}
+.modal-title .mono {
+  font-size: 13px;
 }
 .textarea {
   height: auto;
   padding: 8px 10px;
   resize: vertical;
 }
+/* One footer: hint on the left, secondary buttons, the single Clay primary action at the far right. */
 .modal-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .modal-actions .muted {
   flex: 1;
+  text-align: left;
+}
+.modal-actions .btn.primary:last-child {
+  margin-left: auto;
 }
 
+.toasts,
+.toast-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
 .toasts {
   position: fixed;
   right: 16px;
   bottom: 40px;
   z-index: 70;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  pointer-events: none;
+}
+.toast-text {
+  flex: 1;
+  min-width: 0;
+}
+.toast .toast-close {
+  width: 22px;
+  height: 22px;
+  margin: -2px -6px -2px 0;
+}
+.toast .toast-close svg {
+  margin-top: 0;
 }
 .toast {
   display: flex;
@@ -1371,7 +1508,7 @@
   gap: 9px;
   max-width: 420px;
   padding: 10px 14px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   border: 1px solid var(--line-2);
   background: var(--bg-3);
   box-shadow: none;
@@ -1388,9 +1525,14 @@
 .toast-error svg {
   color: var(--danger);
 }
-.toast-success svg,
+.toast-success svg {
+  color: var(--ok);
+}
 .toast-info svg {
   color: var(--accent);
+}
+.toast-error .toast-close {
+  color: var(--text-2);
 }
 
 @media (max-width: 900px) {
@@ -1438,19 +1580,6 @@
 .desktop.macos .welcome-top {
   padding-left: 78px;
   padding-right: 12px;
-}
-/* Traffic lights take the space the absolute centre used to float over: put the
-   command centre back in the flow so a narrow window cannot overlap the menus. */
-.desktop.macos .topbar-center {
-  position: static;
-  transform: none;
-  flex: 1;
-  min-width: 0;
-  justify-content: center;
-  width: auto;
-}
-.desktop.macos .topbar-center .command-center {
-  max-width: min(560px, 42vw);
 }
 .desktop .topbar button,
 .desktop .topbar .menubar,
@@ -1540,7 +1669,7 @@
   max-height: 340px;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .batch-row {
   display: grid;
@@ -1583,7 +1712,7 @@
   margin: 8px 0 0;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   line-height: 1.45;
 }
 
@@ -1596,8 +1725,8 @@
   margin-top: 12px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel-2, transparent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-1);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1624,7 +1753,7 @@
   gap: 4px;
   margin: 8px 0;
   font-size: 12px;
-  color: var(--text-dim);
+  color: var(--text-2);
 }
 .ai-check {
   display: flex;
@@ -1633,20 +1762,32 @@
   margin: 6px 0;
   font-size: 12px;
   line-height: 1.45;
-  color: var(--text-dim);
+  color: var(--text-2);
   cursor: pointer;
 }
 .ai-check input {
   margin-top: 2px;
   flex: none;
 }
+/* A warning the user must notice (code would leave the machine; a memory error): bordered box with the
+   2 px warning edge bar BRAND.md allows, and an icon, so it does not rest on colour. */
 .ai-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   margin: 8px 0;
   padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-2);
+  border-left: 2px solid var(--warn);
   background: var(--bg-hover);
+  color: var(--text);
   font-size: 12px;
+}
+.ai-warn svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warn);
 }
 .ai-answer {
   max-height: 50vh;
@@ -1688,7 +1829,7 @@
   overflow: auto;
   margin: 4px 0 8px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 .mem-source {
   display: grid;
@@ -1728,7 +1869,7 @@
   padding: 3px 8px;
 }
 .mem-row-head {
-  color: var(--faint);
+  color: var(--muted);
   border-bottom: 1px solid var(--line);
 }
 .mem-list {
@@ -1737,7 +1878,7 @@
 }
 .mem-list .mem-row:hover {
   background: var(--bg-hover);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 .mem-score {
   text-align: right;
@@ -1787,7 +1928,7 @@
   flex: 1;
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 .cmp-row {
   display: grid;
@@ -1806,7 +1947,7 @@
 .cmp-score {
   text-align: right;
   font-variant-numeric: tabular-nums;
-  color: var(--accent);
+  color: var(--text-2);
 }
 .cmp-more,
 .cmp-empty {
@@ -1832,11 +1973,11 @@
 .cmp-code {
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 6px 0;
   font-size: 12px;
   line-height: 1.55;
-  background: var(--bg);
+  background: var(--bg-0);
   user-select: text;
 }
 .cmp-line {
@@ -1894,9 +2035,6 @@
   color: var(--muted);
   font-size: 11px;
 }
-.about a {
-  color: var(--accent);
-}
 .modal.prefs {
   width: min(460px, 92vw);
 }
@@ -1908,27 +2046,37 @@
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
 }
-.seg {
-  display: inline-flex;
-  border: 1px solid var(--line-2);
-  border-radius: 7px;
-  overflow: hidden;
+/* Preference choices: separate buttons that may wrap (nothing is clipped). The chosen one has a Clay
+   border (3.90:1 light, 4.24:1 dark against the dialog), heavier text and the selection fill, so the state
+   does not rest on a fill difference. */
+.pref-seg {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
 }
-.seg-btn {
-  padding: 4px 12px;
-  border: 0;
-  border-right: 1px solid var(--line-2);
+.pref-seg-btn {
+  min-width: 32px;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
   background: var(--bg-2);
   color: var(--text-2);
   font: inherit;
+  font-size: 12px;
   cursor: pointer;
 }
-.seg-btn:last-child {
-  border-right: 0;
+.pref-seg-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
 }
-.seg-btn.on {
-  background: var(--accent);
-  color: var(--bg-0);
+.pref-seg-btn.on {
+  border-color: var(--accent);
+  background: var(--bg-active);
+  color: var(--text);
+  font-weight: 600;
 }
 html[data-motion="reduce"] *,
 html[data-motion="reduce"] *::before,
@@ -1948,4 +2096,33 @@ html[data-motion="reduce"] *::after {
 }
 .shortcuts-scroll .section-title {
   margin-top: 12px;
+}
+
+/* Keyboard focus in the standard themes: a 2 px Clay outline inside the control (Clay is at least 3:1 on
+   every surface, see contrast.test.mjs). The menu tint stays as the hover look. High contrast draws its
+   own 3 px outline (app.css). */
+:root:not([data-contrast="high"])
+  :is(
+    .mb-title,
+    .mb-item,
+    .menu-item,
+    .btn,
+    .icon-btn,
+    .tab,
+    .activity-btn,
+    .mark-btn,
+    .command-center,
+    .row,
+    .recent-item,
+    .section-card,
+    .xref,
+    .insp-fn,
+    .link,
+    .seg-btn,
+    .pref-seg-btn,
+    .about-tab,
+    .cmp-row
+  ):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
