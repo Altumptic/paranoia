@@ -375,9 +375,10 @@ impl Binary {
         let looks_like_go = named_table.is_some() || data.windows(14).any(|w| w == b"\xff Go buildinf:");
         if looks_like_go && arch.disassembly_supported() {
             let executable = |va: u64| ranges.iter().any(|r| r.perms.x && va >= r.vaddr && va < r.vaddr + r.vsize);
+            let text_base = ranges.iter().filter(|r| r.perms.x).map(|r| r.vaddr).min().unwrap_or(0);
             let readable: Vec<(usize, usize)> =
                 info.sections.iter().filter(|s| !s.perms.x && s.raw_size > 0).map(|s| (s.offset as usize, s.raw_size as usize)).collect();
-            if let Some(funcs) = loader::gopclntab::find(data, &readable, named_table, info.endian == Endian::Big, &executable) {
+            if let Some(funcs) = loader::gopclntab::find(data, &readable, named_table, info.endian == Endian::Big, text_base, &executable) {
                 let known: HashSet<u64> = seeds.iter().map(|s| s.address).collect();
                 let mut added = 0usize;
                 let mut names = 0usize;
