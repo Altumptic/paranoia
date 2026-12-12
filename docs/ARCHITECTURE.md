@@ -53,6 +53,12 @@ Files are treated as hostile. Loaders don't trust any size or offset, analysis h
 - `apps/desktop/electron` is the Electron main process, which is the security boundary: it checks the sender of every IPC message, only lets the engine open files the user picked, and asks before starting the debugger or a Python script. `ai.cjs` makes the AI assistant's requests and `plugins.cjs` validates plugins. See [SECURITY-DESIGN.md](SECURITY-DESIGN.md).
 - The JavaScript console runs scripts in a Web Worker that can only reach the engine through `pn` calls. Python scripts run in the user's own interpreter.
 
+### Frontend size budget
+
+`apps/desktop/scripts/size-budget.mjs` checks the built `dist/` against `apps/desktop/budgets.json`: the gzip size (level 9) of all emitted JS (including the workers), CSS and wasm files must stay under the budget, which is about 10 % above the size measured on 2026-12-12 (JS 181,307, CSS 15,347, wasm 1,423,536 bytes). Fonts and other assets are not budgeted. The script also fails when a built text file contains a remote URL that is not on the allowlist in `budgets.json` (XML namespaces, React's error-message link, the project links in the About dialog, loopback AI endpoints and the AI provider presets, each with a reason). The allowlist only says that the URL may appear as text; the app still loads nothing remote, which the Content-Security-Policy in `vite.config.ts` enforces.
+
+Run `npm run build` and then `node scripts/size-budget.mjs` in `apps/desktop`. It skips with a message when `dist/` is absent. `scripts/size-budget.test.mjs` tests it with good and bad fixtures. To raise a budget, rebuild, put the new measurement plus about 10 % in `budgets.json` and explain in the pull request what grew. This guards bundle size only; it is not a runtime performance measurement.
+
 ## Adding an engine method
 
 1. Implement it on `Binary`, with a test.

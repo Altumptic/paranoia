@@ -1,0 +1,19 @@
+{
+  "_comment": "Read by scripts/size-budget.mjs after `npm run build`. Sizes are gzip level 9 bytes of all emitted .js (incl. workers), .css and .wasm files in dist/, measured on 2026-12-12 from main 9e0e042 (js 181307, css 15347, wasm 1423536 bytes; the wasm was built on Windows, the CI build on Linux may differ slightly) and set about 10 percent above the measurement. To raise a budget: it is only for growth that is intended (a feature or a dependency). Rebuild, run `node scripts/size-budget.mjs`, put the new figure plus about 10 percent here, and say in the pull request what grew and why. Never raise it to make an unexplained increase pass. allowedRemote lists URL prefixes that may appear as text in the built files; anything else fails. Adding one needs a reason and must not mean the app loads it by itself.",
+  "budgets": {
+    "js": { "maxGzipBytes": 199500 },
+    "css": { "maxGzipBytes": 16900 },
+    "wasm": { "maxGzipBytes": 1566000 }
+  },
+  "allowedRemote": [
+    { "prefix": "http://www.w3.org/", "reason": "XML namespace identifiers (SVG, XLink, MathML) in React DOM; never fetched" },
+    { "prefix": "https://react.dev/errors/", "reason": "text of React's production error messages; never fetched" },
+    { "prefix": "https://github.com/Altumptic/paranoia", "reason": "project link shown in the About dialog, opened in the user's browser on click" },
+    { "prefix": "https://altumptic.com/standards", "reason": "link in the About dialog, opened in the user's browser on click" },
+    { "prefix": "http://127.0.0.1:", "reason": "default local AI endpoints (Ollama, LM Studio, llama.cpp and similar); loopback only" },
+    { "prefix": "https://api.", "reason": "AI assistant provider presets (Anthropic, OpenAI, Groq, Mistral, DeepSeek, xAI, Together, Moonshot); used only after the user configures a key and sends a request, via the Electron main process" },
+    { "prefix": "https://openrouter.ai/api/", "reason": "AI assistant provider preset; same rules as the api.* presets" },
+    { "prefix": "https://opencode.ai/inference/", "reason": "AI assistant provider preset; same rules as the api.* presets" },
+    { "prefix": "https://generativelanguage.googleapis.com/", "reason": "AI assistant provider preset (Gemini OpenAI-compatible endpoint); same rules as the api.* presets" }
+  ]
+}
