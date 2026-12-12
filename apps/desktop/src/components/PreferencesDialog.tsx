@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { CODE_SIZES, DEFAULTS, readPrefs, SCALES, savePrefs, type Prefs } from "../prefs";
+import { CODE_SIZES, DEFAULTS, effectiveHighContrast, readPrefs, SCALES, savePrefs, type Prefs } from "../prefs";
 import { useStore } from "../store";
 import { useTheme, type ThemePref } from "../theme";
 
@@ -10,7 +10,7 @@ const THEMES: { id: ThemePref; label: string }[] = [
   { id: "dark", label: "Dark" },
 ];
 
-/** View → Preferences: theme, interface size and reduced motion. Kept on this machine only. */
+/** View → Preferences: theme, high contrast, interface size and reduced motion. Kept on this machine only. */
 export function PreferencesDialog() {
   const open = useStore((s) => s.prefsOpen);
   const [theme, setTheme] = useTheme();
@@ -44,6 +44,10 @@ export function PreferencesDialog() {
           </div>
         </div>
         <div className="pref-row">
+          <label htmlFor="pref-contrast">High contrast</label>
+          <input id="pref-contrast" type="checkbox" checked={effectiveHighContrast(prefs)} onChange={(e) => change({ ...prefs, highContrast: e.target.checked })} />
+        </div>
+        <div className="pref-row">
           <label id="pref-size">Interface size</label>
           <div className="seg" role="radiogroup" aria-labelledby="pref-size">
             {SCALES.map((s) => (
@@ -67,7 +71,7 @@ export function PreferencesDialog() {
           <label htmlFor="pref-motion">Reduce motion</label>
           <input id="pref-motion" type="checkbox" checked={prefs.reduceMotion} onChange={(e) => change({ ...prefs, reduceMotion: e.target.checked })} />
         </div>
-        <p className="muted small">Saved on this computer only. Colours and typefaces follow the Paranoia brand and are not changeable.</p>
+        <p className="muted small">Saved on this computer only. High contrast starts on when the system asks for more contrast; Reset returns to that. Colours and typefaces otherwise follow the Paranoia brand.</p>
         <div className="modal-actions">
           <button className="btn sm" onClick={() => change(DEFAULTS)}>
             Reset

@@ -15,7 +15,7 @@
   --line-strong: #c9c4b4;
   --text: #1f1e1d;
   --text-2: #4d4c48;
-  --muted: #7d7b74;
+  --muted: #66645d;
   --faint: #aeaba1;
   --accent: #c96442;
   --accent-2: #b4552f;
@@ -52,7 +52,6 @@
   color-scheme: light;
   --kraft: #d4a27f;
   --accent-soft: color-mix(in srgb, var(--accent) 11%, transparent);
-  --accent-glow: color-mix(in srgb, var(--accent) 28%, transparent);
   --radius: 10px;
   --radius-sm: 6px;
   --shadow: none;
@@ -76,7 +75,7 @@
     --line-strong: #5a5853;
     --text: #f5f4ee;
     --text-2: #c3c1b8;
-    --muted: #96948b;
+    --muted: #a6a49b;
     --faint: #6c6a63;
     --accent: #d97757;
     --accent-2: #e08a6d;
@@ -127,7 +126,7 @@
   --line-strong: #5a5853;
   --text: #f5f4ee;
   --text-2: #c3c1b8;
-  --muted: #96948b;
+  --muted: #a6a49b;
   --faint: #6c6a63;
   --accent: #d97757;
   --accent-2: #e08a6d;
@@ -162,6 +161,161 @@
   --veil: #000000;
   --shadow-color: #000000;
   color-scheme: dark;
+}
+
+/* High contrast: flat colours only. Neutrals and text move to >= 7:1; Clay stays the action and
+   selection colour (a deeper Clay on light, a lighter Clay on dark, so its text still reads).
+   Ratios are checked by scripts/contrast.test.mjs. Selected with html[data-contrast="high"]. */
+:root[data-contrast="high"] {
+  --bg-0: #faf9f5;
+  --bg-1: #f5f4ee;
+  --bg-2: #ffffff;
+  --bg-3: #f5f4ee;
+  --bg-4: #efede4;
+  --bg-hover: #e8e6dc;
+  --bg-active: #f3dccf;
+  --line: #7d7b74;
+  --line-2: #716f68;
+  --line-strong: #6b6962;
+  --text: #1f1e1d;
+  --text-2: #2e2d2a;
+  --muted: #403f3b;
+  --faint: #4a4944;
+  --accent: #8f3a20;
+  --accent-2: #7a3019;
+  --accent-ink: #ffffff;
+  --warn: #7a4f0d;
+  --danger: #a82a1d;
+  --info: #2a5a8f;
+  --violet: #6a4a96;
+  --ok: #3a6f46;
+  --fmt-pe: #2a5a8f;
+  --fmt-elf: #7d4a17;
+  --fmt-macho: #6a4a96;
+  --edge-true: #3a6f46;
+  --edge-false: #a82a1d;
+  --edge-uncond: #2a5a8f;
+  --edge-fall: #6b6962;
+  --syn-addr: #55534e;
+  --syn-bytes: #55534e;
+  --syn-mnem: #1f1e1d;
+  --syn-call: #9a3a1a;
+  --syn-jump: #7a4f0d;
+  --syn-ret: #a82a1d;
+  --syn-reg: #2a5a8f;
+  --syn-num: #8a3f14;
+  --syn-sym: #14594a;
+  --syn-kw: #403f3b;
+  --syn-punct: #55534e;
+  --syn-comment: #55534e;
+  --syn-user-comment: #7a4f0d;
+  --syn-label: #8f3a20;
+  --syn-string: #6b4a0a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-contrast="high"]:not([data-theme="light"]) {
+    --bg-0: #1f1e1d;
+    --bg-1: #171615;
+    --bg-2: #262624;
+    --bg-3: #1f1e1d;
+    --bg-4: #30302e;
+    --bg-hover: #3a3936;
+    --bg-active: #4a3328;
+    --line: #88857c;
+    --line-2: #918e85;
+    --line-strong: #9a978d;
+    --text: #faf9f5;
+    --text-2: #ece9df;
+    --muted: #d6d3c9;
+    --faint: #c8c5bb;
+    --accent: #f09a7c;
+    --accent-2: #f5ae94;
+    --accent-ink: #1f1e1d;
+    --warn: #f0bd70;
+    --danger: #f5958a;
+    --info: #9cc0e8;
+    --violet: #c9b4e8;
+    --ok: #98d0a0;
+    --fmt-pe: #9cc0e8;
+    --fmt-elf: #f0bd70;
+    --fmt-macho: #c9b4e8;
+    --edge-true: #98d0a0;
+    --edge-false: #f5958a;
+    --edge-uncond: #9cc0e8;
+    --edge-fall: #9a978d;
+    --syn-addr: #bcb9ae;
+    --syn-bytes: #bcb9ae;
+    --syn-mnem: #faf9f5;
+    --syn-call: #f5a084;
+    --syn-jump: #f0c880;
+    --syn-ret: #f5a39a;
+    --syn-reg: #a8c8ea;
+    --syn-num: #f0b88a;
+    --syn-sym: #aedccd;
+    --syn-kw: #d6d3c9;
+    --syn-punct: #bcb9ae;
+    --syn-comment: #bcb9ae;
+    --syn-user-comment: #f0c880;
+    --syn-label: #f5ae94;
+    --syn-string: #e8d4a0;
+  }
+}
+
+:root[data-contrast="high"][data-theme="dark"] {
+  --bg-0: #1f1e1d;
+  --bg-1: #171615;
+  --bg-2: #262624;
+  --bg-3: #1f1e1d;
+  --bg-4: #30302e;
+  --bg-hover: #3a3936;
+  --bg-active: #4a3328;
+  --line: #88857c;
+  --line-2: #918e85;
+  --line-strong: #9a978d;
+  --text: #faf9f5;
+  --text-2: #ece9df;
+  --muted: #d6d3c9;
+  --faint: #c8c5bb;
+  --accent: #f09a7c;
+  --accent-2: #f5ae94;
+  --accent-ink: #1f1e1d;
+  --warn: #f0bd70;
+  --danger: #f5958a;
+  --info: #9cc0e8;
+  --violet: #c9b4e8;
+  --ok: #98d0a0;
+  --fmt-pe: #9cc0e8;
+  --fmt-elf: #f0bd70;
+  --fmt-macho: #c9b4e8;
+  --edge-true: #98d0a0;
+  --edge-false: #f5958a;
+  --edge-uncond: #9cc0e8;
+  --edge-fall: #9a978d;
+  --syn-addr: #bcb9ae;
+  --syn-bytes: #bcb9ae;
+  --syn-mnem: #faf9f5;
+  --syn-call: #f5a084;
+  --syn-jump: #f0c880;
+  --syn-ret: #f5a39a;
+  --syn-reg: #a8c8ea;
+  --syn-num: #f0b88a;
+  --syn-sym: #aedccd;
+  --syn-kw: #d6d3c9;
+  --syn-punct: #bcb9ae;
+  --syn-comment: #bcb9ae;
+  --syn-user-comment: #f0c880;
+  --syn-label: #f5ae94;
+  --syn-string: #e8d4a0;
+}
+
+/* High contrast: 3 px focus outline everywhere, and a thicker accent border on focused fields. */
+:root[data-contrast="high"] :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+:root[data-contrast="high"] .input:focus {
+  border-width: 2px;
 }
 
 * {
