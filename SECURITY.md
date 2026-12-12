@@ -1,6 +1,6 @@
 # Security policy
 
-Paranoia follows the [Altumptic vulnerability disclosure policy](https://altumptic.com/security). This page is the short version for this repository.
+Paranoia follows the [Altumptic vulnerability disclosure policy](https://altumptic.com/security). This page is the short version for this repository. Other project pages: [SUPPORT.md](SUPPORT.md) (where to take what), [GOVERNANCE.md](GOVERNANCE.md) (who decides) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## Reporting a vulnerability
 

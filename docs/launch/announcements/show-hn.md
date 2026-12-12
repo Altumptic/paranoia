@@ -2,7 +2,7 @@ Draft, not posted.
 
 # Show HN
 
-Re-check before posting: read the current Show HN guidelines and the site rules on Hacker News yourself (not copied here, so they cannot be wrong); the release you link exists and its assets verify; the x86 sentence matches PR #64's state; the numbers still match [docs/VERIFICATION.md](../../VERIFICATION.md). The owner posts and answers comments; no one else does it for them.
+Re-check before posting: read the current Show HN guidelines and the site rules on Hacker News yourself (not copied here, so they cannot be wrong); the release you link exists and its assets verify; the x86 sentence matches the tagged commit (C·SSA is the default x86 view on main since #64; check that the release you link contains it); the numbers still match [docs/VERIFICATION.md](../../VERIFICATION.md). The owner posts and answers comments; no one else does it for them.
 
 ## Title
 

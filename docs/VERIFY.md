@@ -41,7 +41,7 @@ Download the file and `SHA256SUMS` into the same folder.
 PowerShell:
 
 ```powershell
-Get-FileHash .\Paranoia-0.5.1-portable.exe -Algorithm SHA256
+Get-FileHash .\Paranoia-<version>-portable.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS
 ```
 
@@ -77,7 +77,7 @@ cosign verify-blob SHA256SUMS \
 With the [GitHub CLI](https://cli.github.com/):
 
 ```bash
-gh attestation verify Paranoia-0.5.1-portable.exe --repo Altumptic/paranoia
+gh attestation verify Paranoia-<version>-portable.exe --repo Altumptic/paranoia
 gh attestation verify Paranoia-<version>-linux-x86_64.AppImage --repo Altumptic/paranoia
 ```
 
@@ -93,7 +93,7 @@ gh attestation verify Paranoia-<version>-linux-x86_64.AppImage --repo Altumptic/
 The SBOMs are plain JSON. Any CycloneDX tool can read them, for example:
 
 ```bash
-grype sbom:paranoia-v0.6.0-npm.cdx.json   # known vulnerabilities in the listed components
+grype sbom:paranoia-v<version>-npm.cdx.json   # known vulnerabilities in the listed components
 ```
 
 ## On macOS: expected Gatekeeper behaviour

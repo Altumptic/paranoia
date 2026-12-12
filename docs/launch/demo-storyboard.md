@@ -2,7 +2,7 @@ Draft, not posted.
 
 # Demo storyboard
 
-Re-check before recording: every step below against the app of the release you show (menu names, keys, tab names); the sample's SHA-256 is noted; nothing on screen shows a path, user name or file from your own machine; the x86 pseudocode view that is the default at that release (PR #64).
+Re-check before recording: every step below against the app of the release you show (menu names, keys, tab names); the sample's SHA-256 is noted; nothing on screen shows a path, user name or file from your own machine; the x86 pseudocode view that is the default at that release (C·SSA on main since #64; the line-based C view is one click away).
 
 ## Sample
 

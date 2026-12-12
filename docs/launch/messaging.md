@@ -2,7 +2,7 @@ Draft, not posted.
 
 # Messaging
 
-Re-check before posting: the version number, the platform list at the release you link, and that the x86 sentence matches the state of PR #64.
+Re-check before posting: the version number, the platform list at the release you link, and that the x86 sentence matches the tagged commit (C·SSA is the default x86 view on main since #64; check that the release you link contains it).
 
 ## One-liner
 

@@ -1,5 +1,7 @@
 # Contributing
 
+Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). [GOVERNANCE.md](GOVERNANCE.md) says who decides what is merged, and [SUPPORT.md](SUPPORT.md) says where questions and bug reports go.
+
 ## Setup
 
 ```bash

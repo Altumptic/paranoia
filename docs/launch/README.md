@@ -31,7 +31,7 @@ Read [checklist.md](checklist.md) first. It says what must be true before anythi
 - Nothing may load remote resources, trackers, analytics or web fonts.
 - Brand: [docs/BRAND.md](../BRAND.md).
 
-Known drift to fix or re-check before any text is copied out: the README speed sentence (`notepad.exe` 45 ms, `shell32.dll` about a second) has no source file in the repository, so it is not used here; open PR #64 changes which x86 view is the default (see [positioning.md](positioning.md)).
+Known drift to fix or re-check before any text is copied out: the README speed sentence (`notepad.exe` 45 ms, `shell32.dll` about a second) has no source file in the repository, so it is not used here; C·SSA has been the default x86 view on main since #64, so check that the release you link contains it (see [positioning.md](positioning.md)).
 
 ## Sources
 

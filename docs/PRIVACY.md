@@ -8,7 +8,7 @@ Paranoia is local-first: it works on your computer and has no account, no teleme
 | --- | --- | --- |
 | The files you open | Read from where they are; never uploaded | The browser build analyses them in WebAssembly in the page |
 | Names, comments, types you set | A local database in the app's data folder, per file hash | Windows `%APPDATA%\Paranoia`, Linux `~/.config/Paranoia`, macOS `~/Library/Application Support/Paranoia`. Delete the folder to remove everything |
-| The recent-files list | The same folder; it holds full paths | Stated in [SECURITY-DESIGN.md](SECURITY-DESIGN.md#data-inventory) |
+| The recent-files list | The same folder; it holds full paths | Stated in [SECURITY-DESIGN.md](SECURITY-DESIGN.md#data-stored) |
 | Display preferences (theme, interface size, reduced motion) | The page's local storage | Never leaves the computer |
 | The AI assistant | Off until you set a server | Sends only what you ask it about, to the server you chose |
 | Update check | Only when you choose Help → Check for updates | One request to GitHub; no identifier is sent |
