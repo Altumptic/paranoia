@@ -1,10 +1,11 @@
 /* Paranoia design tokens + base styles. The only file that may hold colour values (scripts/colors.test.mjs).
 
    Light "ivory" theme is the base; "warm graphite" dark follows the OS unless the user picks a theme
-   (html[data-theme]). Every text token, syntax colour and status colour reaches 4.5:1 on the surfaces it
-   is drawn on (bg-0..bg-3, hover, the selected row), --line-strong, --edge-fall and --kraft reach 3:1;
-   --line and --line-2 are decorative separators. scripts/contrast.test.mjs measures all of it.
-   See docs/BRAND.md for the tables. */
+   (html[data-theme]). Every text token, syntax colour and status colour reaches 4.5:1 on bg-0..bg-3, the
+   hover row and the selected row (syntax colours that views.css draws at 85 % opacity are measured with
+   it); --line-strong, --edge-fall and --kraft reach 3:1; --line and --line-2 are decorative separators.
+   Known shortfalls, pinned by the test: syntax on the debugger PC row and on the token highlight (.hl).
+   scripts/contrast.test.mjs measures all of it. See docs/BRAND.md for the tables. */
 :root {
   --bg-0: #faf9f5;
   --bg-1: #f5f4ee;
@@ -17,40 +18,40 @@
   --line-2: #ddd9cc;
   --line-strong: #888374;
   --text: #1f1e1d;
-  --text-2: #4d4c48;
-  --muted: #66645d;
+  --text-2: #45423b;
+  --muted: #57544c;
   --faint: #69665d;
   --accent: #aa4826;
   --accent-2: #993915;
   --accent-ink: #ffffff;
   --warn: #915b00;
-  --danger: #a91f1d;
-  --info: #366aa0;
+  --danger: #9e0027;
+  --info: #3669a0;
   --lib: #1d7087;
   --violet: #7757a3;
-  --ok: #387345;
-  --fmt-pe: #366aa0;
+  --ok: #556d4b;
+  --fmt-pe: #3669a0;
   --fmt-elf: #95591f;
   --fmt-macho: #7757a3;
-  --edge-true: #387345;
-  --edge-false: #a91f1d;
-  --edge-uncond: #366aa0;
+  --edge-true: #556d4b;
+  --edge-false: #9e0027;
+  --edge-uncond: #3669a0;
   --edge-fall: #878378;
-  --syn-addr: #68665c;
-  --syn-bytes: #69665b;
+  --syn-addr: #69665d;
+  --syn-bytes: #69665d;
   --syn-mnem: #1f1e1d;
-  --syn-call: #ae451d;
-  --syn-jump: #8f5b00;
-  --syn-ret: #a91f1d;
+  --syn-call: #905270;
+  --syn-jump: #905a00;
+  --syn-ret: #9e0027;
   --syn-reg: #2f5f94;
-  --syn-num: #96422d;
+  --syn-num: #a14b22;
   --syn-sym: #1f6b5c;
-  --syn-kw: #68665f;
-  --syn-punct: #69665c;
-  --syn-comment: #69665c;
-  --syn-user-comment: #7854a7;
-  --syn-label: #aa4826;
-  --syn-string: #684900;
+  --syn-kw: #45423b;
+  --syn-punct: #69665d;
+  --syn-comment: #57544c;
+  --syn-user-comment: #7754aa;
+  --syn-label: #065748;
+  --syn-string: #654600;
   --veil: #1f1e1d;
   color-scheme: light;
   --kraft: #a87957;
@@ -92,40 +93,40 @@
     --line-2: #44433f;
     --line-strong: #84827c;
     --text: #f5f4ee;
-    --text-2: #c3c1b8;
-    --muted: #a6a49b;
+    --text-2: #cdcbc3;
+    --muted: #b6b4ad;
     --faint: #a09e96;
     --accent: #f08c6b;
     --accent-2: #ff9c7a;
     --accent-ink: #1f1e1d;
     --warn: #e0a95a;
-    --danger: #ff9da4;
-    --info: #86aedb;
+    --danger: #ffbfbe;
+    --info: #81afdc;
     --lib: #6cc0d6;
     --violet: #b9a0de;
-    --ok: #86bf8f;
-    --fmt-pe: #86aedb;
+    --ok: #9abe88;
+    --fmt-pe: #81afdc;
     --fmt-elf: #e0a95a;
     --fmt-macho: #b9a0de;
-    --edge-true: #86bf8f;
-    --edge-false: #ff9da4;
-    --edge-uncond: #86aedb;
+    --edge-true: #9abe88;
+    --edge-false: #ffbfbe;
+    --edge-uncond: #81afdc;
     --edge-fall: #84827b;
     --syn-addr: #a09e96;
     --syn-bytes: #a09e96;
     --syn-mnem: #ece9df;
-    --syn-call: #e58a69;
-    --syn-jump: #e3bc72;
-    --syn-ret: #ff9da4;
+    --syn-call: #dd9ebb;
+    --syn-jump: #e3be70;
+    --syn-ret: #ffbfbe;
     --syn-reg: #92b9df;
-    --syn-num: #e6aa78;
+    --syn-num: #eb9466;
     --syn-sym: #9fd0bf;
-    --syn-kw: #a09e95;
+    --syn-kw: #cdcbc3;
     --syn-punct: #a09e96;
-    --syn-comment: #a09e96;
-    --syn-user-comment: #b49ddb;
-    --syn-label: #e08a6d;
-    --syn-string: #dcc48e;
+    --syn-comment: #b6b4ad;
+    --syn-user-comment: #a499dc;
+    --syn-label: #a7e7d5;
+    --syn-string: #e3c16c;
     --veil: #000000;
     --kraft: #d4a27f;
     color-scheme: dark;
@@ -144,40 +145,40 @@
   --line-2: #44433f;
   --line-strong: #84827c;
   --text: #f5f4ee;
-  --text-2: #c3c1b8;
-  --muted: #a6a49b;
+  --text-2: #cdcbc3;
+  --muted: #b6b4ad;
   --faint: #a09e96;
   --accent: #f08c6b;
   --accent-2: #ff9c7a;
   --accent-ink: #1f1e1d;
   --warn: #e0a95a;
-  --danger: #ff9da4;
-  --info: #86aedb;
+  --danger: #ffbfbe;
+  --info: #81afdc;
   --lib: #6cc0d6;
   --violet: #b9a0de;
-  --ok: #86bf8f;
-  --fmt-pe: #86aedb;
+  --ok: #9abe88;
+  --fmt-pe: #81afdc;
   --fmt-elf: #e0a95a;
   --fmt-macho: #b9a0de;
-  --edge-true: #86bf8f;
-  --edge-false: #ff9da4;
-  --edge-uncond: #86aedb;
+  --edge-true: #9abe88;
+  --edge-false: #ffbfbe;
+  --edge-uncond: #81afdc;
   --edge-fall: #84827b;
   --syn-addr: #a09e96;
   --syn-bytes: #a09e96;
   --syn-mnem: #ece9df;
-  --syn-call: #e58a69;
-  --syn-jump: #e3bc72;
-  --syn-ret: #ff9da4;
+  --syn-call: #dd9ebb;
+  --syn-jump: #e3be70;
+  --syn-ret: #ffbfbe;
   --syn-reg: #92b9df;
-  --syn-num: #e6aa78;
+  --syn-num: #eb9466;
   --syn-sym: #9fd0bf;
-  --syn-kw: #a09e95;
+  --syn-kw: #cdcbc3;
   --syn-punct: #a09e96;
-  --syn-comment: #a09e96;
-  --syn-user-comment: #b49ddb;
-  --syn-label: #e08a6d;
-  --syn-string: #dcc48e;
+  --syn-comment: #b6b4ad;
+  --syn-user-comment: #a499dc;
+  --syn-label: #a7e7d5;
+  --syn-string: #e3c16c;
   --veil: #000000;
   --kraft: #d4a27f;
   color-scheme: dark;
@@ -185,7 +186,7 @@
 
 /* High contrast: flat colours only. Neutrals and text move to >= 7:1; Clay stays the action and
    selection colour (a deeper Clay on light, a lighter Clay on dark, so its text still reads), and
-   Danger is crimson so that it never reads as Clay.
+   Danger is crimson so that it never reads as Clay (as in the standard themes).
    Ratios are checked by scripts/contrast.test.mjs. Selected with html[data-contrast="high"]. */
 :root[data-contrast="high"] {
   --bg-0: #faf9f5;
@@ -200,39 +201,39 @@
   --line-strong: #6b6962;
   --text: #1f1e1d;
   --text-2: #2e2d2a;
-  --muted: #403f3b;
+  --muted: #383732;
   --faint: #4a4944;
   --accent: #8f3a20;
   --accent-2: #7a3019;
   --accent-ink: #ffffff;
   --warn: #7a4f0d;
-  --danger: #8e1538;
-  --info: #2a5a8f;
+  --danger: #7f133d;
+  --info: #2c588c;
   --lib: #1d6074;
   --violet: #6a4a96;
-  --ok: #3a6f46;
-  --fmt-pe: #2a5a8f;
+  --ok: #497144;
+  --fmt-pe: #2c588c;
   --fmt-elf: #7d4a17;
   --fmt-macho: #6a4a96;
-  --edge-true: #3a6f46;
-  --edge-false: #8e1538;
-  --edge-uncond: #2a5a8f;
+  --edge-true: #497144;
+  --edge-false: #7f133d;
+  --edge-uncond: #2c588c;
   --edge-fall: #6b6962;
   --syn-addr: #55534e;
   --syn-bytes: #55534e;
   --syn-mnem: #1f1e1d;
-  --syn-call: #9a3a1a;
-  --syn-jump: #7a4f0d;
-  --syn-ret: #8e1538;
+  --syn-call: #6d4860;
+  --syn-jump: #784f06;
+  --syn-ret: #7f133d;
   --syn-reg: #2a5a8f;
-  --syn-num: #8d493c;
+  --syn-num: #9e4844;
   --syn-sym: #14594a;
-  --syn-kw: #403f3b;
+  --syn-kw: #31302b;
   --syn-punct: #55534e;
-  --syn-comment: #55534e;
-  --syn-user-comment: #6c4c9f;
-  --syn-label: #8f3a20;
-  --syn-string: #6b4a0a;
+  --syn-comment: #44423d;
+  --syn-user-comment: #6b4ca0;
+  --syn-label: #00493c;
+  --syn-string: #714600;
   --kraft: #a87957;
 }
 
@@ -250,39 +251,39 @@
     --line-strong: #9a978d;
     --text: #faf9f5;
     --text-2: #ece9df;
-    --muted: #d6d3c9;
+    --muted: #dfdcd1;
     --faint: #c8c5bb;
     --accent: #f09a7c;
     --accent-2: #f5ae94;
     --accent-ink: #1f1e1d;
     --warn: #f0bd70;
-    --danger: #ffa0c0;
-    --info: #92c0ec;
+    --danger: #ffd5db;
+    --info: #88c0ee;
     --lib: #6cc0d6;
     --violet: #c9b4e8;
-    --ok: #98d0a0;
-    --fmt-pe: #92c0ec;
+    --ok: #a2d19e;
+    --fmt-pe: #88c0ee;
     --fmt-elf: #f0bd70;
     --fmt-macho: #c9b4e8;
-    --edge-true: #98d0a0;
-    --edge-false: #ffa0c0;
-    --edge-uncond: #92c0ec;
+    --edge-true: #a2d19e;
+    --edge-false: #ffd5db;
+    --edge-uncond: #88c0ee;
     --edge-fall: #9a978d;
     --syn-addr: #bcb9ae;
     --syn-bytes: #bcb9ae;
     --syn-mnem: #faf9f5;
-    --syn-call: #ff9e76;
-    --syn-jump: #f0c880;
-    --syn-ret: #ffa0c0;
+    --syn-call: #ecaecf;
+    --syn-jump: #f2cb7f;
+    --syn-ret: #ffd5db;
     --syn-reg: #a8c8ea;
-    --syn-num: #f4be8e;
+    --syn-num: #fca27f;
     --syn-sym: #aedccd;
-    --syn-kw: #d6d3c9;
+    --syn-kw: #e7e5da;
     --syn-punct: #bcb9ae;
-    --syn-comment: #bcb9ae;
-    --syn-user-comment: #bbb4f1;
-    --syn-label: #f5ae94;
-    --syn-string: #e8d4a0;
+    --syn-comment: #d1cec4;
+    --syn-user-comment: #afb4f9;
+    --syn-label: #b5ecdc;
+    --syn-string: #f4d680;
     --kraft: #d4a27f;
   }
 }
@@ -300,39 +301,39 @@
   --line-strong: #9a978d;
   --text: #faf9f5;
   --text-2: #ece9df;
-  --muted: #d6d3c9;
+  --muted: #dfdcd1;
   --faint: #c8c5bb;
   --accent: #f09a7c;
   --accent-2: #f5ae94;
   --accent-ink: #1f1e1d;
   --warn: #f0bd70;
-  --danger: #ffa0c0;
-  --info: #92c0ec;
+  --danger: #ffd5db;
+  --info: #88c0ee;
   --lib: #6cc0d6;
   --violet: #c9b4e8;
-  --ok: #98d0a0;
-  --fmt-pe: #92c0ec;
+  --ok: #a2d19e;
+  --fmt-pe: #88c0ee;
   --fmt-elf: #f0bd70;
   --fmt-macho: #c9b4e8;
-  --edge-true: #98d0a0;
-  --edge-false: #ffa0c0;
-  --edge-uncond: #92c0ec;
+  --edge-true: #a2d19e;
+  --edge-false: #ffd5db;
+  --edge-uncond: #88c0ee;
   --edge-fall: #9a978d;
   --syn-addr: #bcb9ae;
   --syn-bytes: #bcb9ae;
   --syn-mnem: #faf9f5;
-  --syn-call: #ff9e76;
-  --syn-jump: #f0c880;
-  --syn-ret: #ffa0c0;
+  --syn-call: #ecaecf;
+  --syn-jump: #f2cb7f;
+  --syn-ret: #ffd5db;
   --syn-reg: #a8c8ea;
-  --syn-num: #f4be8e;
+  --syn-num: #fca27f;
   --syn-sym: #aedccd;
-  --syn-kw: #d6d3c9;
+  --syn-kw: #e7e5da;
   --syn-punct: #bcb9ae;
-  --syn-comment: #bcb9ae;
-  --syn-user-comment: #bbb4f1;
-  --syn-label: #f5ae94;
-  --syn-string: #e8d4a0;
+  --syn-comment: #d1cec4;
+  --syn-user-comment: #afb4f9;
+  --syn-label: #b5ecdc;
+  --syn-string: #f4d680;
   --kraft: #d4a27f;
 }
 
@@ -544,8 +545,13 @@ textarea {
   outline: none;
   transition: border-color 0.15s;
 }
+/* Focus changes width as well as colour: a 1 px accent outline inside the accent border makes a
+   2 px ring in every theme, so focus is not carried by hue alone (Clay and --line-strong are close
+   in lightness). Inside the border, so the field does not move. */
 .input:focus {
   border-color: var(--accent);
+  outline: 1px solid var(--accent);
+  outline-offset: -2px;
 }
 .input::placeholder {
   color: var(--faint);

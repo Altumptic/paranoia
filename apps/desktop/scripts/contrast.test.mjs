@@ -2,8 +2,10 @@
 // Parses the custom properties of the light, dark and high-contrast blocks and checks the
 // WCAG 2.2 contrast ratio (relative luminance, 1.4.3 and 1.4.11) of the pairs that carry text,
 // controls and focus, on the flat surfaces and on the colour-mix() composites the views draw
-// (selected row, function header, accent-soft badge, status badges). It also checks that the
-// colours that tell meanings apart stay apart under simulated colour-vision deficiency.
+// (selected row, function header, accent-soft badge, status badges, debugger rows, token highlight),
+// with the opacity views.css gives some syntax colours. It also checks that the colours that tell
+// meanings apart stay apart under simulated colour-vision deficiency, that the grey steps stay
+// apart, and that a focused field changes width as well as colour.
 // No dependencies: run with `node --test scripts/contrast.test.mjs`.
 // These are measured ratios, not a claim of WCAG conformance.
 import assert from "node:assert/strict";
@@ -108,16 +110,30 @@ function surfaces(t) {
     accentSoft: mix(t["--accent"], t["--bg-2"], 0.11), // --accent-soft on a card: .badge.accent, .icon-btn.active
     badge: (tok) => mix(t[tok], t["--bg-2"], 0.1), // .badge.warn / .badge.danger, the format chips
     debuggerRows: [mix(t["--warn"], t["--bg-0"], 0.22), mix(t["--warn"], t["--bg-2"], 0.22), mix(t["--danger"], t["--bg-2"], 0.12)], // PC row, graph breakpoint row
+    tokenHighlight: [mix(t["--warn"], t["--bg-0"], 0.32), mix(t["--warn"], t["--bg-2"], 0.32)], // .hl (views.css): the clicked register, mnemonic or symbol
   };
 }
+
+/**
+ * Syntax colours that views.css draws with opacity (keep in step with views.css): the colour that
+ * reaches the screen is the token mixed with the row behind it, so that is what is measured.
+ */
+const OPACITY = { "--syn-label": 0.85, "--syn-string": 0.85 }; // .lrow.lbl .l-label, .cmt-str
 
 /**
  * What still falls short, measured and pinned: `floor` is the lowest ratio seen, so it cannot get
  * worse unnoticed. Decorative --line / --line-2 are not checked in the standard themes at all.
  */
+const PC_ROW = "the debugger PC row is --warn at 22 % (views.css .lrow.ins.pc, .gb-line.pc); its tint belongs to the views and is a follow-up";
+const HL = "the token highlight is --warn at 32 % (views.css .hl); darker tokens cannot fix it, a lighter tint in the views can, and that is a follow-up";
 const EXCEPTIONS = {
-  "light|syntax on debugger rows": { floor: 3.99, why: "the debugger PC row is --warn at 22 % (views.css .lrow.ins.pc, .gb-line.pc); its tint belongs to the views and is a follow-up" },
-  "dark|syntax on debugger rows": { floor: 3.16, why: "same as light: the --warn 22 % PC row (grey operands on the graph PC line are the lowest)" },
+  "light|syntax on debugger rows": { floor: 4.0, why: PC_ROW },
+  "dark|syntax on debugger rows": { floor: 3.17, why: `${PC_ROW} (grey operands on the graph PC line are the lowest)` },
+  "light+high-contrast|syntax on debugger rows": { floor: 4.13, why: PC_ROW },
+  "light|syntax on the token highlight": { floor: 3.43, why: HL },
+  "dark|syntax on the token highlight": { floor: 2.59, why: HL },
+  "light+high-contrast|syntax on the token highlight": { floor: 3.49, why: HL },
+  "dark+high-contrast|syntax on the token highlight": { floor: 3.57, why: HL },
 };
 
 const themes = [
@@ -127,15 +143,16 @@ const themes = [
   { name: "dark+high-contrast", t: hcDarkBase, high: true, min: { text: 7, ink: 7 } },
 ];
 
-/** Worst ratio of fg (token or hex) over the given backgrounds (tokens or hex). */
+/** Worst ratio of fg (token or hex) over the given backgrounds (tokens or hex), with the opacity the views give fg. */
 function worst(t, fg, bgs) {
   const c = (x) => (x.startsWith("#") ? x : t[x]);
-  return Math.min(...bgs.map((bg) => ratio(c(fg), c(bg))));
+  const alpha = OPACITY[fg] ?? 1;
+  return Math.min(...bgs.map((bg) => ratio(mix(c(fg), c(bg), alpha), c(bg))));
 }
 
 function check(theme, label, got, min, out) {
-  const key = `${theme.name.replace("+high-contrast", "")}|${label}`;
-  const ex = !theme.high && EXCEPTIONS[key];
+  const key = `${theme.name}|${label}`;
+  const ex = EXCEPTIONS[key];
   if (ex) {
     assert.ok(got >= ex.floor - 0.005, `${theme.name}: ${label} fell to ${got.toFixed(2)}:1, below its pinned floor ${ex.floor} (${ex.why})`);
     return;
@@ -164,30 +181,49 @@ for (const theme of themes) {
     for (const fg of STATUS) check(theme, `${fg} on --bg-0..4 and its own badge`, worst(t, fg, [...s.flat4, s.badge(fg)]), 4.5, rows);
     for (const fg of SYNTAX) check(theme, `${fg} on --bg-0..3, hover, selected row`, worst(t, fg, [...s.flat, ...rowsUnder]), 4.5, rows);
     check(theme, "syntax on debugger rows", Math.min(...SYNTAX.map((fg) => worst(t, fg, s.debuggerRows))), 4.5, rows);
+    check(theme, "syntax on the token highlight", Math.min(...SYNTAX.map((fg) => worst(t, fg, s.tokenHighlight))), 4.5, rows);
     const bad = rows.filter(([, got, min]) => got < min).map(([n, got, min]) => `${n} = ${got.toFixed(2)}:1, needs ${min}:1`);
     assert.deepEqual(bad, []);
   });
 
   test(`colour-vision deficiency: ${theme.name}`, () => {
     const { t } = theme;
-    // Pairs whose meaning differs and that share a place on screen. Each must stay >= 3 (OKLab ΔE×100)
-    // apart in normal vision and under protanopia, deuteranopia and tritanopia.
+    // Pairs whose meaning differs and that share a place on screen, as small (12.5 px) text. One
+    // OKLab ΔE×100 is about one just-noticeable difference on large flat patches, far less on thin
+    // glyphs, so each pair must stay >= 10 apart in normal vision and >= 6 under protanopia,
+    // deuteranopia and tritanopia.
     const PAIRS = [
       ["--edge-true", "--edge-false"],
       ["--edge-true", "--edge-uncond"],
       ["--edge-false", "--edge-uncond"],
       ["--danger", "--accent"],
       ["--syn-call", "--syn-ret"],
+      ["--syn-call", "--syn-label"],
+      ["--syn-call", "--accent"],
       ["--syn-num", "--syn-string"],
       ["--syn-num", "--syn-label"],
       ["--syn-user-comment", "--syn-jump"],
       ["--syn-user-comment", "--syn-comment"],
     ];
+    // Grey steps of the hierarchy: neutrals differ only in lightness, so they need the same distance
+    // in every vision. Comments and keywords must not look like punctuation and addresses.
+    const STEPS = [
+      ["--muted", "--faint"],
+      ["--syn-kw", "--syn-punct"],
+      ["--syn-comment", "--syn-punct"],
+      ["--syn-comment", "--syn-kw"],
+    ];
     const bad = [];
     for (const [a, b] of PAIRS)
       for (const kind of VISION) {
         const d = deltaE(t[a], t[b], kind);
-        if (d < 3) bad.push(`${a} / ${b} under ${kind}: ΔE ${d.toFixed(1)}`);
+        const min = kind === "normal" ? 10 : 6;
+        if (d < min) bad.push(`${a} / ${b} under ${kind}: ΔE ${d.toFixed(1)}, needs ${min}`);
+      }
+    for (const [a, b] of STEPS)
+      for (const kind of VISION) {
+        const d = deltaE(t[a], t[b], kind);
+        if (d < 6) bad.push(`${a} / ${b} under ${kind}: ΔE ${d.toFixed(1)}, needs 6`);
       }
     assert.deepEqual(bad, []);
   });
@@ -222,6 +258,19 @@ test("the tokens are flat: no gradients, shadows, glows or blur", () => {
   assert.doesNotMatch(tokenBlocks.join("\n"), /gradient|shadow|glow|blur/i);
   assert.doesNotMatch(css, /gradient\(|box-shadow:|text-shadow:|filter:\s*blur|--accent-glow/);
   assert.match(block(':root[data-contrast="high"] :focus-visible'), /outline:\s*3px solid/);
+});
+
+test("a focused field differs by width, not only by colour", () => {
+  // At rest a field has a 1 px --line-strong border; focus must add width in every theme, because
+  // --accent and --line-strong are close in lightness (light #aa4826 / #888374 is about 1.5:1).
+  const rest = block(".input");
+  const focus = block(".input:focus");
+  assert.match(rest, /border:\s*1px solid var\(--line-strong\)/);
+  assert.match(rest, /outline:\s*none/);
+  assert.match(focus, /border-color:\s*var\(--accent\)/);
+  assert.match(focus, /outline:\s*1px solid var\(--accent\)/);
+  // The outline sits inside the 1 px border (offset -2px), so the ring is 2 px and the field does not move.
+  assert.match(focus, /outline-offset:\s*-2px/);
 });
 
 test("ratio(), mix() and deltaE() match known values", () => {
