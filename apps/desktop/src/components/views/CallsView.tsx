@@ -81,7 +81,6 @@ export function CallsView() {
       }}
       onPointerUp={() => (drag.current = null)}
     >
-      <div className="graph-grid" style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${24 * view.k}px ${24 * view.k}px` }} />
       {layout && (
         <div className="graph-layer" style={{ transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.k})`, width: layout.width, height: layout.height }}>
           <svg className="graph-edges" width={layout.width} height={layout.height}>

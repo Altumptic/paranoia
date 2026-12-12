@@ -112,9 +112,9 @@ export function HexView() {
           onChange={(e) => setGotoText(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && jump()}
         />
-        <span className="muted small">Select a byte and type hex digits to patch</span>
+        {sel == null && <span className="hex-hint muted small">Select a byte and type hex digits to patch</span>}
         {sel != null && (
-          <div className="hex-inspect mono">
+          <div className="hex-inspect mono" title="Type hex digits to patch the selected byte">
             <span>
               off <b>{hex(sel)}</b>
             </span>
