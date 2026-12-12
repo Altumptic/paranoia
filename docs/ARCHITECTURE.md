@@ -28,7 +28,7 @@ The engine. No I/O, threads or C dependencies, so the same code builds natively 
 | `pseudo.rs`, `pseudo_opt.rs`, `pseudo_types.rs`, `pseudo_ssa.rs` | The x86/x64 decompiler: lifting to C-like lines, expression propagation, loops and `switch`, variables and their types. |
 | `pseudo_structs.rs` | Struct member access for variables typed with `Y`, and types passed along calls. |
 | `ssa.rs`, `ssa/a64.rs`, `ssa/c.rs` | An SSA form (phi nodes, constant and copy propagation, dead code) for x86/x64 and AArch64, and C generated from it. AArch64 pseudocode comes from here. |
-| `items.rs`, `types.rs`, `operands.rs`, `protos.rs` | Data items and auto names, local C types, operand display, about 250 API prototypes. |
+| `items.rs`, `types.rs`, `operands.rs`, `protos.rs` | Data items and auto names, local C types, operand display, 366 API prototypes. |
 | `pdbsym.rs`, `pdbtypes.rs`, `dwarf.rs` | PDB and DWARF symbols, source lines and types. |
 | `sigs.rs`, `flirt_sig.rs` | FLIRT signatures: `.pat` files, IDA `.sig` files, a built-in MSVC x64 library. |
 | `memory/` | Function memory: per-function fingerprints (`print.rs`), matching two binaries (`diff.rs`), and what the knowledge base stores and how recalled functions are chosen and applied (`knowledge.rs`). Storage is in `paranoia-db`. |
