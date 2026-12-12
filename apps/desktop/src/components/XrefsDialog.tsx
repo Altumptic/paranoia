@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Xref } from "../engine/types";
 import { fmtAddr, useStore } from "../store";
+import { useModal } from "./useModal";
 
 const TYPE: Record<Xref["kind"], string> = { call: "p", jump: "j", data: "o" };
 
@@ -15,6 +16,8 @@ export function XrefsDialog() {
   const [name, setName] = useState<string | null>(null);
   const [sel, setSel] = useState(0);
   const list = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, va != null);
 
   useEffect(() => {
     if (va == null || !session) return;
@@ -49,7 +52,10 @@ export function XrefsDialog() {
         className="modal xrefs-modal"
         onMouseDown={(e) => e.stopPropagation()}
         tabIndex={-1}
-        ref={(el) => el?.focus()}
+        ref={ref}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="xrefs-title"
         onKeyDown={(e) => {
           if (e.key === "Escape") close();
           else if (e.key === "ArrowDown") setSel((s) => Math.min(s + 1, (rows?.length ?? 1) - 1));
@@ -57,10 +63,10 @@ export function XrefsDialog() {
           else if (e.key === "Enter") go(rows?.[sel]);
         }}
       >
-        <div className="modal-title">
-          xrefs to <span className="mono xr-name">{name ?? fmtAddr(va, info)}</span>
+        <h2 className="modal-title" id="xrefs-title">
+          Cross references to <span className="mono xr-name">{name ?? fmtAddr(va, info)}</span>
           {rows && <span className="count">{rows.length}</span>}
-        </div>
+        </h2>
         <div className="xr-head mono">
           <span>Dir</span>
           <span>T</span>

@@ -102,6 +102,9 @@ export function App() {
       } else if (mod && e.key === "`") {
         e.preventDefault();
         st.set("consoleOpen", !st.consoleOpen);
+      } else if ((e.target as HTMLElement)?.closest?.('[aria-modal="true"]')) {
+        // Keys pressed inside a dialog belong to the dialog, not to the workspace behind it.
+        return;
       } else if (!typing && !st.dialog && st.session && pluginHotkey(e, st.plugins.list)) {
         const [pid, cid] = pluginHotkey(e, st.plugins.list)!;
         e.preventDefault();
@@ -177,7 +180,7 @@ export function App() {
       {session ? <Workspace /> : <Welcome />}
       {loading && (
         <div className="loading-veil">
-          <div className="loading-card">
+          <div className="loading-card" role="status" aria-live="polite">
             <div className="loading-orbit">
               <div className="spinner big" />
             </div>

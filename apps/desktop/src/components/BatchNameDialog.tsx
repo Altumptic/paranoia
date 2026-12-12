@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useStore } from "../store";
+import { useModal } from "./useModal";
 
 const hex = (v: number) => v.toString(16).toUpperCase();
 const NAME = /^[A-Za-z_.$@?][\w.$@?:<>~-]*$/;
@@ -26,6 +27,8 @@ export function BatchNameDialog() {
     return () => window.removeEventListener("keydown", key);
   }, [b]);
 
+  const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, b != null);
   if (!b) return null;
   const st = useStore.getState;
   const set = (va: number, patch: Partial<{ suggestion: string; picked: boolean }>) =>
@@ -36,8 +39,10 @@ export function BatchNameDialog() {
 
   return (
     <div className="modal-veil" onMouseDown={() => b.phase !== "running" && st().cancelBatchName()}>
-      <div className="modal batch-modal" role="dialog" aria-modal="true" aria-label="Name many functions" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="modal-title">Name many functions</div>
+      <div ref={ref} className="modal batch-modal" role="dialog" aria-modal="true" aria-labelledby="batch-title" onMouseDown={(e) => e.stopPropagation()}>
+        <h2 className="modal-title" id="batch-title">
+          Name many functions
+        </h2>
         {b.phase === "setup" && (
           <>
             <p className="muted small">
@@ -83,6 +88,9 @@ export function BatchNameDialog() {
         )}
         <div className="modal-actions">
           <span className="muted small">Esc to {b.phase === "running" ? "stop" : "close"}</span>
+          <button className="btn sm" onClick={() => useStore.setState({ batchName: null })} disabled={b.phase === "running"}>
+            Close
+          </button>
           {b.phase === "setup" && (
             <button className="btn sm primary" onClick={() => void st().runBatchName(count)}>
               Ask {count}
@@ -98,9 +106,6 @@ export function BatchNameDialog() {
               Rename {picked.length}
             </button>
           )}
-          <button className="btn sm" onClick={() => useStore.setState({ batchName: null })} disabled={b.phase === "running"}>
-            Close
-          </button>
         </div>
       </div>
     </div>

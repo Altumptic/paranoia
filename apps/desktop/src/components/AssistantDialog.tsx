@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { AlertTriangle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 import { desktop, type AiSettings } from "../engine/client";
 import { useStore } from "../store";
+import { useModal } from "./useModal";
 
 /** Model servers. Local ones keep everything on this computer; hosted ones need an API key and get
  *  the decompiled text of the function you ask about. "Load models" fills in the model names a
@@ -69,6 +71,8 @@ export function AiSettingsDialog() {
       })
       .catch((e) => setErr(String(e)));
   }, [open]);
+  const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, open && !!desktop);
 
   if (!open || !desktop) return null;
   const remote = endpoint.trim() !== "" && !/^https?:\/\/(localhost|127(\.\d+){3}|\[::1\])(:|\/|$)/i.test(endpoint.trim());
@@ -108,8 +112,10 @@ export function AiSettingsDialog() {
 
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal ai-modal" role="dialog" aria-modal="true" aria-label="Assistant settings" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="modal-title">Assistant settings</div>
+      <div ref={ref} className="modal ai-modal" role="dialog" aria-modal="true" aria-labelledby="ai-settings-title" onMouseDown={(e) => e.stopPropagation()}>
+        <h2 className="modal-title" id="ai-settings-title">
+          Assistant settings
+        </h2>
         <p className="muted small">
           Optional. Point Paranoia at a model server. A local one keeps everything on this computer. Leave the endpoint empty to turn the assistant off;
           nothing is sent until you choose an Assistant command. Strings and IP-like numbers can be hidden from each request below; every request is
@@ -178,7 +184,12 @@ export function AiSettingsDialog() {
             version with small parts looks like an address and is hidden too
           </span>
         </label>
-        {remote && <div className="ai-warn">This is not a local address. Code you ask about would go to that service; Paranoia asks you to confirm the host.</div>}
+        {remote && (
+          <div className="ai-warn" role="alert">
+            <AlertTriangle size={14} aria-hidden="true" />
+            <span>This is not a local address. Code you ask about would go to that service; Paranoia asks you to confirm the host.</span>
+          </div>
+        )}
         {note && <div className="muted small">{note}</div>}
         {err && <div className="search-error">{err}</div>}
         <div className="modal-actions">
@@ -213,14 +224,16 @@ export function AssistantDialog() {
     useStore.getState().set("assistant", null);
   };
   useEsc(a != null, close);
+  const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, a != null);
   if (!a) return null;
   const st = useStore.getState;
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal ai-modal" role="dialog" aria-modal="true" aria-label={a.title} onMouseDown={(e) => e.stopPropagation()}>
-        <div className="modal-title">
+      <div ref={ref} className="modal ai-modal" role="dialog" aria-modal="true" aria-labelledby="ai-title" onMouseDown={(e) => e.stopPropagation()}>
+        <h2 className="modal-title" id="ai-title">
           {a.title} <span className="mono muted">{a.fn}</span>
-        </div>
+        </h2>
         {a.state === "busy" && <div className="muted">Asking the model…</div>}
         {a.state === "error" && <div className="search-error">{a.text}</div>}
         {a.state === "done" && (
@@ -266,6 +279,9 @@ export function AssistantDialog() {
         )}
         <div className="modal-actions">
           <span className="muted small">Esc to close</span>
+          <button className="btn sm" onClick={close}>
+            Close
+          </button>
           {a.state === "done" && a.name && a.va != null && (
             <button
               className="btn sm primary"
@@ -277,9 +293,6 @@ export function AssistantDialog() {
               Apply name
             </button>
           )}
-          <button className="btn sm" onClick={close}>
-            Close
-          </button>
         </div>
       </div>
     </div>
