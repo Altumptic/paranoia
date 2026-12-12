@@ -341,7 +341,7 @@ export function DisassemblyView() {
           if (top !== atTop) setAtTop(top);
         }}
       >
-        <div style={{ height: v.getTotalSize(), position: "relative" }}>
+        <div className="listing-body" style={{ height: v.getTotalSize(), position: "relative" }}>
           <svg className="jump-arrows" width={LANES * 6 + 12} height={v.getTotalSize()} aria-hidden>
             {(() => {
               const first = items[0]?.index ?? 0;
