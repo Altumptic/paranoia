@@ -1,0 +1,57 @@
+Draft, not posted.
+
+# Positioning
+
+Re-check before posting: the release state (latest stable and pre-release), whether PR #64 has merged (it changes which x86 pseudocode view is the default and the wording below), and that every number still matches the cited file at the tagged commit.
+
+## Audience
+
+People who analyse binaries they are not allowed to, or do not want to, upload:
+
+- incident responders working on a sample from a customer or a case
+- malware analysts
+- security engineers reviewing third-party or closed-source binaries, and firmware
+
+What they share: samples carry customer data or case confidentiality, so a cloud service is not an option, and they want to see how far a tool's output can be trusted.
+
+## The problem
+
+Decompiler output looks plausible even when it computes something else, and tools rarely show how often that happens. Names and comments a team puts into one sample are lost on the next sample of the same family. Uploading a sample to get help is often not permitted.
+
+## What Paranoia is
+
+A local-first reverse-engineering tool for PE, ELF and Mach-O, with a Rust engine shared by a desktop app, a command-line tool and an MCP server. Apache-2.0. Early release channel (0.y.z): only the latest release is supported. Source: [README.md](../../README.md), [SECURITY.md](../../SECURITY.md).
+
+## Differentiators (three, measured)
+
+1. **Local-first, no telemetry.** The app makes no network connection on its own. Three things reach the network and only when the user starts them: Help, Check for updates; the optional AI assistant; a GDB server connection for the debugger. Evidence: [docs/PSB.md](../PSB.md) (P2), [docs/SECURITY-DESIGN.md](../SECURITY-DESIGN.md), [docs/PRIVACY.md](../PRIVACY.md). The README names two of the three; PSB.md names all three. Use the PSB.md wording.
+2. **Pseudocode checked against a CPU or QEMU.** Generated C for Thumb-2 and AArch64 is executed by an interpreter and compared with QEMU: 40 000 and 60 000 random functions agree. On x86-64 the same idea runs against the real CPU and the result is weaker: the line-based view agrees on 19 % of 3 000 random functions, the C-SSA view on 99.6 %. The x86 comparison does not run in CI. Evidence: [docs/VERIFICATION.md](../VERIFICATION.md). The functions are random leaf functions of limited instruction sets, not compiled programs.
+3. **Function memory.** Names, comments, variable names and struct types you set in one file are recognised in other files, from a database on your own computer; two files can be compared function by function. Evidence: [docs/FUNCTION-MEMORY.md](../FUNCTION-MEMORY.md). The matching method is described there; no accuracy figure for it is used in this kit.
+
+Supporting measured fact, usable with its limits: a published benchmark against Ghidra 12.2 on 13 binaries, with raw results committed and failures listed, where Paranoia's coverage, naming and call-name agreement are in the same range as Ghidra's and Ghidra is ahead on Go call recall and Rust call precision ([docs/BENCHMARK.md](../BENCHMARK.md)). Coverage there means non-empty output, not correct output.
+
+## What we do not claim
+
+- **No audit.** There has been no independent audit. The label is AUDIT:NONE ([docs/PSB.md](../PSB.md), [README.md](../../README.md)).
+- **Not IDA or Ghidra parity.** The benchmark is a small corpus (13 binaries) and says itself that its result is a narrower claim than "as good as IDA/Ghidra" ([docs/BENCHMARK.md](../BENCHMARK.md)). The IDA-like keys and scripting names are for familiarity, not equivalence.
+- **x86 pseudocode must be read next to the listing.** The line-based view agrees with the CPU on about a fifth of random functions; C-SSA on 99.6 % of 3 000 integer leaf functions without calls, floating point, `rol`, `adc` or string instructions. If PR #64 has merged, C-SSA is the default; before that the default is the line-based view. Check [CHANGELOG.md](../../CHANGELOG.md) and [docs/VERIFICATION.md](../VERIFICATION.md) at the tagged commit.
+- **Windows builds are not Authenticode-signed.** SmartScreen may warn (PSB-EX-1, [docs/SIGNING.md](../SIGNING.md)).
+- **macOS builds are ad-hoc signed and not notarised.** Gatekeeper blocks the first launch (PSB-EX-5).
+- **Linux and macOS packages are new.** They first shipped in 0.9.0 (TODO-VERIFY against the release page); CI starts each one except the Intel macOS package. Nobody has used them by hand beyond that ([README.md](../../README.md) Limits).
+- **AArch64 and Thumb-2 pseudocode are experimental**; PowerPC has no pseudocode, and RISC-V and MIPS are described as disassembly and graphs only (TODO-VERIFY before stating it).
+- **The README speed sentence is not used**: no source file in the repository backs it.
+- **A WebAssembly build exists as a crate** (`crates/paranoia-wasm`); it is not a released product. Do not advertise a browser version.
+- "SIGNED" means signed checksums (Sigstore), not signed executables ([docs/PSB.md](../PSB.md)).
+
+## Sources
+
+- [../../README.md](../../README.md)
+- [../PSB.md](../PSB.md)
+- [../SECURITY-DESIGN.md](../SECURITY-DESIGN.md)
+- [../PRIVACY.md](../PRIVACY.md)
+- [../VERIFICATION.md](../VERIFICATION.md)
+- [../BENCHMARK.md](../BENCHMARK.md)
+- [../FUNCTION-MEMORY.md](../FUNCTION-MEMORY.md)
+- [../SIGNING.md](../SIGNING.md)
+- [../../SECURITY.md](../../SECURITY.md)
+- [../../CHANGELOG.md](../../CHANGELOG.md)

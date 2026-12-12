@@ -1,0 +1,27 @@
+Draft, not posted.
+
+# r/ReverseEngineering
+
+Re-check before posting: the subreddit's rules and its limits on self-promotion must be read on the subreddit itself before posting. They are not recorded here and must not be guessed. If the rules do not allow a post about your own tool, or require a certain format, do not post. Also check the release you link, and the x86 sentence against PR #64.
+
+## Title (draft)
+
+Paranoia: open-source reverse-engineering tool that runs its pseudocode against QEMU and a real CPU (write-up of the x86-64 failures)
+
+## Body (draft)
+
+Link post to https://github.com/Altumptic/paranoia/blob/main/docs/VERIFICATION.md, or a text post with this:
+
+Paranoia is an Apache-2.0 tool for PE, ELF and Mach-O (Rust engine, desktop app, CLI, MCP server). It does not upload your sample file and makes no network connection unless you start the update check, the AI assistant or a GDB connection. The assistant (off until you choose a server) and the MCP server send decompiled text of the functions you ask about to the model server you choose.
+
+The write-up is about checking decompiler output. A generator makes random functions, they are run on QEMU (Thumb-2 on Cortex-M, AArch64) or on the real CPU (x86-64), and the generated C is executed by an interpreter and compared. Results: Thumb-2 40 000 functions agree, AArch64 60 000 agree, x86-64 line-based view 19 % of 3 000, C-SSA view 99.6 %. The functions are leaf functions with a limited instruction set, so this is not a statement about real programs. The page lists what the comparison found and fixed and what it does not cover.
+
+Limits: no independent audit, not IDA or Ghidra parity, AArch64 and Thumb-2 pseudocode are experimental, Windows builds are unsigned, macOS builds are not notarised.
+
+I would like to hear which constructs should be in the generator next.
+
+## Sources
+
+- [../../VERIFICATION.md](../../VERIFICATION.md)
+- [../../../README.md](../../../README.md)
+- [../../PSB.md](../../PSB.md)
