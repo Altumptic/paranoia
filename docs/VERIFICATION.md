@@ -51,21 +51,70 @@ Honest limits of this check, so a green run is not read as more than it is:
 - QEMU is a model of the core, not silicon; the instructions used behave the same on any Cortex-M3/M4.
 - It checks that the C computes what the code computes, not that it is *readable* or that variables and types are the ones a programmer wrote.
 
-The same idea is not yet applied to x86-64 (it is checked on real programs for structure and call targets, see [BENCHMARK.md](BENCHMARK.md) and [ROADMAP.md](ROADMAP.md)).
+The same idea is applied to x86-64 against the processor itself, see the next section.
 
 ## x86-64
 
-`x86_pseudocode_matches_the_processor` (`crates/paranoia-core/src/native_diff_x86.rs`) needs no emulator: random functions are assembled into a small static ELF that runs on the CPU itself (directly on x86-64 Linux, or in WSL), and the same file is decompiled and the C text executed by the interpreter. Set `PARANOIA_X86_RUN` to the command that runs a Linux program (`env` on Linux, `wsl -d kali --` on Windows); `PARANOIA_X86_FUNCS`, `PARANOIA_X86_SEED`, `PARANOIA_X86_VIEW=ssa` (the C·SSA view) and `PARANOIA_X86_SHOW=<text of a reason>` work as expected. The first mismatch is reduced to the instructions that matter.
+`x86_pseudocode_matches_the_processor` (`crates/paranoia-core/src/native_diff_x86.rs`) needs no emulator: random functions are assembled into a small static ELF that runs on the CPU itself (directly on x86-64 Linux, or in WSL), and the same file is decompiled and the C text executed by the interpreter. Set `PARANOIA_X86_RUN` to the command that runs a Linux program (`env` on Linux, `wsl -d kali --` on Windows). `PARANOIA_X86_FUNCS`, `PARANOIA_X86_SEED`, `PARANOIA_X86_VIEW=ssa` (the C·SSA view, which is the default view of the app) and `PARANOIA_X86_SHOW=<text of a reason>` work as expected; `PARANOIA_X86_FAMILY=<name>[,<name>]` picks the instruction families (below) and `PARANOIA_X86_STRICT=1` also fails on a function the interpreter could not run. The first mismatch is reduced to the instructions that matter.
 
-**x86 does not pass yet, so CI does not run this comparison.** On 3 000 functions (seeds 11 to 13, 1 000 each, ten inputs per function):
+**CI runs the C·SSA view** (job `x86-native`, ubuntu-latest, where the ELF runs natively): six fixed seeds (11, 12, 13, 51, 52, 53), 1 000 functions each, ten inputs per function, strict. It fails on any disagreement and on any function that cannot be compared. **The line-based C view does not pass this comparison, so it is not run in CI** (numbers below).
+
+### Instruction families
+
+The generator draws from the original mix (moves, `add` / `sub` / `and` / `or` / `xor`, 32- and 64-bit shifts by an immediate or `cl`, `imul`, `neg` / `not` / `inc` / `dec`, `lea`, widening moves, partial register writes, loads and stores, `div` / `idiv`, `setcc` / `cmovcc`, branches, diamonds and short loops) and, since this change, from six families that can each be measured alone with `PARANOIA_X86_FAMILY`:
+
+| Family | Instructions | C·SSA before | C·SSA now |
+| --- | --- | --- | --- |
+| `rotate` | `rol` / `ror` of 32 and 64 bits, by an immediate or `cl` | `__asm`: 96 % of the functions not comparable | 3 000 of 3 000 agree |
+| `narrow-shift` | `shl` / `shr` / `sar` / `rol` / `ror` of 8 and 16 bits, by an immediate or `cl` | `__asm` (95 to 96 % not comparable); once modelled, 0.8 % (24 of 3 000) could not be run (a shifted constant was typed `int`) | 3 000 of 3 000 agree |
+| `carry` | `adc` / `sbb` (8 to 64 bits, register or immediate) after `cmp`, `add`, `stc`, `clc` or `bt` | `__asm` (96 % not comparable) | 3 000 of 3 000 agree |
+| `narrow-arith` | `add` / `sub` / `and` / `or` / `xor` / `neg` / `not` / `inc` / `dec` / `imul` of 8 and 16 bits | `__asm` for all but `add` / `sub` / `and` / `or` / `xor` (83 to 84 % not comparable) | 3 000 of 3 000 agree |
+| `bit` | `bswap`, `bts` / `btr` / `btc` with an immediate, `bt` read by `sbb` / `adc` | `__asm` (95 to 97 % not comparable) | 3 000 of 3 000 agree |
+| `string` | `rep stosb` / `stosq` / `movsb` / `movsq` on the buffer | `__asm` | **known gap**: 113 of 3 000 comparable (all agree), 2 887 not comparable. Not in the default mix |
+
+Each row is seeds 11, 12 and 13 with 1 000 functions each. The default mix (the original mix and every family except `string`) agreed on all 20 000 functions of 20 seeds (11, 12, 13, 51 to 59, 61 to 68), none not comparable. The generator test `x86_generator_emits_every_family` checks that every instruction above is really produced, and a deliberate fault in the lifter (rotate direction, `adc` as `sbb`) makes 166 and 144 of 300 functions differ, so the comparison does see these instructions.
+
+### Numbers
+
+Seeds 11 to 13, 1 000 functions each, ten inputs per function. Before the fixes below, with the original mix:
 
 | View | agree | differ | not comparable |
 | --- | --- | --- | --- |
-| C (default) | 19 % | 27 % | 54 % |
-| C·SSA | 99.6 % | 0.3 % (9 functions) | 0.07 % |
+| C·SSA | 2 989 (99.63 %) | 9 (0.3 %) | 2 (0.07 %) |
 
-The functions are deliberately hostile (many narrow and partial register operations, flags read across instructions), so the shares are not what compiled programs would show; they do say that the x86 pseudocode must be checked against the listing. The main causes: the C view ignores operand width (a 32-bit move between registers keeps all 64 bits), partial registers and flags that survive a branch are not modelled, shifts by a register are written without the CPU's mask, and C·SSA still writes what it does not model (`rol`, `adc`, string instructions, 8-bit shifts) as `__asm` (the generator does not produce those yet, so the table says nothing about them).
+After them: 3 000 of 3 000 agree in C·SSA, with the original mix and with each family but `string`.
+
+The line-based C view (the one kept one click away from C·SSA), same seeds:
+
+| Mix | agree | differ | not comparable |
+| --- | --- | --- | --- |
+| original | 534 (17.8 %) | 791 (26.4 %) | 1 675 (55.8 %) |
+| default (with the new families) | 65 (2.2 %) | 68 (2.3 %) | 2 867 (95.6 %) |
+
+The functions are deliberately hostile (many narrow and partial register operations, flags read across instructions), so the shares are not what compiled programs would show; they do say that the line-based x86 pseudocode must be checked against the listing and that C·SSA is the view to trust. The main causes in the line-based view: it ignores operand width (a 32-bit move between registers keeps all 64 bits), partial registers and flags that survive a branch are not modelled, shifts by a register are written without the CPU's mask, and it writes what it does not model as `__asm`.
 
 On x86-64, C·SSA follows the same width rules as the AArch64 pseudocode: variables are `__int64`, a 32-bit write is `(uint32_t)(…)` or `& 0xffffffffLL`, signed operations of narrower operands say so. Before that it agreed on 82 and differed on 205 of the 3 000.
 
-Fixed because of this comparison (C view): sign extension from memory or a narrow register read the value as unsigned; `shr` was printed as an arithmetic shift of a signed variable; `div` / `idiv` after `xor edx, edx` / `cdq` / `cqo` were `__asm` blocks; a negative 32-bit constant stayed negative in a 64-bit use; `sub r, r` read a variable that no longer had a value; `cmp` followed by `js` / `jns` printed an undeclared `__flags_s`.
+### Fixed because of this comparison
+
+C·SSA (checked on further seeds as well; each has a regression test that runs the generated text, see `x86_ssa_view_*`):
+
+- `cmp r32, 0x80000000` followed by an unsigned condition printed the immediate as `-0x80000000LL`, which made the whole comparison a signed 64-bit one that is never true (all 9 differences of seeds 11 to 13 were of this kind or the next one).
+- The same immediate followed by `js` / `jns` printed a 64-bit difference whose sign is not bit 31 of the 32-bit result; a 64-bit compare of two small constants printed `(0x1ab02e6a - -0x781a5f0a) < 0`, an `int` subtraction that overflows.
+- `movsxd` followed by a shift or `add` / `sub` / `imul` was typed `int`: `(int)x << 56` shifts an `int`, `(int)x - 0x34023d7a` wrapped at 32 bits where the processor works on 64.
+- An expression written in place (a divisor built from `ecx & 0x7fffffff | 1`) was read after the register it uses had been assigned again.
+- A signed `%` by a divisor that contains a logical shift was typed `uint64_t` and so unsigned (`idiv` leaves a negative remainder).
+- `neg` of a `neg` printed `--x`, the decrement operator.
+- A flag merged into a register (`setb r8b` into a register holding `0x100`) and then shifted, or a constant that is shifted (`(0xffff9a56 & 0xff) << 56`), was an `int` shift.
+- `sbb r, r` read a register that holds nothing (it is minus the carry, whatever the register held).
+
+Line-based C view: sign extension from memory or a narrow register read the value as unsigned; `shr` was printed as an arithmetic shift of a signed variable; `div` / `idiv` after `xor edx, edx` / `cdq` / `cqo` were `__asm` blocks; a negative 32-bit constant stayed negative in a 64-bit use; `sub r, r` read a variable that no longer had a value; `cmp` followed by `js` / `jns` printed an undeclared `__flags_s`.
+
+### What the x86-64 check does not cover
+
+- No calls, no stack variables, no jump tables, no memory operands for the new families, no SSE or x87: the functions are leaves of a few dozen instructions on registers and a 64-byte buffer.
+- The carry flag is known after `cmp`, `test`, `add` (32 and 64 bits, register or immediate), `stc`, `clc` and `bt`. After `sub`, `adc`, `sbb`, a shift, a rotate or `cmc` an `adc` / `sbb` stays an `__asm` block, and the generator does not produce those pairs.
+- `setcc`, `cmovcc` and `jcc` after `bt` (and ZF, SF after a rotate or a shift by a count that can be 0) are not modelled and not generated: the branch generator always sets its own flags first.
+- `xchg`, `cmc`, the string instructions (`rep stos` / `movs`, the `string` family above) and the high byte registers (`ah` …) are not modelled in C·SSA; of these the generator produces only the string instructions, and they are not in the default mix.
+- The reference is this CPU (the GitHub runner or the local one), not every x86-64 CPU; the instructions used are architecturally defined, except that the flags the architecture leaves undefined are never read.
+- It checks that the C computes what the code computes, not that it is readable or that variables and types are the ones a programmer wrote.
