@@ -1,0 +1,72 @@
+name: Decompiler output is wrong
+description: Pseudocode that differs from what the code does, or from what the processor computes
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The x86 pseudocode is known not to agree with the processor in every case ([docs/VERIFICATION.md](https://github.com/Altumptic/paranoia/blob/main/docs/VERIFICATION.md)). A precise report helps most. Please don't attach live malware or secrets; a SHA-256 and an address are enough. For a security problem, follow [SECURITY.md](https://github.com/Altumptic/paranoia/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Paranoia version
+      description: Help → About, or `paranoia --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: view
+    attributes:
+      label: Which pseudocode view?
+      options:
+        - C
+        - C·SSA
+        - Both
+        - Command line (paranoia pseudo / paranoia ssa)
+    validations:
+      required: true
+  - type: input
+    id: format
+    attributes:
+      label: Format and architecture
+      placeholder: PE32+ x86-64, ELF AArch64, ...
+    validations:
+      required: true
+  - type: input
+    id: sample
+    attributes:
+      label: Sample SHA-256 and function address
+      description: The hash of the file and the address of the function, for example `<sha256> at 0x401000`.
+    validations:
+      required: true
+  - type: dropdown
+    id: shareable
+    attributes:
+      label: Can the sample be shared?
+      options:
+        - No
+        - Yes, privately on request
+        - Yes, it is public (link in the next field)
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What it should say or compute
+      description: The disassembly lines in question, and the behaviour you expect (from another tool, from running it, or from reading the code).
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What Paranoia shows
+      description: The pseudocode lines, copied as text.
+      render: c
+    validations:
+      required: true
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Before you submit
+      options:
+        - label: I did not attach live malware, credentials, keys or customer data.
+          required: true

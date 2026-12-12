@@ -6,12 +6,13 @@ body:
     attributes:
       value: |
         For a security problem, don't use this form. Follow [SECURITY.md](https://github.com/Altumptic/paranoia/blob/main/SECURITY.md).
-        Please don't attach live malware. The file's SHA-256 is enough for a crash on a specific sample.
+        Please don't attach live malware, credentials, keys or customer data. The file's SHA-256 is enough for a crash on a specific sample. See [SUPPORT.md](https://github.com/Altumptic/paranoia/blob/main/SUPPORT.md).
   - type: input
     id: version
     attributes:
       label: Paranoia version
-      description: Help → About, or `paranoia --version`
+      description: Help → About, or the output of `paranoia --version`
+      placeholder: 0.10.0 (3a8081dc76dd)
     validations:
       required: true
   - type: dropdown
@@ -28,20 +29,50 @@ body:
   - type: input
     id: os
     attributes:
-      label: Operating system
-      placeholder: Windows 11, Ubuntu 24.04, ...
+      label: Operating system and CPU
+      placeholder: Windows 11 x64, Ubuntu 24.04 arm64, macOS 15 arm64, ...
+    validations:
+      required: true
   - type: textarea
     id: what
     attributes:
       label: What happened, and what did you expect?
     validations:
       required: true
+  - type: input
+    id: format
+    attributes:
+      label: File format and architecture
+      description: Shown in the Overview, or by `paranoia info <file>`
+      placeholder: PE32+ x86-64, ELF AArch64, Mach-O universal, raw firmware, ...
   - type: textarea
     id: sample
     attributes:
       label: The file
-      description: SHA-256, format and architecture (shown in the Overview), and where it comes from. Say if you can share it.
+      description: SHA-256 and where it comes from. Do not paste the file or secrets from it.
+  - type: dropdown
+    id: shareable
+    attributes:
+      label: Can the sample be shared?
+      options:
+        - No
+        - Yes, privately on request
+        - Yes, it is public (link above)
+        - Not file-specific
   - type: textarea
     id: steps
     attributes:
       label: Steps to reproduce
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output or error text
+      description: Remove paths, user names and host names you do not want public.
+      render: text
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Before you submit
+      options:
+        - label: I did not attach live malware, credentials, keys or customer data, and this is not a security vulnerability.
+          required: true
