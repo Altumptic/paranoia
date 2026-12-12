@@ -23,6 +23,7 @@
   --warn: #b7791f;
   --danger: #c0392b;
   --info: #3a6ea5;
+  --lib: #2f7f96;
   --violet: #7a5aa6;
   --ok: #4f8a5b;
   --fmt-pe: #3a6ea5;
@@ -83,6 +84,7 @@
     --warn: #e0a95a;
     --danger: #ec7b6f;
     --info: #86aedb;
+    --lib: #6cc0d6;
     --violet: #b9a0de;
     --ok: #86bf8f;
     --fmt-pe: #86aedb;
@@ -134,6 +136,7 @@
   --warn: #e0a95a;
   --danger: #ec7b6f;
   --info: #86aedb;
+  --lib: #6cc0d6;
   --violet: #b9a0de;
   --ok: #86bf8f;
   --fmt-pe: #86aedb;
@@ -187,6 +190,7 @@
   --warn: #7a4f0d;
   --danger: #a82a1d;
   --info: #2a5a8f;
+  --lib: #1d6074;
   --violet: #6a4a96;
   --ok: #3a6f46;
   --fmt-pe: #2a5a8f;
@@ -235,6 +239,7 @@
     --warn: #f0bd70;
     --danger: #f5958a;
     --info: #9cc0e8;
+    --lib: #6cc0d6;
     --violet: #c9b4e8;
     --ok: #98d0a0;
     --fmt-pe: #9cc0e8;
@@ -283,6 +288,7 @@
   --warn: #f0bd70;
   --danger: #f5958a;
   --info: #9cc0e8;
+  --lib: #6cc0d6;
   --violet: #c9b4e8;
   --ok: #98d0a0;
   --fmt-pe: #9cc0e8;

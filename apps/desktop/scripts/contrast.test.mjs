@@ -52,7 +52,7 @@ const hcDarkMedia = { ...darkMedia, ...colours(props(block(':root[data-contrast=
 
 const BG = ["--bg-0", "--bg-1", "--bg-2", "--bg-3", "--bg-4"];
 const SELECTED = ["--bg-hover", "--bg-active"];
-const STATUS = ["--warn", "--danger", "--info", "--violet", "--ok", "--fmt-pe", "--fmt-elf", "--fmt-macho", "--edge-true", "--edge-false", "--edge-uncond", "--edge-fall"];
+const STATUS = ["--warn", "--danger", "--info", "--violet", "--ok", "--fmt-pe", "--fmt-elf", "--fmt-macho", "--edge-true", "--edge-false", "--edge-uncond", "--edge-fall", "--lib"];
 const SYNTAX = Object.keys(light).filter((k) => k.startsWith("--syn-"));
 
 /**

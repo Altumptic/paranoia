@@ -232,7 +232,7 @@
 }
 .secmap-seg.w,
 .secmap-legend i.w {
-  background: var(--kraft, #d4a27f);
+  background: var(--kraft);
 }
 .secmap-seg.r,
 .secmap-legend i.r {

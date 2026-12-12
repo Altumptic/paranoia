@@ -290,7 +290,15 @@ function SectionMap({ info }: { info: BinaryInfo }) {
         </thead>
         <tbody>
           {info.sections.map((s, i) => (
-            <tr key={i} onClick={() => s.vaddr && goto(s.vaddr, { tab: s.perms.x ? "disasm" : "hex" })}>
+            <tr
+              key={i}
+              role="row"
+              tabIndex={s.vaddr ? 0 : undefined}
+              onClick={() => s.vaddr && goto(s.vaddr, { tab: s.perms.x ? "disasm" : "hex" })}
+              onKeyDown={(e) => {
+                if (s.vaddr && e.key === "Enter") goto(s.vaddr, { tab: s.perms.x ? "disasm" : "hex" });
+              }}
+            >
               <td className="mono">{s.segment ? `${s.segment},${s.name}` : s.name}</td>
               <td className="mono">{fmtAddr(s.vaddr, info)}</td>
               <td className="mono">{s.vsize.toString(16).toUpperCase()}</td>
