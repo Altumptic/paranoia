@@ -273,6 +273,10 @@ impl Gen<'_> {
                 if *op == ">>s" && self.has_big_const(a) {
                     out.push(tok(self.signed_cast(), TokenKind::Keyword));
                 }
+                // A sign-extended 32-bit value (`movsxd`) is a 64-bit one: `(int)x << 56` would shift an int.
+                if matches!(*op, "<<" | ">>s") && self.wide64() && self.is_int_cast(a) {
+                    out.push(tok(self.signed_cast(), TokenKind::Keyword));
+                }
                 // `1 << 40` shifts an int: on AArch64 the constant is a 64-bit value.
                 match &**a {
                     Expr::Const(c) if matches!(*op, "<<" | ">>" | ">>s") => out.push(self.num_tok(*c, true)),
@@ -392,6 +396,15 @@ impl Gen<'_> {
             return tok(format!("{}LL", t.t), TokenKind::Number);
         }
         t
+    }
+
+    /// Whether the expression prints as an `(int)` cast (possibly written in place).
+    fn is_int_cast(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Un("(int)", _) => true,
+            Expr::Use(v, n) => self.inline.get(&(*v, *n)).is_some_and(|x| self.is_int_cast(x)),
+            _ => false,
+        }
     }
 
     /// Whether the expression is a load narrower than the register (a `uint8_t`, `uint16_t` or `uint32_t` read),
@@ -559,6 +572,9 @@ impl Gen<'_> {
                     // `cmp w0, w1` stores sign-extended values; an unsigned condition reads them as `(unsigned)`.
                     let retype = |e: &Expr| match e {
                         Expr::Un("(int)", x) => Expr::Un("(unsigned)", x.clone()),
+                        // an immediate is stored sign-extended; the 32-bit comparison reads its low half, and a negative
+                        // `long long` literal would turn the whole comparison into a signed 64-bit one
+                        Expr::Const(c) if (i64::from(i32::MIN)..0).contains(c) => Expr::Const(*c as u32 as i64),
                         e => e.clone(),
                     };
                     let w32 = matches!(a, Expr::Un("(int)", _)) && matches!(b, Expr::Un("(int)", _) | Expr::Const(_));

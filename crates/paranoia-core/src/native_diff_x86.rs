@@ -804,3 +804,57 @@ fn x86_pseudocode_matches_the_processor() {
     }
     assert_eq!(wrong, 0, "pseudocode and machine code disagree");
 }
+
+/// The C·SSA text of a short hand-written function, run by the interpreter on the given `rsi`, `rdx`, `rcx`.
+fn ssa_run(write: impl Fn(&mut CodeAssembler) -> R, input: [u64; 3]) -> (u64, String) {
+    let mut a = CodeAssembler::new(64).unwrap();
+    write(&mut a).unwrap();
+    a.ret().unwrap();
+    let image = build_image(&[a.assemble(BASE + FUNCS).unwrap()], &[[0; 3]]).unwrap();
+    let mut bin = crate::Binary::load("x86.elf", image).unwrap();
+    bin.analyze();
+    let pc = bin.pseudocode_from_ssa(BASE + FUNCS).unwrap();
+    let lines: Vec<String> = pc.lines.iter().map(|l| l.tokens.iter().map(|t| t.t.as_str()).collect()).collect();
+    let text = lines.join("\n");
+    let prog = compile(&lines).unwrap_or_else(|e| panic!("{e}\n{text}"));
+    let mut mem = Memory::new(BUF, 0x1000);
+    let got = run(&prog, &[BUF, input[0], input[1], input[2]], &mut mem).unwrap_or_else(|e| panic!("{e}\n{text}"));
+    (got.expect("a result").conv(64, true).v, text)
+}
+
+/// Defects the comparison found in C·SSA; like the C view test this runs everywhere, executing only the text.
+#[test]
+fn x86_ssa_view_unsigned_32_bit_compare_and_sign_extended_shift() {
+    // `cmp edx, 0x80000000` holds the sign-extended immediate: a literal `-0x80000000LL` in an unsigned 32-bit
+    // comparison made it a signed 64-bit one that was never true
+    let skip_add = |a: &mut CodeAssembler| {
+        let mut end = a.create_label();
+        a.mov(rax, rsi)?;
+        a.cmp(edx, 0x8000_0000u32 as i32)?;
+        a.jae(end)?;
+        a.add(rax, 0x100)?;
+        a.set_label(&mut end)?;
+        a.add(rax, rdi)
+    };
+    for (x, want) in [(1u64, 5 + 0x100), (0x7fff_ffff, 5 + 0x100), (0x8000_0000, 5), (0xffff_ffff, 5), (0x1_0000_0001, 5 + 0x100)] {
+        let (got, text) = ssa_run(skip_add, [5, x, 0]);
+        assert_eq!(got, want + BUF, "edx {x:#x}\n{text}");
+    }
+    // `movsxd` gives a 64-bit value: its shift is not a shift of an `int`
+    let (got, text) = ssa_run(
+        |a| {
+            a.movsxd(rax, esi)?;
+            a.shl(rax, 56u32)
+        },
+        [0x8000_0001, 0, 0],
+    );
+    assert_eq!(got, (0x8000_0001u32 as i32 as i64 as u64) << 56, "{text}");
+    let (got, text) = ssa_run(
+        |a| {
+            a.movsxd(rax, esi)?;
+            a.sar(rax, 20u32)
+        },
+        [0x8000_0001, 0, 0],
+    );
+    assert_eq!(got, (0x8000_0001u32 as i32 as i64 >> 20) as u64, "{text}");
+}
