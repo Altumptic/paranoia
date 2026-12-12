@@ -9,11 +9,11 @@ time.
 
 | Pack | File | Size | Signatures | Built from | Applies to |
 | --- | --- | --: | --: | --- | --- |
-| Microsoft C/C++ runtime | `sigs/msvc_x64.pat` | 659 KB | 4 664 | MSVC 14.44.35207 (`libcmt`, `libvcruntime`, `libucrt`) | x86-64 PE images linked against the static CRT (`/MT`) |
+| Microsoft C/C++ runtime | `sigs/msvc_x64.pat` | 663 KB | 4 702 | MSVC 14.52.37025 (`libcmt`, `libvcruntime`, `libucrt`) | x86-64 PE images linked against the static CRT (`/MT`) |
 | Rust standard library | `sigs/rust_std_x64.pat` | 75 KB | 580 | rustc 1.94.1, target `x86_64-unknown-linux-musl` | x86-64 ELF images built with that rustc |
 | musl libc | `sigs/musl_x64.pat` | 95 KB | 1 023 | musl 1.2.5 in the musl.cc `x86_64-linux-musl` cross toolchain | x86-64 ELF images statically linked against that toolchain's `libc.a` |
 
-Total: 848 257 bytes. `sigs/manifest.json` records the exact versions, sources,
+Total: 852 413 bytes. `sigs/manifest.json` records the exact versions, sources,
 SHA-256 sums, signature counts and the measurements below for every pack.
 
 Go is deliberately absent: Go binaries carry the runtime's function table
@@ -69,16 +69,16 @@ Terms used in the table:
 
 | Pack | Test program | named | relevant | matched | correct | wrong | collisions | recall | precision |
 | --- | --- | --: | --: | --: | --: | --: | --: | --: | --: |
-| MSVC CRT | `verify1.exe` — C, `/O1 /MT` | 570 | 568 | 307 | 305 | 1 | 1 | 53.7 % | 99.7 % |
-| MSVC CRT | `verify2.exe` — C++/STL, `/O2 /MT` | 911 | 790 | 412 | 411 | 0 | 1 | 52.0 % | 100 % |
-| MSVC CRT | `verify3.exe` — minimal hello, `/O2 /MT` | 499 | 497 | 275 | 274 | 0 | 1 | 55.1 % | 100 % |
+| MSVC CRT | `verify1.exe` — C, `/O1 /MT` | 556 | 554 | 305 | 303 | 1 | 1 | 54.7 % | 99.7 % |
+| MSVC CRT | `verify2.exe` — C++/STL, `/O2 /MT` | 883 | 762 | 409 | 408 | 0 | 1 | 53.5 % | 100 % |
+| MSVC CRT | `verify3.exe` — minimal hello, `/O2 /MT` | 484 | 482 | 272 | 271 | 0 | 1 | 56.2 % | 100 % |
 | Rust std | Rust program 1, stripped | 791 | 470 | 394 | 391 | 3 | 0 | 83.2 % | 99.2 % |
 | Rust std | Rust program 2, stripped | 699 | 436 | 378 | 376 | 2 | 0 | 86.2 % | 99.5 % |
 | musl libc | C program 1, static musl, stripped | 70 | 51 | 45 | 45 | 0 | 0 | 88.2 % | 100 % |
 | musl libc | C program 2, static musl, stripped | 66 | 47 | 44 | 44 | 0 | 0 | 93.6 % | 100 % |
 
-Aggregated by pack: MSVC CRT 53.4 % recall / 99.9 % precision, Rust std
-84.7 % / 99.4 %, musl 90.8 % / 100 %. Coverage (relevant / named) is 87–99.6 % for
+Aggregated by pack: MSVC CRT 54.6 % recall / 99.9 % precision, Rust std
+84.7 % / 99.4 %, musl 90.8 % / 100 %. Coverage (relevant / named) is 86–99.6 % for
 the MSVC programs, 59–62 % for the Rust programs and 71–73 % for the musl
 programs; the missing part is the test program's own code plus, for the C++
 program, the STL functions the pack does not cover. The MSVC number is lower than
@@ -94,8 +94,8 @@ The pack also contains the UCRT header-inline wrappers (`printf`, `snprintf`,
 `_vfprintf_l`, …) that the compiler emits into the *user's* translation unit rather
 than the library; these are taken from a second, unfiltered `sigmake` pass.
 
-* Tied to the MSVC version recorded in `sigs/manifest.json` (14.44 = VS 2022
-  17.14). A different MSVC release compiles the same sources differently and
+* Tied to the MSVC version recorded in `sigs/manifest.json` (14.52.37025, the
+  toolset on the GitHub `windows-latest` runner). A different MSVC release compiles the same sources differently and
   lowers recall; regenerate with `node scripts/build-sigpack.mjs msvc`.
 * `/MD` binaries import the CRT from `vcruntime140.dll`/`ucrtbase.dll` and do not
   contain the static code, so the pack does not apply.
