@@ -124,10 +124,10 @@ footer{padding:2rem 0 3rem}
       <a class="btn primary" href="https://github.com/Altumptic/paranoia/releases/latest">Download</a>
       <a class="btn" href="https://github.com/Altumptic/paranoia">GitHub</a>
     </div>
-    <p class="note">Free, open source under Apache-2.0. Windows, Linux and macOS. Early 0.y.z software: read <a href="#limits">the limits</a> first.</p>
+    <p class="note">Free, open source under Apache-2.0. Windows, Linux and macOS. Early 0.y.z software: read <a href="#limits">the limits</a> first. This page describes the main branch and version 0.10.0, which may be newer than the latest stable release; the numbers below were measured on that code.</p>
     <figure>
       <img src="img/pseudocode-dark.png" width="1000" height="625" alt="Paranoia showing a function as pseudocode, with the function list on the left and an inspector on the right">
-      <figcaption>The pseudocode view in the current build. Always check pseudocode against the listing; see the limits below.</figcaption>
+      <figcaption>The pseudocode view on the main branch. Always check pseudocode against the listing; see the limits below.</figcaption>
     </figure>
   </div>
 </section>
@@ -136,7 +136,7 @@ footer{padding:2rem 0 3rem}
   <div class="wrap">
     <h2 id="h-trust">Why you can check it instead of trusting it</h2>
     <div class="grid">
-      <div class="card"><h3>Local-first</h3><p>The app makes no network connection on its own. Three things reach the network, and only when you start them: Help, then Check for updates (one request to GitHub's release list), the optional AI assistant, and a GDB server you connect the debugger to.</p></div>
+      <div class="card"><h3>Local-first</h3><p>The app makes no network connection on its own. Three things reach the network, and only when you start them: Help, then Check for updates (from 0.10.0; one request to GitHub's release list), the optional AI assistant, and a GDB server you connect the debugger to.</p></div>
       <div class="card"><h3>No telemetry</h3><p>No usage data is collected, so there are no analytics to send anywhere. Your names and comments are stored in the app's data folder and nowhere else. This page loads no scripts, fonts, trackers or remote resources either.</p></div>
       <div class="card"><h3>Signed checksums</h3><p>Every release has <code>SHA256SUMS</code> with a Sigstore signature made by this repository's release workflow, plus GitHub build-provenance attestations.</p></div>
       <div class="card"><h3>SBOM</h3><p>Two CycloneDX SBOMs ship with each release: every Rust crate and every npm package, including development dependencies.</p></div>
@@ -154,13 +154,13 @@ footer{padding:2rem 0 3rem}
       <li><strong>Analysis:</strong> functions from entry points, exports, symbols and unwind tables, Go's function table, switch tables, cross references.</li>
       <li><strong>Function memory:</strong> compare two versions of a program function by function, and keep a local database of the functions you named so the names carry over to new versions. Nothing leaves your machine.</li>
       <li><strong>Editing and patching:</strong> rename, comments, bookmarks, local C types, undo and redo, hex view, byte patches and an x86 assembler.</li>
-      <li><strong>Debugger:</strong> local Windows (x64, 32-bit), Linux x86-64 and Linux ARM64 programs, and any other target through a GDB server.</li>
+      <li><strong>Debugger:</strong> local Windows (x64, 32-bit), Linux x86-64 and Linux ARM64 programs (Linux ARM64 from 0.10.0), and any other target through a GDB server.</li>
       <li><strong>Scripting:</strong> Python in your own interpreter (<code>idc</code> and <code>idautils</code> work for common calls), JavaScript, plugins and a headless batch mode. Keys and scripting names that IDA users will recognise.</li>
       <li><strong>Command line and agents:</strong> a <code>paranoia</code> CLI and an MCP server over stdio. Strings and IP-like numbers can be hidden from the model, and a log records what an agent was shown.</li>
     </ul>
     <h3>Measured</h3>
     <ul class="plain">
-      <li>On 32-bit PE files, function discovery finds 99.3 % of the functions Microsoft's public symbols name on four system DLLs (8 130 of 8 191) and 81.7 % on a fifth (<code>ole32</code>), and agrees with Ghidra's list at about 98 % in both directions.</li>
+      <li>On 32-bit PE files, function discovery (0.10.0 and main) finds 99.3 % of the functions Microsoft's public symbols name on four system DLLs (8 130 of 8 191) and 81.7 % on a fifth (<code>ole32</code>), and agrees with Ghidra's list at about 98 % in both directions.</li>
       <li>Pseudocode is executed against the machine: the AArch64 output agrees with QEMU on 60 000 random functions and Thumb-2 on 40 000.</li>
       <li>The CPU guess for raw images was right on 36 of 37 real files, silent on one and wrong on none.</li>
     </ul>
@@ -208,7 +208,7 @@ gh attestation verify Paranoia-&lt;version&gt;-portable.exe --repo Altumptic/par
       <li><strong>Windows:</strong> the executables are not Authenticode-signed yet, so SmartScreen may warn on first start. Verify the checksum instead.</li>
       <li><strong>macOS:</strong> the app is signed ad-hoc and not notarised, so Gatekeeper blocks the first launch. After checking the checksum, run <code>xattr -dr com.apple.quarantine /Applications/Paranoia.app</code>.</li>
       <li><strong>Linux and macOS packages are new.</strong> CI starts each of them (except the Intel macOS one), but nobody has used them by hand beyond that, so expect rough edges.</li>
-      <li><strong>x86 pseudocode needs checking.</strong> Compared with the processor on 3 000 deliberately hostile random x86-64 functions, the line-based C view agrees on 19 % and the C·SSA view on 99.6 %. That comparison does not generate calls, floating point or several instructions, and it is not run in CI. Keep the listing next to the pseudocode.</li>
+      <li><strong>x86 pseudocode needs checking.</strong> Compared with the processor on 3 000 deliberately hostile random x86-64 functions, the line-based C view agrees on 19 %, differs on 27 %, and 54 % could not be compared; the C·SSA view agrees on 99.6 %, differs on 0.3 % and 0.07 % could not be compared. C·SSA still writes some instructions (such as <code>rol</code>, <code>adc</code> and string instructions) as <code>__asm</code>, which this comparison does not generate. It also does not generate calls, floating point or several instructions, and it is not run in CI. Keep the listing next to the pseudocode.</li>
       <li><strong>AArch64 and Thumb-2 pseudocode are experimental.</strong> They agree with QEMU on random functions of the supported instructions, but have not been compared with real firmware. The other architectures have disassembly and graphs only; the <a href="https://github.com/Altumptic/paranoia/blob/main/docs/ROADMAP.md">roadmap</a> lists what is missing.</li>
       <li><strong>Debugger:</strong> there is no local macOS or ARM32 debugger. The debugger runs the program you analyse; use a virtual machine for malware.</li>
       <li><strong>No independent audit.</strong> See above.</li>
