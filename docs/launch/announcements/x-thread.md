@@ -4,7 +4,7 @@ Draft, not posted.
 
 Re-check before posting: character limits for the account type, the release link, the numbers against [docs/VERIFICATION.md](../../VERIFICATION.md), the x86 sentence against PR #64. Note that a link card may fetch the repository's preview image; the social preview is an owner action in [checklist.md](../checklist.md).
 
-1/ Paranoia is an open-source reverse-engineering tool for PE, ELF and Mach-O. It runs on your machine, has no telemetry, and does not upload samples. Early release. github.com/Altumptic/paranoia
+1/ Paranoia: open-source reverse engineering for PE, ELF, Mach-O. Runs on your machine, no telemetry, sample files are not uploaded. The optional AI assistant is off by default; if on, it sends decompiled text to the server you choose. Early release. github.com/Altumptic/paranoia
 
 2/ Decompiler output can look right and compute something else. So we run it: random functions go to QEMU (Thumb-2, AArch64) or the real CPU (x86-64), and the generated C is executed and compared.
 

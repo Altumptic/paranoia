@@ -6,7 +6,7 @@ Re-check before posting: the character limit of the instance you post from (it d
 
 ## Post 1 (main)
 
-Paranoia is an open-source (Apache-2.0) reverse-engineering tool for PE, ELF and Mach-O. It runs on your machine, has no telemetry, and does not upload samples.
+Paranoia is an open-source (Apache-2.0) reverse-engineering tool for PE, ELF and Mach-O. It runs on your machine, has no telemetry, and does not upload sample files. The optional AI assistant is off by default and sends decompiled text only to a server you choose.
 
 Its pseudocode is checked against QEMU and a real CPU, and the failures are published: on a hostile random x86-64 test the older view agrees with the processor on 19 % of functions.
 

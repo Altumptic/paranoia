@@ -6,7 +6,7 @@ Re-check before posting: the version number, the platform list at the release yo
 
 ## One-liner
 
-Paranoia is a local-first reverse-engineering tool for PE, ELF and Mach-O that never uploads your sample.
+Paranoia is a local-first reverse-engineering tool for PE, ELF and Mach-O that does not upload your sample file. The optional AI assistant is off until you choose a server, and sends decompiled text only to that server.
 
 ## 30 words
 
@@ -18,12 +18,12 @@ Paranoia is an Apache-2.0 reverse-engineering tool for PE, ELF and Mach-O, made 
 
 ## Tweet-length (under 280 characters)
 
-Paranoia: open-source, local-first reverse engineering for PE, ELF and Mach-O. No telemetry, no upload. Pseudocode is checked against QEMU and a real CPU, failures published. Early release, no audit, Windows builds unsigned. github.com/Altumptic/paranoia
+Paranoia: open-source, local-first reverse engineering for PE, ELF, Mach-O. No telemetry; samples are not uploaded (optional AI assistant: off by default, sends decompiled text to a server you pick). Early release, no audit. github.com/Altumptic/paranoia
 
 ## Vocabulary
 
 Use:
-- "local-first", "runs on your machine", "nothing is uploaded"
+- "local-first", "runs on your machine", "does not upload your sample file" (never bare "nothing is uploaded": the optional AI assistant and MCP send decompiled text to the model server you choose)
 - "measured", "checked against", "agrees on N of M", with the file that says so
 - "early release", "experimental" (for AArch64 and Thumb-2 pseudocode)
 - "no independent audit", "checksums are signed (Sigstore)"

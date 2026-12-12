@@ -17,7 +17,7 @@ Voice-over or captions, no music with licence questions, no cursor effects. Bran
 | Time | Shot | Say or caption |
 | --- | --- | --- |
 | 0-5 | Welcome screen (light theme), as in `docs/screenshots/welcome-light.png` | "Paranoia: reverse engineering that stays on your machine." |
-| 5-12 | Open the sample with `Ctrl O` (or drop the file). The Overview tab shows | "No upload, no account, no telemetry." |
+| 5-12 | Open the sample with `Ctrl O` (or drop the file). The Overview tab shows | "No sample upload, no account, no telemetry." |
 | 12-22 | Function list on the left; click a function of moderate size. Switch with `Space` between listing and graph | "Listing and control-flow graph." |
 | 22-35 | `Tab` or `F5` for pseudocode | "Pseudocode. Read it next to the listing." |
 | 35-45 | `N` to rename a function, `;` to add a comment, `X` for cross references | "Names and comments are saved per file hash." |
