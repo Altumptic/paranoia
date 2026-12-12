@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { CREDITS, DESCRIPTION, LINKS, REPORT_EMAIL, STANDARDS } from "../about";
 import { desktop } from "../engine/client";
 import { useStore } from "../store";
 import { AppIcon } from "./Logo";
+import { useModal } from "./useModal";
 
 type Tab = "about" | "standards" | "credits";
 const TABS: { id: Tab; label: string }[] = [
@@ -17,6 +18,8 @@ export function AboutDialog() {
   const open = useStore((s) => s.aboutOpen);
   const [electron, setElectron] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("about");
+  const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, open);
 
   useEffect(() => {
     if (open && desktop) desktop.info().then((i) => setElectron(i.electron)).catch(() => setElectron(null));
@@ -39,9 +42,11 @@ export function AboutDialog() {
   );
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal about" role="dialog" aria-modal="true" aria-label="About Paranoia" onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={ref} className="modal about" role="dialog" aria-modal="true" aria-label="About Paranoia" onMouseDown={(e) => e.stopPropagation()}>
         <AppIcon size={72} />
-        <h2 className="about-name">Paranoia</h2>
+        <h2 className="about-name">
+          Paranoia
+        </h2>
         <div className="about-version mono">Version {__APP_VERSION__} · Early release</div>
         <div className="about-tabs" role="tablist">
           {TABS.map((t) => (

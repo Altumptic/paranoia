@@ -65,6 +65,30 @@ test("every colour ALLOW entry still matches something", () => {
   for (const a of ALLOW) assert.ok(found.some((f) => f.file === a.file && f.text.includes(a.snippet)), `stale allowlist entry: ${a.file} ${a.snippet}`);
 });
 
+// An undefined custom property makes the whole declaration invalid at computed-value time (a border
+// shorthand silently becomes "none"). The shell's styles and components may use only defined tokens.
+// views.css is checked once its own leftovers are cleaned up.
+const SHELL = ["src/styles/layout.css", ...readdirSync(join(srcDir, "components")).filter((n) => n.endsWith(".tsx")).map((n) => `src/components/${n}`)];
+
+function definedProps() {
+  const out = new Set();
+  for (const file of walk(srcDir)) for (const m of readFileSync(file, "utf8").matchAll(/(--[\w-]+)\s*:/g)) out.add(m[1]);
+  return out;
+}
+
+test("the shell uses only custom properties that are defined", () => {
+  const defined = definedProps();
+  const bad = [];
+  for (const rel of SHELL) {
+    readFileSync(join(root, rel), "utf8")
+      .split("\n")
+      .forEach((line, i) => {
+        for (const m of line.matchAll(/var\(\s*(--[\w-]+)/g)) if (!defined.has(m[1])) bad.push(`${rel}:${i + 1}: ${m[1]}`);
+      });
+  }
+  assert.deepEqual(bad, [], "define the token in src/styles/app.css or use an existing one");
+});
+
 test("the scanner flags a literal (self-check)", () => {
   assert.ok(LITERAL.test("color: #fff;"));
   assert.ok(LITERAL.test("fill: rgba(1,2,3,.5)"));

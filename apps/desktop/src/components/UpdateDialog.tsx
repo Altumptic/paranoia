@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { desktop, type UpdateResult } from "../engine/client";
 import { useStore } from "../store";
+import { useModal } from "./useModal";
 
 /**
  * Help → Check for updates. Nothing leaves the machine until "Check now" is pressed; then the app
@@ -11,6 +12,8 @@ import { useStore } from "../store";
 export function UpdateDialog() {
   const open = useStore((s) => s.updateOpen);
   const [state, setState] = useState<{ kind: "idle" } | { kind: "busy" } | { kind: "done"; r: UpdateResult } | { kind: "error"; message: string }>({ kind: "idle" });
+  const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, open && !!desktop);
 
   useEffect(() => {
     if (!open) return;
@@ -32,8 +35,10 @@ export function UpdateDialog() {
 
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal update" role="dialog" aria-modal="true" aria-label="Check for updates" onMouseDown={(e) => e.stopPropagation()}>
-        <h2 className="modal-title">Check for updates</h2>
+      <div ref={ref} className="modal update" role="dialog" aria-modal="true" aria-labelledby="update-title" onMouseDown={(e) => e.stopPropagation()}>
+        <h2 className="modal-title" id="update-title">
+          Check for updates
+        </h2>
         <p className="muted small">
           You have version <span className="mono">{__APP_VERSION__}</span>. Pressing the button sends one request to <span className="mono">api.github.com</span> (GitHub's public list of releases). Nothing about you or your files is sent, and nothing is downloaded or
           installed.

@@ -34,12 +34,21 @@ interface Entry {
   disabled?: boolean;
 }
 
+/** Moves focus between the enabled items of a menu, wrapping around (as the menu bar does). */
+function focusItem(menu: HTMLElement | null, dir: 1 | -1 | "first" | "last") {
+  const items = [...(menu?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])];
+  if (!items.length) return;
+  const i = items.indexOf(document.activeElement as HTMLButtonElement);
+  const next = dir === "first" ? 0 : dir === "last" ? items.length - 1 : (i + dir + items.length) % items.length;
+  items[i === -1 && dir === -1 ? items.length - 1 : next].focus();
+}
+
 /** Right-click menu for listing and graph lines, with the IDA commands in one place. */
 export function ContextMenu() {
   const menu = useStore((s) => s.contextMenu);
   const info = useStore((s) => s.info);
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const [pos, setPos] = useState<{ x: number; y: number; maxHeight: number } | null>(null);
   const st = useStore.getState;
 
   useEffect(() => {
@@ -56,11 +65,32 @@ export function ContextMenu() {
     };
   }, [menu, st]);
 
-  // Keep the menu inside the window.
+  // Keyboard: focus the first item on open, and give focus back to where it was on close.
+  const open = menu != null;
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    focusItem(ref.current, "first");
+    return () => {
+      if (before?.isConnected && (document.activeElement === document.body || document.activeElement === null)) before.focus();
+    };
+  }, [open]);
+
+  // Keep the menu inside the window; a menu taller than the window scrolls. Measured in the menu's own
+  // CSS pixels, so the interface size (root zoom) does not push it off screen.
   useLayoutEffect(() => {
+    setPos(null);
     if (!menu || !ref.current) return;
-    const r = ref.current.getBoundingClientRect();
-    setPos({ x: Math.min(menu.x, window.innerWidth - r.width - 8), y: Math.min(menu.y, window.innerHeight - r.height - 8) });
+    const el = ref.current;
+    const r = el.getBoundingClientRect();
+    const z = el.offsetHeight > 0 ? r.height / el.offsetHeight : 1;
+    const maxHeight = Math.max(120, (window.innerHeight - 16) / z);
+    const h = Math.min(el.offsetHeight, maxHeight);
+    setPos({
+      x: Math.max(8, Math.min(menu.x, (window.innerWidth - r.width) / z - 8)),
+      y: Math.max(8, Math.min(menu.y, window.innerHeight / z - h - 8)),
+      maxHeight,
+    });
   }, [menu]);
 
   if (!menu) return null;
@@ -118,7 +148,23 @@ export function ContextMenu() {
   ];
 
   return (
-    <div ref={ref} className="menu ctx-menu" style={{ left: pos.x || menu.x, top: pos.y || menu.y }} role="menu" onContextMenu={(e) => e.preventDefault()}>
+    <div
+      ref={ref}
+      className="menu ctx-menu"
+      style={{ left: (pos ?? menu).x, top: (pos ?? menu).y, maxHeight: pos?.maxHeight, overflowY: "auto" }}
+      role="menu"
+      aria-label="Actions"
+      onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
+          e.preventDefault();
+          focusItem(ref.current, e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : e.key === "Home" ? "first" : "last");
+        } else if (e.key === "Tab") {
+          e.preventDefault();
+          st().set("contextMenu", null);
+        }
+      }}
+    >
       {groups.map((g, i) => (
         <div key={i} className="menu-group">
           {g.map((e) => (

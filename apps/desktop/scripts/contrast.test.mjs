@@ -93,6 +93,11 @@ for (const theme of themes) {
     check(theme, "--faint on --bg", "--faint", BG, theme.high ? 7 : 0, rows);
     check(theme, "--accent-ink on --accent", "--accent-ink", ["--accent"], theme.min.ink, rows);
     check(theme, "--accent on --bg", "--accent", BG, theme.min.accent, rows);
+    // Clay as small text sits only on bg-2 cards and dialogs (the inspector address), where --accent-2 is used.
+    check(theme, "--accent-2 on --bg-2", "--accent-2", ["--bg-2"], 4.5, rows);
+    // A chosen preference, an open toggle and the selected palette result are marked by a Clay border or bar
+    // against the selection fill (WCAG 1.4.11).
+    check(theme, "--accent on --bg-active", "--accent", ["--bg-active"], 3, rows);
     check(theme, "--line-strong on --bg", "--line-strong", BG, 3, rows);
     if (theme.high) {
       for (const fg of ["--line", "--line-2"]) check(theme, `${fg} on --bg`, fg, BG, 3, rows);

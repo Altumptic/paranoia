@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { kindLabel, memory, type FunctionMatch, type Unmatched } from "../engine/memory";
 import type { PseudoLine, Pseudocode, Token } from "../engine/types";
 import { useStore } from "../store";
+import { useModal } from "./useModal";
 
 const hex = (v: number) => `0x${v.toString(16)}`;
 const pct = (v: number) => (v > 0 && v < 0.01 ? "<1%" : `${(v * 100).toFixed(v >= 0.995 && v < 1 ? 1 : 0)}%`);
@@ -92,6 +93,8 @@ export function CompareDialog() {
   const [codes, setCodes] = useState<[Pseudocode | null, Pseudocode | null]>([null, null]);
   const [busy, setBusy] = useState(false);
   const close = () => useStore.getState().closeCompare();
+  const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, !!(compare?.report && session && info));
 
   useEffect(() => {
     if (!compare) return;
@@ -178,7 +181,7 @@ export function CompareDialog() {
 
   return (
     <div className="modal-veil cmp-veil" onMouseDown={close}>
-      <div className="modal cmp-modal" role="dialog" aria-modal="true" aria-label="Compare files" onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={ref} className="modal cmp-modal" role="dialog" aria-modal="true" aria-label="Compare files" onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-title">
           <span className="ellipsis">
             {info.file_name} ↔ {compare.name}
@@ -192,7 +195,7 @@ export function CompareDialog() {
 
         <div className="seg cmp-tabs">
           {tabs.map(([id, label, n]) => (
-            <button key={id} className={`seg-btn ${tab === id ? "on" : ""}`} onClick={() => (setTab(id), setSel(null))}>
+            <button key={id} className={`seg-btn ${tab === id ? "on" : ""}`} aria-pressed={tab === id} onClick={() => (setTab(id), setSel(null))}>
               <span className="ellipsis">{label}</span> <span className="muted">{n}</span>
             </button>
           ))}

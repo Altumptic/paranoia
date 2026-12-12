@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { CODE_SIZES, DEFAULTS, effectiveHighContrast, readPrefs, SCALES, savePrefs, type Prefs } from "../prefs";
 import { useStore } from "../store";
 import { useTheme, type ThemePref } from "../theme";
+import { useModal } from "./useModal";
 
 const THEMES: { id: ThemePref; label: string }[] = [
   { id: "system", label: "System" },
@@ -15,6 +16,8 @@ export function PreferencesDialog() {
   const open = useStore((s) => s.prefsOpen);
   const [theme, setTheme] = useTheme();
   const [prefs, setPrefs] = useState<Prefs>(readPrefs);
+  const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, open);
 
   useEffect(() => {
     if (!open) return;
@@ -31,13 +34,15 @@ export function PreferencesDialog() {
   };
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal prefs" role="dialog" aria-modal="true" aria-label="Preferences" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="modal-title">Preferences</div>
+      <div ref={ref} className="modal prefs" role="dialog" aria-modal="true" aria-labelledby="prefs-title" onMouseDown={(e) => e.stopPropagation()}>
+        <h2 className="modal-title" id="prefs-title">
+          Preferences
+        </h2>
         <div className="pref-row">
           <label id="pref-theme">Theme</label>
-          <div className="seg" role="radiogroup" aria-labelledby="pref-theme">
+          <div className="pref-seg" role="radiogroup" aria-labelledby="pref-theme">
             {THEMES.map((t) => (
-              <button key={t.id} role="radio" aria-checked={theme === t.id} className={`seg-btn${theme === t.id ? " on" : ""}`} onClick={() => setTheme(t.id)}>
+              <button key={t.id} role="radio" aria-checked={theme === t.id} className={`pref-seg-btn${theme === t.id ? " on" : ""}`} onClick={() => setTheme(t.id)}>
                 {t.label}
               </button>
             ))}
@@ -49,9 +54,9 @@ export function PreferencesDialog() {
         </div>
         <div className="pref-row">
           <label id="pref-size">Interface size</label>
-          <div className="seg" role="radiogroup" aria-labelledby="pref-size">
+          <div className="pref-seg" role="radiogroup" aria-labelledby="pref-size">
             {SCALES.map((s) => (
-              <button key={s} role="radio" aria-checked={prefs.scale === s} className={`seg-btn${prefs.scale === s ? " on" : ""}`} onClick={() => change({ ...prefs, scale: s })}>
+              <button key={s} role="radio" aria-checked={prefs.scale === s} className={`pref-seg-btn${prefs.scale === s ? " on" : ""}`} onClick={() => change({ ...prefs, scale: s })}>
                 {Math.round(s * 100)}%
               </button>
             ))}
@@ -59,9 +64,9 @@ export function PreferencesDialog() {
         </div>
         <div className="pref-row">
           <label id="pref-code">Pseudocode text size</label>
-          <div className="seg" role="radiogroup" aria-labelledby="pref-code">
+          <div className="pref-seg" role="radiogroup" aria-labelledby="pref-code">
             {CODE_SIZES.map((s) => (
-              <button key={s} role="radio" aria-checked={prefs.codeSize === s} className={`seg-btn${prefs.codeSize === s ? " on" : ""}`} onClick={() => change({ ...prefs, codeSize: s })}>
+              <button key={s} role="radio" aria-checked={prefs.codeSize === s} className={`pref-seg-btn${prefs.codeSize === s ? " on" : ""}`} onClick={() => change({ ...prefs, codeSize: s })}>
                 {s}
               </button>
             ))}

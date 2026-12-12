@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { desktop, type RawGuess, type RawOpen } from "../engine/client";
 import { useStore } from "../store";
+import { useModal } from "./useModal";
 
 /** CPUs a header-less image can be opened as (the names `paranoia --arch` takes). */
 const ARCHES: { id: string; label: string }[] = [
@@ -66,6 +67,8 @@ export function RawOpenDialog() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [target]);
+  const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, !!target);
 
   if (!target) return null;
   const hasAddresses = guess?.container != null;
@@ -85,8 +88,10 @@ export function RawOpenDialog() {
 
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal raw-modal" role="dialog" aria-modal="true" aria-label="Open firmware or raw image" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="modal-title">Open firmware or raw image</div>
+      <div ref={ref} className="modal raw-modal" role="dialog" aria-modal="true" aria-labelledby="raw-title" onMouseDown={(e) => e.stopPropagation()}>
+        <h2 className="modal-title" id="raw-title">
+          Open firmware or raw image
+        </h2>
         <p className="muted small">
           <span className="mono">{target.name}</span> has no PE, ELF or Mach-O header{guess?.container ? `; it is an ${guess.container} file` : ""}. A file like this cannot say which CPU it is for or
           {hasAddresses ? "" : " where it is loaded"}, so tell Paranoia.
