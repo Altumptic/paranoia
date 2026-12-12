@@ -33,7 +33,7 @@ When two things compete, they're done in this order:
 | RISC-V | ✅ | RV32/RV64 IMAFDC, compressed instructions |
 | MIPS | ✅ | 32/64-bit, both byte orders, delay slots. Not tested on a full binary yet |
 | PowerPC | ✅ | 32/64-bit, both byte orders, common AltiVec/VSX. No pseudocode |
-| Function discovery | ✅ | Entry, exports, symbols, `.pdata`, ELF `.eh_frame_hdr`, Mach-O `LC_FUNCTION_STARTS`, Go's function table. A stripped GNU `ls` goes from 18 functions to 446 with the unwind table (TODO-VERIFY: no test or document in this repository records these two numbers); a stripped Go program keeps all its functions and names |
+| Function discovery | ✅ | Entry, exports, symbols, `.pdata`, ELF `.eh_frame_hdr`, Mach-O `LC_FUNCTION_STARTS`, Go's function table. A stripped GNU `ls` goes from 18 functions to 446 with the unwind table (recorded in the CHANGELOG entry for function discovery from `.eh_frame_hdr`); a stripped Go program keeps all its functions and names |
 | Function memory | ✅ | Binary diff and a local knowledge base of named functions, with measured accuracy. Remembers the struct types its typed variables need. See [FUNCTION-MEMORY.md](FUNCTION-MEMORY.md) |
 | Switch tables | ✅ | Absolute, MSVC RVA and PIC relative tables |
 | Listing, graph, cross references | ✅ | |
@@ -48,7 +48,7 @@ When two things compete, they're done in this order:
 | Operand display (`H` `R` `B` `M`) | ✅ | Windows and POSIX enums applied to API arguments |
 | Local types, structs, enums | ✅ | C declarations; apply a struct to data |
 | Stack frames | ✅ | Same names as the pseudocode |
-| API prototypes | ✅ | 365 entries in `crates/paranoia-core/src/protos.rs`: WinAPI, libc, POSIX and bionic, Apple and Android APIs (counted in the source) |
+| API prototypes | ✅ | 366 entries in `crates/paranoia-core/src/protos.rs`: WinAPI, libc, POSIX and bionic, Apple and Android APIs (counted in the source) |
 | FLIRT signatures | ✅ | IDA `.sig` (v5–10) and `.pat`; writes `.pat`. Referenced-function checks not used yet |
 | Ready-made signatures | ✅ | MSVC x64 static CRT (4 664), Rust std (580) and musl libc (1 023) packs built in, ≥99 % precision when measured on independent builds; Go names come from the pclntab. See [SIGNATURES.md](SIGNATURES.md) |
 | Benchmark | ✅ | Reproducible comparison with Ghidra on real binaries: coverage, naming, call-name agreement, time. Raw JSON and the failures are included. See [BENCHMARK.md](BENCHMARK.md) |
