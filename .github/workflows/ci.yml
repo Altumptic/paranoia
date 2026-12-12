@@ -125,6 +125,10 @@ jobs:
       - name: Accessibility lint (static)
         working-directory: apps/desktop
         run: node --test scripts/a11y-lint.test.mjs
+      # Bundle size budget and remote-URL gate on the build above (apps/desktop/budgets.json).
+      - name: Bundle size budget
+        working-directory: apps/desktop
+        run: node scripts/size-budget.mjs
       # README screenshots of the current interface, from the browser build with /usr/bin/gzip as the sample
       # (scripts/screenshots.cjs). Only when the workflow is started by hand; the PNGs are an artifact to review
       # and commit, never committed by CI.
