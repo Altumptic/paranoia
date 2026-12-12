@@ -1,0 +1,25 @@
+Draft, not posted.
+
+# X thread
+
+Re-check before posting: character limits for the account type, the release link, the numbers against [docs/VERIFICATION.md](../../VERIFICATION.md), the x86 sentence against PR #64. Note that a link card may fetch the repository's preview image; the social preview is an owner action in [checklist.md](../checklist.md).
+
+1/ Paranoia is an open-source reverse-engineering tool for PE, ELF and Mach-O. It runs on your machine, has no telemetry, and does not upload samples. Early release. github.com/Altumptic/paranoia
+
+2/ Decompiler output can look right and compute something else. So we run it: random functions go to QEMU (Thumb-2, AArch64) or the real CPU (x86-64), and the generated C is executed and compared.
+
+3/ Results from docs/VERIFICATION.md. Thumb-2: 40 000 random functions agree. AArch64: 60 000 agree. x86-64 line-based view: 19 % of 3 000. x86-64 C-SSA view: 99.6 %.
+
+4/ Read those with the limits: the functions are random leaf functions with a limited instruction set. No calls, no floating point. They say little about compiled programs. The x86 check is not in CI yet.
+
+5/ Also in the repo: function memory (names, comments and types you set are recognised in the next file, from a local database) and a benchmark against Ghidra 12.2 on 13 binaries with failures listed. Ghidra is ahead on some of them.
+
+6/ What we do not claim: no independent audit, not IDA or Ghidra parity, Windows builds not Authenticode-signed, macOS builds not notarised. Checksums are Sigstore-signed; commands in docs/VERIFY.md.
+
+## Sources
+
+- [../../VERIFICATION.md](../../VERIFICATION.md)
+- [../../BENCHMARK.md](../../BENCHMARK.md)
+- [../../FUNCTION-MEMORY.md](../../FUNCTION-MEMORY.md)
+- [../../VERIFY.md](../../VERIFY.md)
+- [../../PSB.md](../../PSB.md)
