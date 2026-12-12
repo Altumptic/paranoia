@@ -45,12 +45,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Build the CLI
         run: cargo build --release --locked -p paranoia-cli
-      - name: Regenerate the MSVC pack (TEMPORARY)
-        run: Copy-Item sigs "$env:RUNNER_TEMP\sigs-out" -Recurse; node scripts/build-sigpack.mjs msvc --out "$env:RUNNER_TEMP\sigs-out" --work "$env:RUNNER_TEMP\sigpack-work"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: sigs-msvc
-          path: ${{ runner.temp }}/sigs-out
       - name: Rebuild the MSVC pack and check the committed one
         run: node scripts/build-sigpack.mjs msvc --check --work "$env:RUNNER_TEMP\sigpack-work"
       - name: Go on Windows needs no signature pack (pclntab check)
