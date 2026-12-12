@@ -1217,7 +1217,7 @@ fn arm64_types_flow_from_caller_to_callee() {
 /// `goto` has its label, and every label that is left is jumped to.
 #[test]
 fn c_ssa_structure_is_well_formed_on_real_code() {
-    let (mut n, mut with_else, mut with_switch, mut line_switch) = (0usize, 0usize, 0usize, 0usize);
+    let (mut n, mut with_else, mut with_switch, mut line_switch, mut inline_case) = (0usize, 0usize, 0usize, 0usize, 0usize);
     let mut files = 0;
     for path in
         ["C:/Windows/System32/notepad.exe", "C:/Windows/System32/msvcrt.dll", "C:/Windows/System32/ucrtbase.dll", "/bin/ls", "/usr/bin/ls"]
@@ -1237,7 +1237,8 @@ fn c_ssa_structure_is_well_formed_on_real_code() {
             let text = t.join("\n");
             let depth: i64 = t.iter().map(|l| l.matches('{').count() as i64 - l.matches('}').count() as i64).sum();
             assert_eq!(depth, 0, "{path} {va:#x}: unbalanced\n{text}");
-            let labels: Vec<&str> = t.iter().filter_map(|l| l.strip_suffix(':')).collect();
+            // `case N:` ends with a colon too, but it is not a label this check is about.
+            let labels: Vec<&str> = t.iter().filter_map(|l| l.strip_suffix(':')).filter(|l| l.starts_with("loc_")).collect();
             for l in &t {
                 if let Some(target) = l.trim_start().split("goto ").nth(1).map(|r| r.trim_end_matches(';')) {
                     assert!(!target.starts_with("loc_") || labels.contains(&target), "{path} {va:#x}: goto {target} without label\n{text}");
@@ -1253,6 +1254,9 @@ fn c_ssa_structure_is_well_formed_on_real_code() {
             with_else += t.iter().any(|l| l.contains("} else {")) as usize;
             let has_switch = t.iter().any(|l| l.trim_start().starts_with("switch ("));
             with_switch += has_switch as usize;
+            if has_switch && t.iter().any(|l| l.trim_start().starts_with("case ") && !l.contains("goto loc_")) {
+                inline_case += 1;
+            }
             // Whatever the line-based pseudocode finds a table for, C·SSA must find too.
             if bin.pseudocode(va).is_some_and(|p| p.lines.iter().any(|l| l.tokens.first().is_some_and(|k| k.t == "switch"))) {
                 line_switch += 1;
@@ -1263,5 +1267,7 @@ fn c_ssa_structure_is_well_formed_on_real_code() {
     if files == 0 {
         return;
     }
-    eprintln!("C·SSA: {n} functions well formed, {with_else} with an else, {with_switch} with a switch ({line_switch} have one in the line-based pseudocode)");
+    eprintln!(
+        "C·SSA: {n} functions well formed, {with_else} with an else, {with_switch} with a switch ({line_switch} have one in the line-based pseudocode), {inline_case} with a case body inlined"
+    );
 }

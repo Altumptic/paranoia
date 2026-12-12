@@ -8,8 +8,9 @@
 //!   arithmetic on a value).
 //! * **Calls** receive the argument registers set before them (64-bit) or the values pushed for
 //!   them (32-bit); a value used once, in the same block, is written in place of its variable.
-//! * **Structure**: labels and gotos first, then forward `if (…) goto L;` regions become `if` blocks
-//!   and the existing passes recover `do`/`while`/`for` loops.
+//! * **Structure**: labels and gotos first, then forward `if (…) goto L;` regions become `if` blocks,
+//!   the blocks a jump table's cases name move inside their `case`s, and the existing passes recover
+//!   `do`/`while`/`for` loops.
 
 use std::collections::{HashMap, HashSet};
 
@@ -1401,6 +1402,10 @@ impl SsaFunction {
             }
         }
 
+        // A switch's cases only jump to blocks; move those blocks inside the cases first, so the
+        // `if` / loop passes below can structure them as ordinary code.
+        structure_switch_cases(&mut out);
+
         // `if` / `else` nest, so structuring runs until nothing changes more.
         for _ in 0..8 {
             let before = out.len();
@@ -1730,6 +1735,146 @@ fn structure_do_while(lines: &mut [PseudoLine]) {
     }
 }
 
+/// One `case` group and the block its `goto` names.
+struct CaseGroup {
+    /// `case N:` (one line may hold several cases with one target), without the `goto`.
+    head: Vec<Token>,
+    /// The line as emitted, for a group that keeps its `goto`.
+    original: Vec<Token>,
+    target: String,
+    address: Option<u64>,
+}
+
+/// A label at the function's own level (structuring indents the labels it moves).
+fn top_label(l: &PseudoLine) -> Option<&str> {
+    (is_label(l) && l.indent == 0).then(|| l.tokens[0].t.as_str())
+}
+
+/// A block that moves into a `case`: its label, the label's line and the end of its body.
+type CaseBlock = (String, usize, usize);
+
+/// The switch at `head` when its cases are plain `goto loc_…;` lines and the blocks those gotos
+/// name form a run directly after it, with no other jump into any of them. Returns the run's
+/// blocks; cases whose blocks are elsewhere keep their `goto`.
+fn switch_cases(lines: &[PseudoLine], head: usize) -> Option<(usize, Vec<CaseGroup>, Vec<CaseBlock>)> {
+    let h = &lines[head];
+    if h.indent != 1 || !h.tokens.first().is_some_and(|t| t.k == TokenKind::Keyword && t.t == "switch") {
+        return None;
+    }
+    if !h.tokens.last().is_some_and(|t| t.t.ends_with('{')) {
+        return None;
+    }
+    let close = (head + 1..lines.len()).find(|&k| lines[k].indent == 1 && is_close(&lines[k]))?;
+    let mut groups: Vec<CaseGroup> = Vec::new();
+    for l in &lines[head + 1..close] {
+        if l.indent != 2 || !l.tokens.first().is_some_and(|t| t.k == TokenKind::Keyword && t.t == "case") {
+            return None;
+        }
+        let g = l.tokens.iter().position(|t| t.k == TokenKind::Keyword && t.t == "goto")?;
+        let rest: Vec<&Token> = l.tokens[g + 1..].iter().filter(|t| !t.t.trim().is_empty()).collect();
+        if rest.len() != 2 || rest[0].k != TokenKind::Symbol || !rest[0].t.starts_with("loc_") || rest[1].t != ";" {
+            return None;
+        }
+        let target = rest[0].t.clone();
+        let mut case_head = l.tokens[..g].to_vec();
+        while case_head.last().is_some_and(|t| t.t.trim().is_empty()) {
+            case_head.pop();
+        }
+        if case_head.is_empty() {
+            return None;
+        }
+        groups.push(CaseGroup { head: case_head, original: l.tokens.clone(), target, address: l.address });
+    }
+    if groups.is_empty() {
+        return None;
+    }
+    // The run of case blocks starts right after the switch and stops at the first label that is
+    // not a case target (or at code).
+    let first = close + 1;
+    let first_name = top_label(lines.get(first)?)?;
+    if !groups.iter().any(|g| g.target == first_name) {
+        return None;
+    }
+    let mut blocks: Vec<CaseBlock> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut k = first;
+    while let Some(name) = top_label(&lines[k]) {
+        if !groups.iter().any(|g| g.target == name) || !seen.insert(name.to_string()) {
+            break;
+        }
+        let mut end = k + 1;
+        while end < lines.len() && lines[end].indent != 0 {
+            end += 1;
+        }
+        blocks.push((name.to_string(), k, end));
+        if end >= lines.len() || top_label(&lines[end]).is_none() {
+            break;
+        }
+        k = end;
+    }
+    if blocks.is_empty() {
+        return None;
+    }
+    let region_end = blocks.last()?.2;
+    // Nothing outside the switch's own cases may jump into a block that moves inside it.
+    let moved: HashSet<&str> = blocks.iter().map(|b| b.0.as_str()).collect();
+    for (k, l) in lines.iter().enumerate() {
+        if (k > head && k < close) || (k >= first && k < region_end) {
+            continue;
+        }
+        if goto_target(l).is_some_and(|t| moved.contains(t)) {
+            return None;
+        }
+    }
+    Some((close, groups, blocks))
+}
+
+/// `switch (x) { case 0: goto loc_200; … } loc_200: BODY` → `switch (x) { case 0: BODY }`.
+/// Only the blocks in the run right after the switch move; a case whose block is elsewhere keeps
+/// its `goto`. The blocks keep their order, so fall-through between them, out of the last one and
+/// jumps to labels outside the switch all behave as before. A label another block jumps to stays.
+fn structure_switch_cases(lines: &mut Vec<PseudoLine>) {
+    let mut guard = 0;
+    while guard < 10_000 {
+        guard += 1;
+        let Some((head, close, groups, blocks)) = (0..lines.len()).find_map(|i| switch_cases(lines, i).map(|(c, g, b)| (i, c, g, b)))
+        else {
+            return;
+        };
+        let region_end = blocks.last().map_or(close + 1, |b| b.2);
+        let moved_names: HashSet<&str> = blocks.iter().map(|b| b.0.as_str()).collect();
+        let mut body: Vec<PseudoLine> = Vec::new();
+        for g in &groups {
+            if !moved_names.contains(g.target.as_str()) {
+                body.push(line(2, g.address, g.original.clone()));
+            }
+        }
+        for (n, (name, label, end)) in blocks.iter().enumerate() {
+            let group = groups.iter().find(|g| g.target == *name).expect("switch_cases checked the targets");
+            body.push(line(2, group.address, group.head.clone()));
+            let used = blocks.iter().any(|(_, l, e)| (*l..*e).any(|k| goto_target(&lines[k]) == Some(name.as_str())));
+            if used {
+                body.push(line(2, lines[*label].address, lines[*label].tokens.clone()));
+            }
+            for l in &lines[*label + 1..*end] {
+                let mut l = l.clone();
+                l.indent += 2;
+                body.push(l);
+            }
+            // A `case` at the end of the switch must be followed by a statement.
+            if *end == *label + 1 && n + 1 == blocks.len() {
+                body.push(line(2, None, vec![tok("break", TokenKind::Keyword), tok(";", TokenKind::Punct)]));
+            }
+        }
+        let mut out = Vec::with_capacity(lines.len() + body.len());
+        out.extend_from_slice(&lines[..=head]);
+        out.extend(body);
+        out.push(lines[close].clone());
+        out.extend_from_slice(&lines[region_end..]);
+        *lines = out;
+    }
+}
+
 fn drop_unused_labels(lines: &mut Vec<PseudoLine>) {
     let targets: HashSet<String> = lines.iter().filter_map(|l| goto_target(l).map(str::to_string)).collect();
     lines.retain(|l| !is_label(l) || targets.contains(&l.tokens[0].t));
@@ -1922,12 +2067,55 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(text.contains("switch (v1) {") || text.contains("switch (a1) {"), "the switch is on the index: {text}");
+        assert!(text.contains("case 0: case 2:") && text.contains("case 1:"), "cases with one target share a line: {text}");
+        let (c0, r1, c1, r2) = (text.find("case 0: case 2:"), text.find("return 1;"), text.find("case 1:"), text.find("return 2;"));
         assert!(
-            text.contains("case 0: case 2: goto loc_200;") && text.contains("case 1: goto loc_240;"),
-            "cases with one target share a line: {text}"
+            c0.is_some() && r1.is_some() && c1.is_some() && r2.is_some() && c0 < r1 && r1 < c1 && c1 < r2,
+            "each body sits inside its case, with no goto: {text}"
         );
-        assert!(text.contains("loc_200:") && text.contains("loc_240:"), "the case labels survive: {text}");
-        assert!(!text.contains("goto *"), "no indirect goto is left: {text}");
+        assert!(!text.contains("goto") && !text.contains("loc_"), "the blocks moved inside the cases: {text}");
+        let mut depth = 0i32;
+        for l in text.lines() {
+            depth += l.matches('{').count() as i32 - l.matches('}').count() as i32;
+            assert!(depth >= 0, "{text}");
+        }
+        assert_eq!(depth, 0, "braces balance: {text}");
+    }
+
+    #[test]
+    fn a_case_body_that_jumps_to_a_shared_tail_keeps_the_goto() {
+        // switch: case 0 sets edx = 1, case 1 sets edx = 2, both jump to the common tail.
+        let b = func(
+            64,
+            &[
+                (0x100, &["mov eax, ecx", "jmp qword ptr [rax*8+0x2000]"], &[(0x200, EdgeKind::Case), (0x240, EdgeKind::Case)]),
+                (0x200, &["mov edx, 1", "jmp 0x260"], &[(0x260, EdgeKind::Uncond)]),
+                (0x240, &["mov edx, 2", "jmp 0x260"], &[(0x260, EdgeKind::Uncond)]),
+                (0x260, &["mov eax, edx", "ret"], &[]),
+            ],
+        );
+        let jmp = b[&0x100].0.last().unwrap().ip();
+        let index = std::collections::HashMap::from([(jmp, Register::RAX)]);
+        use Register as R;
+        let s = super::super::build_switches(0x100, &b, 64, &[R::RAX, R::RCX, R::RDX], &[R::RCX, R::RDX], &index);
+        let names = |_: u64| None;
+        let switches = std::collections::HashMap::from([(jmp, vec![0x200, 0x240])]);
+        let o = COptions { name: "f", entry: 0x100, returns: true, args: vec![1, 2], names: &names, switches };
+        let text = s
+            .to_c(&o)
+            .iter()
+            .map(|l| format!("{}{}", "  ".repeat(l.indent as usize), l.tokens.iter().map(|t| t.t.as_str()).collect::<String>()))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text.contains("switch (v1)"), "{text}");
+        assert!(!text.contains("case 0: goto") && !text.contains("case 1: goto"), "the bodies moved into the cases: {text}");
+        assert!(text.contains("goto loc_260;"), "the first case still jumps to the tail: {text}");
+        assert!(text.contains("\nloc_260:"), "the tail stays outside the switch: {text}");
+        let (c1, close, tail) = (text.find("case 1:"), text.find("\n  }"), text.find("\nloc_260:"));
+        assert!(
+            c1.is_some() && close.is_some() && tail.is_some() && c1 < close && close < tail,
+            "the last body falls out of the switch into the tail: {text}"
+        );
         let mut depth = 0i32;
         for l in text.lines() {
             depth += l.matches('{').count() as i32 - l.matches('}').count() as i32;

@@ -303,8 +303,9 @@ Be suspicious of these numbers in exactly these ways:
    sampled functions against source where available) is future work.
 7. **Default settings only.** No decompiler options were tuned for either tool;
    a Ghidra user could load PDBs, set prototypes or use a different
-   simplification style, and Paranoia was measured with its default line-based
-   pseudocode, not the SSA-based C view (`--from-ssa`). Results may change with
+   simplification style, and Paranoia was measured with its line-based
+   pseudocode API (which was the app's default when the run was made; the app
+   now opens C·SSA, the SSA-based C view, first). Results may change with
    non-default settings.
 8. **Time is contaminated.** The machine was shared, analysis and decompilation
    ran with several binaries in flight (Paranoia `--jobs 6`, Ghidra `--jobs 3`),

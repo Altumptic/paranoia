@@ -25,13 +25,13 @@ export function PseudocodeView() {
   const st = useStore.getState;
   const [code, setCode] = useState<Pseudocode | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "none">("loading");
-  // C-like pseudocode or the SSA form of the same function.
+  // C generated from the SSA form (the default), the line-based C view, or the SSA form itself.
   const [mode, setMode] = useState<"c" | "cssa" | "ssa">(() => {
     try {
       const m = localStorage.getItem("paranoia.pseudo.mode");
-      return m === "ssa" || m === "cssa" ? m : "c";
+      return m === "ssa" || m === "cssa" || m === "c" ? m : "cssa";
     } catch {
-      return "c";
+      return "cssa";
     }
   });
   const fetchView = (va: number) => (mode === "ssa" ? session.ssa(va) : mode === "cssa" ? session.pseudocodeFromSsa(va) : session.pseudocode(va));
@@ -152,8 +152,8 @@ export function PseudocodeView() {
                 m === "ssa"
                   ? "SSA form: phi nodes, one definition per value, constants and dead code"
                   : m === "cssa"
-                    ? "C generated from the SSA form. On random x86-64 functions it agrees with the processor far more often than the C view (docs/VERIFICATION.md); it shows more casts and has no user types or struct members yet"
-                    : "C-like pseudocode built line by line. On x86 it can compute something else than the code does when 32-bit values or partial registers are involved: check the listing, or try C·SSA"
+                    ? "C generated from the SSA form (the default). On random x86-64 functions it agrees with the processor far more often than the C view (docs/VERIFICATION.md)"
+                    : "C-like pseudocode built line by line. On x86 it can compute something else than the code does when 32-bit values or partial registers are involved: check the listing, or use C·SSA"
               }
               onClick={() => {
                 if (m === mode) return;
@@ -186,7 +186,7 @@ export function PseudocodeView() {
             if (e.key === "Tab" || e.key === "F5") {
               e.preventDefault();
               st().set("centerTab", "disasm");
-            } else if ((e.key === "n" || e.key === "N") && mode === "c" && highlight && isVar(highlight)) {
+            } else if ((e.key === "n" || e.key === "N") && mode !== "ssa" && highlight && isVar(highlight)) {
               // A variable is selected: rename it; otherwise N renames the function.
               e.preventDefault();
               renameVar(highlight);

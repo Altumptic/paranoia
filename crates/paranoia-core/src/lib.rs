@@ -177,6 +177,9 @@ pub struct Binary {
     /// Struct / union / enum definitions carried by DWARF, merged into the annotations
     /// once analysis starts (user-defined types with the same name win).
     debug_types: TypeLibrary,
+    /// Function prototypes carried by DWARF, by address: the return type and the parameter names
+    /// and types shown in the pseudocode signature (a user-set prototype wins).
+    debug_protos: HashMap<u64, crate::user_proto::Proto>,
     import_slots: HashMap<u64, usize>,
     /// Names from symbols and exports, by address.
     static_names: HashMap<u64, String>,
@@ -328,6 +331,7 @@ impl Binary {
         let mut seeds = loaded.seeds;
         let mut source = SourceLines::default();
         let mut debug_types = TypeLibrary::default();
+        let mut debug_protos = HashMap::new();
         if let Some(d) = dwarf::load(data, &info.sections, info.endian == Endian::Big) {
             let executable = |va: u64| ranges.iter().any(|r| r.perms.x && va >= r.vaddr && va < r.vaddr + r.vsize);
             let known: HashSet<u64> = seeds.iter().map(|s| s.address).collect();
@@ -348,16 +352,18 @@ impl Binary {
             info.headers.push(KeyValue {
                 key: "Debug info".into(),
                 value: format!(
-                    "DWARF: {} compile units, {} functions ({} new), {} globals, {} source files",
+                    "DWARF: {} compile units, {} functions ({} new), {} globals, {} source files, {} prototypes",
                     d.units,
                     d.functions.len(),
                     added,
                     d.globals.len(),
-                    d.files.len()
+                    d.files.len(),
+                    d.protos.len()
                 ),
             });
             source = SourceLines { files: d.files, lines: d.lines };
             debug_types = d.types;
+            debug_protos = d.protos;
         }
 
         // Go: the runtime's function table survives stripping and gives every function with its name.
@@ -402,6 +408,7 @@ impl Binary {
             seeds,
             source,
             debug_types,
+            debug_protos,
             import_slots,
             static_names,
             analysis: None,

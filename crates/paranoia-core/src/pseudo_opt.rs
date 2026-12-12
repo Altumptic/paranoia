@@ -474,7 +474,7 @@ fn drop_dead_results(lines: &mut [PseudoLine], volatile: &[&str]) {
 }
 
 /// Numbers passed to known APIs become symbolic constants.
-fn symbolize_args(bin: &crate::Binary, lines: &mut [PseudoLine]) {
+pub(crate) fn symbolize_args(bin: &crate::Binary, lines: &mut [PseudoLine]) {
     for l in lines.iter_mut() {
         let Some(c) = call_at(l) else { continue };
         let name = l.tokens[c].t.clone();

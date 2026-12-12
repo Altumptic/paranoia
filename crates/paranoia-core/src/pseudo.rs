@@ -615,13 +615,20 @@ impl Binary {
         let index = self.function_index_containing(va)?;
         let f = &a.functions[index];
         let name = self.function_name(f);
+        let proto = self.user_proto(f.address);
         if self.info.arch == Arch::Arm64 {
-            let lines = self.a64_c(index, &name)?;
+            let mut lines = self.a64_c(index, &name)?;
+            let proto = proto.filter(|p| p.fits(Self::signature_params(&lines)));
+            self.apply_user_view(&mut lines, f.address, proto.as_ref());
             return Some(Pseudocode { address: f.address, name, lines, note: None });
         }
         if self.info.arch == Arch::Thumb {
             return Some(match self.thumb_c(index, &name) {
-                Some(lines) => Pseudocode { address: f.address, name, lines, note: None },
+                Some(mut lines) => {
+                    let proto = proto.filter(|p| p.fits(Self::signature_params(&lines)));
+                    self.apply_user_view(&mut lines, f.address, proto.as_ref());
+                    Pseudocode { address: f.address, name, lines, note: None }
+                }
                 None => Pseudocode {
                     address: f.address,
                     name,
@@ -668,7 +675,9 @@ impl Binary {
             names: &lookup,
             switches,
         };
-        let lines = s.to_c(&o);
+        let mut lines = s.to_c(&o);
+        let proto = proto.filter(|p| p.fits(Self::signature_params(&lines)));
+        self.apply_user_view(&mut lines, f.address, proto.as_ref());
         Some(Pseudocode { address: f.address, name, lines, note: None })
     }
 
@@ -705,9 +714,44 @@ impl Binary {
         (targets, index)
     }
 
-    /// The prototype the user set for the function at `va`, parsed.
+    /// How many argument registers the generated signature lists (`a1`, `a2`, …).
+    fn signature_params(lines: &[PseudoLine]) -> usize {
+        lines.first().map_or(0, |l| l.tokens.iter().filter(|t| t.k == TokenKind::Register).count())
+    }
+
+    /// The prototype for the function at `va`: the user's own when set, otherwise the one the
+    /// debug info carries (DWARF formal parameters and return type).
     fn user_proto(&self, va: u64) -> Option<crate::user_proto::Proto> {
-        self.annotations.protos.get(&va).and_then(|t| crate::user_proto::parse(t).ok())
+        if let Some(t) = self.annotations.protos.get(&va) {
+            return crate::user_proto::parse(t).ok();
+        }
+        self.debug_protos.get(&va).cloned()
+    }
+
+    /// Applies the user's view of a function to lines from either generator: the prototype (types
+    /// and names of the parameters), types set with `Y` (with `->field` access), variable names and
+    /// the symbolic names of API constants.
+    fn apply_user_view(&self, lines: &mut Vec<PseudoLine>, f_addr: u64, proto: Option<&crate::user_proto::Proto>) {
+        let mut user = self.annotations.var_types.get(&f_addr).cloned().unwrap_or_default();
+        if let Some(p) = proto {
+            for (k, v) in p.types() {
+                user.entry(k).or_insert(v);
+            }
+        }
+        if !user.is_empty() {
+            // The C·SSA printer emits `)` inside a punctuation token and `int ` as one keyword;
+            // the struct pass expects each parenthesis and each type/name pair split.
+            crate::pseudo_structs::split_for_types(lines);
+            let view = self.type_view();
+            crate::pseudo_structs::member_access(lines, &view, &user);
+        }
+        if let Some(p) = proto {
+            crate::user_proto::apply(lines, p);
+        }
+        if let Some(names) = self.var_names_with_proto(f_addr, proto) {
+            crate::pseudo_types::apply_var_names(lines, &names);
+        }
+        crate::pseudo_opt::symbolize_args(self, lines);
     }
 
     /// Variable names for the function: the parameter names from its prototype, under the names
@@ -804,6 +848,7 @@ impl Binary {
             if let Some(names) = self.var_names_with_proto(f_addr, proto.as_ref()) {
                 crate::pseudo_types::apply_var_names(&mut lines, &names);
             }
+            crate::pseudo_opt::symbolize_args(self, &mut lines);
             return Some(Pseudocode {
                 address: f_addr,
                 name,
@@ -1947,6 +1992,29 @@ fn switch_lines(ctx: &Ctx<'_>, insns: &[Ins], jmp: &Ins, indent: u8) -> Option<V
 
 #[cfg(test)]
 mod tests {
+    /// C·SSA applies what the user set: the prototype types and names the parameters, and a
+    /// struct pointer turns the raw load into `->field`.
+    #[test]
+    fn c_ssa_applies_a_user_prototype_and_struct_members() {
+        use crate::firmware::RawOptions;
+        let mut code = Vec::new();
+        let mut ip = 0x1000u64;
+        for text in ["push rbp", "mov rbp, rsp", "mov eax, dword ptr [rdi+4]", "add eax, 1", "pop rbp", "ret"] {
+            let bytes = crate::asm_x86::assemble(text, ip, 64).unwrap_or_else(|e| panic!("{text}: {e}"));
+            ip += bytes.len() as u64;
+            code.extend_from_slice(&bytes);
+        }
+        let mut b = crate::Binary::load_raw("raw.bin", code, &RawOptions::for_arch("x86-64", 0x1000).unwrap()).unwrap();
+        b.analyze();
+        b.set_types("struct MY_STRUCT { int x; int y; };").unwrap();
+        b.set_prototype(0x1000, "int f(struct MY_STRUCT *s)").unwrap();
+        let p = b.pseudocode_from_ssa(0x1000).unwrap();
+        let text: String = p.lines.iter().map(|l| l.tokens.iter().map(|t| t.t.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n");
+        assert!(text.contains("struct MY_STRUCT *") && text.contains(" s)"), "the prototype types and names the parameter: {text}");
+        assert!(text.contains("s->y"), "the load is a struct member: {text}");
+        assert!(!text.contains("a1 + 4"), "no raw parameter arithmetic is left: {text}");
+    }
+
     #[test]
     fn negate_roundtrip() {
         use iced_x86::ConditionCode::*;

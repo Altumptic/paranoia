@@ -26,6 +26,8 @@ pub(crate) struct Proto {
     pub conv: Option<String>,
     pub params: Vec<Param>,
     pub variadic: bool,
+    /// True for a prototype read from DWARF, false for one the user set.
+    pub from_debug: bool,
 }
 
 /// Calling-convention words, spelled as the signature prints them (`WINAPI` is `__stdcall`).
@@ -185,10 +187,17 @@ pub(crate) fn parse(text: &str) -> Result<Proto, String> {
             }
         }
     }
-    Ok(Proto { ret: join_type(&ret_words), conv, params, variadic })
+    Ok(Proto { ret: join_type(&ret_words), conv, params, variadic, from_debug: false })
 }
 
 impl Proto {
+    /// Whether the prototype maps one parameter per argument register. Go splits a struct, string
+    /// or slice over several registers, so its logical parameters do not line up with `a1`, `a2`, …
+    /// and its prototypes are applied only when the counts agree.
+    pub fn fits(&self, generated_params: usize) -> bool {
+        !self.from_debug || self.params.len() >= generated_params
+    }
+
     /// Types by generated parameter name (`a1`, `a2`, …), for struct member access.
     pub fn types(&self) -> BTreeMap<String, String> {
         self.params.iter().enumerate().map(|(i, p)| (format!("a{}", i + 1), p.ty.clone())).collect()
