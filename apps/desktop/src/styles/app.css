@@ -1,7 +1,10 @@
-/* Paranoia design tokens + base styles. Dark "deep sea" theme by default. */
+/* Paranoia design tokens + base styles. The only file that may hold colour values (scripts/colors.test.mjs).
 
-/* Light "ivory" theme is the base; "warm graphite" dark follows the OS
-   unless the user picks a theme (html[data-theme]). */
+   Light "ivory" theme is the base; "warm graphite" dark follows the OS unless the user picks a theme
+   (html[data-theme]). Every text token, syntax colour and status colour reaches 4.5:1 on the surfaces it
+   is drawn on (bg-0..bg-3, hover, the selected row), --line-strong, --edge-fall and --kraft reach 3:1;
+   --line and --line-2 are decorative separators. scripts/contrast.test.mjs measures all of it.
+   See docs/BRAND.md for the tables. */
 :root {
   --bg-0: #faf9f5;
   --bg-1: #f5f4ee;
@@ -12,53 +15,67 @@
   --bg-active: #f5e6dd;
   --line: #e6e3d8;
   --line-2: #ddd9cc;
-  --line-strong: #c9c4b4;
+  --line-strong: #888374;
   --text: #1f1e1d;
   --text-2: #4d4c48;
   --muted: #66645d;
-  --faint: #aeaba1;
-  --accent: #c96442;
-  --accent-2: #b4552f;
+  --faint: #69665d;
+  --accent: #aa4826;
+  --accent-2: #993915;
   --accent-ink: #ffffff;
-  --warn: #b7791f;
-  --danger: #c0392b;
-  --info: #3a6ea5;
-  --lib: #2f7f96;
-  --violet: #7a5aa6;
-  --ok: #4f8a5b;
-  --fmt-pe: #3a6ea5;
-  --fmt-elf: #a0632a;
-  --fmt-macho: #7a5aa6;
-  --edge-true: #4f8a5b;
-  --edge-false: #c0392b;
-  --edge-uncond: #3a6ea5;
-  --edge-fall: #a9a59a;
-  --syn-addr: #9b988e;
-  --syn-bytes: #b8b4a8;
+  --warn: #915b00;
+  --danger: #a91f1d;
+  --info: #366aa0;
+  --lib: #1d7087;
+  --violet: #7757a3;
+  --ok: #387345;
+  --fmt-pe: #366aa0;
+  --fmt-elf: #95591f;
+  --fmt-macho: #7757a3;
+  --edge-true: #387345;
+  --edge-false: #a91f1d;
+  --edge-uncond: #366aa0;
+  --edge-fall: #878378;
+  --syn-addr: #68665c;
+  --syn-bytes: #69665b;
   --syn-mnem: #1f1e1d;
-  --syn-call: #c0552f;
-  --syn-jump: #9a6512;
-  --syn-ret: #b42c2c;
+  --syn-call: #ae451d;
+  --syn-jump: #8f5b00;
+  --syn-ret: #a91f1d;
   --syn-reg: #2f5f94;
-  --syn-num: #9a4d1f;
+  --syn-num: #96422d;
   --syn-sym: #1f6b5c;
-  --syn-kw: #7d7b74;
-  --syn-punct: #8c897f;
-  --syn-comment: #8c897f;
-  --syn-user-comment: #9a6512;
-  --syn-label: #c96442;
-  --syn-string: #7a5a12;
+  --syn-kw: #68665f;
+  --syn-punct: #69665c;
+  --syn-comment: #69665c;
+  --syn-user-comment: #7854a7;
+  --syn-label: #aa4826;
+  --syn-string: #684900;
   --veil: #1f1e1d;
-  --shadow-color: #4a3f2c;
   color-scheme: light;
-  --kraft: #d4a27f;
+  --kraft: #a87957;
   --accent-soft: color-mix(in srgb, var(--accent) 11%, transparent);
   --radius: 10px;
   --radius-sm: 6px;
-  --shadow: none;
   --font-ui: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-serif: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  /* Type scale (docs/BRAND.md). 10.5px is the floor for any text. */
+  --fs-2xs: 10.5px;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-code: 12.5px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 20px;
+  --fs-display: 28px;
+  --fs-hero: 44px;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --lh-ui: 1.45;
+  --lh-code: 1.6;
   --row-h: 22px;
 }
 
@@ -73,16 +90,16 @@
     --bg-active: #3e322b;
     --line: #3a3936;
     --line-2: #44433f;
-    --line-strong: #5a5853;
+    --line-strong: #84827c;
     --text: #f5f4ee;
     --text-2: #c3c1b8;
     --muted: #a6a49b;
-    --faint: #6c6a63;
-    --accent: #d97757;
-    --accent-2: #e08a6d;
+    --faint: #a09e96;
+    --accent: #f08c6b;
+    --accent-2: #ff9c7a;
     --accent-ink: #1f1e1d;
     --warn: #e0a95a;
-    --danger: #ec7b6f;
+    --danger: #ff9da4;
     --info: #86aedb;
     --lib: #6cc0d6;
     --violet: #b9a0de;
@@ -91,26 +108,26 @@
     --fmt-elf: #e0a95a;
     --fmt-macho: #b9a0de;
     --edge-true: #86bf8f;
-    --edge-false: #ec7b6f;
+    --edge-false: #ff9da4;
     --edge-uncond: #86aedb;
-    --edge-fall: #6c6a63;
-    --syn-addr: #7a7870;
-    --syn-bytes: #5f5d57;
+    --edge-fall: #84827b;
+    --syn-addr: #a09e96;
+    --syn-bytes: #a09e96;
     --syn-mnem: #ece9df;
     --syn-call: #e58a69;
     --syn-jump: #e3bc72;
-    --syn-ret: #f08a80;
+    --syn-ret: #ff9da4;
     --syn-reg: #92b9df;
     --syn-num: #e6aa78;
     --syn-sym: #9fd0bf;
-    --syn-kw: #96948b;
-    --syn-punct: #807e76;
-    --syn-comment: #807e76;
-    --syn-user-comment: #e3bc72;
+    --syn-kw: #a09e95;
+    --syn-punct: #a09e96;
+    --syn-comment: #a09e96;
+    --syn-user-comment: #b49ddb;
     --syn-label: #e08a6d;
     --syn-string: #dcc48e;
     --veil: #000000;
-    --shadow-color: #000000;
+    --kraft: #d4a27f;
     color-scheme: dark;
   }
 }
@@ -125,16 +142,16 @@
   --bg-active: #3e322b;
   --line: #3a3936;
   --line-2: #44433f;
-  --line-strong: #5a5853;
+  --line-strong: #84827c;
   --text: #f5f4ee;
   --text-2: #c3c1b8;
   --muted: #a6a49b;
-  --faint: #6c6a63;
-  --accent: #d97757;
-  --accent-2: #e08a6d;
+  --faint: #a09e96;
+  --accent: #f08c6b;
+  --accent-2: #ff9c7a;
   --accent-ink: #1f1e1d;
   --warn: #e0a95a;
-  --danger: #ec7b6f;
+  --danger: #ff9da4;
   --info: #86aedb;
   --lib: #6cc0d6;
   --violet: #b9a0de;
@@ -143,31 +160,32 @@
   --fmt-elf: #e0a95a;
   --fmt-macho: #b9a0de;
   --edge-true: #86bf8f;
-  --edge-false: #ec7b6f;
+  --edge-false: #ff9da4;
   --edge-uncond: #86aedb;
-  --edge-fall: #6c6a63;
-  --syn-addr: #7a7870;
-  --syn-bytes: #5f5d57;
+  --edge-fall: #84827b;
+  --syn-addr: #a09e96;
+  --syn-bytes: #a09e96;
   --syn-mnem: #ece9df;
   --syn-call: #e58a69;
   --syn-jump: #e3bc72;
-  --syn-ret: #f08a80;
+  --syn-ret: #ff9da4;
   --syn-reg: #92b9df;
   --syn-num: #e6aa78;
   --syn-sym: #9fd0bf;
-  --syn-kw: #96948b;
-  --syn-punct: #807e76;
-  --syn-comment: #807e76;
-  --syn-user-comment: #e3bc72;
+  --syn-kw: #a09e95;
+  --syn-punct: #a09e96;
+  --syn-comment: #a09e96;
+  --syn-user-comment: #b49ddb;
   --syn-label: #e08a6d;
   --syn-string: #dcc48e;
   --veil: #000000;
-  --shadow-color: #000000;
+  --kraft: #d4a27f;
   color-scheme: dark;
 }
 
 /* High contrast: flat colours only. Neutrals and text move to >= 7:1; Clay stays the action and
-   selection colour (a deeper Clay on light, a lighter Clay on dark, so its text still reads).
+   selection colour (a deeper Clay on light, a lighter Clay on dark, so its text still reads), and
+   Danger is crimson so that it never reads as Clay.
    Ratios are checked by scripts/contrast.test.mjs. Selected with html[data-contrast="high"]. */
 :root[data-contrast="high"] {
   --bg-0: #faf9f5;
@@ -188,7 +206,7 @@
   --accent-2: #7a3019;
   --accent-ink: #ffffff;
   --warn: #7a4f0d;
-  --danger: #a82a1d;
+  --danger: #8e1538;
   --info: #2a5a8f;
   --lib: #1d6074;
   --violet: #6a4a96;
@@ -197,7 +215,7 @@
   --fmt-elf: #7d4a17;
   --fmt-macho: #6a4a96;
   --edge-true: #3a6f46;
-  --edge-false: #a82a1d;
+  --edge-false: #8e1538;
   --edge-uncond: #2a5a8f;
   --edge-fall: #6b6962;
   --syn-addr: #55534e;
@@ -205,16 +223,17 @@
   --syn-mnem: #1f1e1d;
   --syn-call: #9a3a1a;
   --syn-jump: #7a4f0d;
-  --syn-ret: #a82a1d;
+  --syn-ret: #8e1538;
   --syn-reg: #2a5a8f;
-  --syn-num: #8a3f14;
+  --syn-num: #8d493c;
   --syn-sym: #14594a;
   --syn-kw: #403f3b;
   --syn-punct: #55534e;
   --syn-comment: #55534e;
-  --syn-user-comment: #7a4f0d;
+  --syn-user-comment: #6c4c9f;
   --syn-label: #8f3a20;
   --syn-string: #6b4a0a;
+  --kraft: #a87957;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -237,33 +256,34 @@
     --accent-2: #f5ae94;
     --accent-ink: #1f1e1d;
     --warn: #f0bd70;
-    --danger: #f5958a;
-    --info: #9cc0e8;
+    --danger: #ffa0c0;
+    --info: #92c0ec;
     --lib: #6cc0d6;
     --violet: #c9b4e8;
     --ok: #98d0a0;
-    --fmt-pe: #9cc0e8;
+    --fmt-pe: #92c0ec;
     --fmt-elf: #f0bd70;
     --fmt-macho: #c9b4e8;
     --edge-true: #98d0a0;
-    --edge-false: #f5958a;
-    --edge-uncond: #9cc0e8;
+    --edge-false: #ffa0c0;
+    --edge-uncond: #92c0ec;
     --edge-fall: #9a978d;
     --syn-addr: #bcb9ae;
     --syn-bytes: #bcb9ae;
     --syn-mnem: #faf9f5;
-    --syn-call: #f5a084;
+    --syn-call: #ff9e76;
     --syn-jump: #f0c880;
-    --syn-ret: #f5a39a;
+    --syn-ret: #ffa0c0;
     --syn-reg: #a8c8ea;
-    --syn-num: #f0b88a;
+    --syn-num: #f4be8e;
     --syn-sym: #aedccd;
     --syn-kw: #d6d3c9;
     --syn-punct: #bcb9ae;
     --syn-comment: #bcb9ae;
-    --syn-user-comment: #f0c880;
+    --syn-user-comment: #bbb4f1;
     --syn-label: #f5ae94;
     --syn-string: #e8d4a0;
+    --kraft: #d4a27f;
   }
 }
 
@@ -286,33 +306,34 @@
   --accent-2: #f5ae94;
   --accent-ink: #1f1e1d;
   --warn: #f0bd70;
-  --danger: #f5958a;
-  --info: #9cc0e8;
+  --danger: #ffa0c0;
+  --info: #92c0ec;
   --lib: #6cc0d6;
   --violet: #c9b4e8;
   --ok: #98d0a0;
-  --fmt-pe: #9cc0e8;
+  --fmt-pe: #92c0ec;
   --fmt-elf: #f0bd70;
   --fmt-macho: #c9b4e8;
   --edge-true: #98d0a0;
-  --edge-false: #f5958a;
-  --edge-uncond: #9cc0e8;
+  --edge-false: #ffa0c0;
+  --edge-uncond: #92c0ec;
   --edge-fall: #9a978d;
   --syn-addr: #bcb9ae;
   --syn-bytes: #bcb9ae;
   --syn-mnem: #faf9f5;
-  --syn-call: #f5a084;
+  --syn-call: #ff9e76;
   --syn-jump: #f0c880;
-  --syn-ret: #f5a39a;
+  --syn-ret: #ffa0c0;
   --syn-reg: #a8c8ea;
-  --syn-num: #f0b88a;
+  --syn-num: #f4be8e;
   --syn-sym: #aedccd;
   --syn-kw: #d6d3c9;
   --syn-punct: #bcb9ae;
   --syn-comment: #bcb9ae;
-  --syn-user-comment: #f0c880;
+  --syn-user-comment: #bbb4f1;
   --syn-label: #f5ae94;
   --syn-string: #e8d4a0;
+  --kraft: #d4a27f;
 }
 
 /* High contrast: 3 px focus outline everywhere, and a thicker accent border on focused fields. */
@@ -339,8 +360,8 @@ body {
   background: var(--bg-0);
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: var(--fs-md);
+  line-height: var(--lh-ui);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
   user-select: none;
@@ -422,7 +443,7 @@ textarea {
   background: var(--accent);
   border-color: transparent;
   color: var(--accent-ink);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 .btn.primary:hover {
   background: var(--accent-2);
@@ -437,7 +458,7 @@ textarea {
 .btn.sm {
   height: 26px;
   padding: 0 9px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   border-radius: 6px;
 }
 
@@ -479,7 +500,7 @@ textarea {
   background: var(--bg-2);
   color: var(--muted);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: var(--fs-2xs);
 }
 
 .badge {
@@ -489,8 +510,8 @@ textarea {
   height: 20px;
   padding: 0 8px;
   border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
   background: var(--bg-3);
   border: 1px solid var(--line-2);
   color: var(--text-2);
@@ -517,12 +538,11 @@ textarea {
   width: 100%;
   padding: 0 10px;
   border-radius: 7px;
-  border: 1px solid var(--line-2);
+  /* A field boundary is a component boundary: --line-strong reaches 3:1 (WCAG 1.4.11). */
+  border: 1px solid var(--line-strong);
   background: var(--bg-2);
   outline: none;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+  transition: border-color 0.15s;
 }
 .input:focus {
   border-color: var(--accent);
