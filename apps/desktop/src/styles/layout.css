@@ -2126,3 +2126,10 @@ html[data-motion="reduce"] *::after {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+/* A Clay button cannot take a Clay ring (1:1 on its own fill). It gets an inner ring in its label colour,
+   which measures 3.90:1 on Clay and 4.91:1 on hover in light, 5.33:1 and 6.36:1 in dark. Inset, so the
+   ring is never clipped by a dialog or a card edge. */
+:root:not([data-contrast="high"]) .btn.primary:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -4px;
+}

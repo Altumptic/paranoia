@@ -1,9 +1,20 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 function focusables(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
+}
+
+/**
+ * Where focus should go back to. An item in a drop-down menu disappears with the menu, so a dialog opened
+ * from one returns focus to the button that opened the menu (the menu bar title).
+ */
+function returnTarget(el: Element | null): HTMLElement | null {
+  if (!(el instanceof HTMLElement)) return null;
+  const menu = el.closest<HTMLElement>('[role="menu"]');
+  const button = menu?.parentElement?.querySelector<HTMLElement>(':scope > [aria-haspopup="menu"]');
+  return button ?? el;
 }
 
 /**
@@ -15,11 +26,18 @@ function focusables(root: HTMLElement): HTMLElement[] {
  * Escape stays with each dialog, which already handles it.
  */
 export function useModal(ref: RefObject<HTMLElement | null>, active: boolean) {
+  // Read the element to return to during the render that opens the dialog: by the time the effect runs,
+  // React has already moved focus to any autoFocus field inside it (palette, shortcuts, search).
+  const opener = useRef<HTMLElement | null>(null);
+  const wasActive = useRef(false);
+  if (active && !wasActive.current) opener.current = returnTarget(document.activeElement);
+  wasActive.current = active;
+
   useEffect(() => {
     if (!active) return;
     const root = ref.current;
     if (!root) return;
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const before = opener.current && !root.contains(opener.current) ? opener.current : null;
     if (!root.contains(document.activeElement)) {
       const first =
         root.querySelector<HTMLElement>("input:not(:disabled):not([type=checkbox]):not([type=radio]), textarea:not(:disabled), select:not(:disabled)") ??
