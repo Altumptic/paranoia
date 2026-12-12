@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use Paranoia in your work, please cite it as below."
+title: "Paranoia"
+type: software
+# Latest published release: pre-release v0.10.0-rc.1 (GitHub Releases, 2026-11-14).
+# Update version and date-released when a newer release is cut.
+version: "0.10.0-rc.1"
+date-released: "2026-11-14"
+license: Apache-2.0
+repository-code: "https://github.com/Altumptic/paranoia"
+url: "https://altumptic.com/products/paranoia"
+abstract: "A local-first reverse-engineering tool: disassembler, decompiler, debugger and scripting for PE, ELF and Mach-O binaries, with a Rust engine, a desktop app, a command-line tool and an MCP server."
+keywords:
+  - reverse engineering
+  - disassembler
+  - decompiler
+  - binary analysis
+authors:
+  - name: "Altumptic"
