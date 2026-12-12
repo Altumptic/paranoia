@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paranoia: a local-first reverse-engineering tool</title>
+<meta name="description" content="Paranoia disassembles, decompiles, debugs and scripts PE, ELF and Mach-O files on your own machine. No account, no telemetry. Free, Apache-2.0, with signed checksums and a stated list of limits.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Paranoia: a local-first reverse-engineering tool">
+<meta property="og:description" content="Disassembly, graphs, decompilation, debugging and scripting for PE, ELF and Mach-O. Runs on your machine, no telemetry, measured claims and stated limits.">
+<meta property="og:image" content="og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Paranoia whale logo next to a screenshot of the pseudocode view">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Paranoia: a local-first reverse-engineering tool">
+<meta name="twitter:description" content="Disassembly, graphs, decompilation, debugging and scripting for PE, ELF and Mach-O. Runs on your machine, no telemetry.">
+<meta name="twitter:image" content="og.png">
+<meta name="twitter:image:alt" content="The Paranoia whale logo next to a screenshot of the pseudocode view">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Paranoia",
+  "description": "A local-first reverse-engineering tool for PE, ELF and Mach-O: disassembly, control-flow graphs, decompilation, debugging and scripting.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows, Linux, macOS",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "downloadUrl": "https://github.com/Altumptic/paranoia/releases/latest",
+  "codeRepository": "https://github.com/Altumptic/paranoia",
+  "creator": { "@type": "Organization", "name": "Altumptic", "url": "https://altumptic.com" }
+}
+</script>
+<style>
+:root{
+  --bg:#FAF9F5; --fg:#1F1E1D; --muted:#5C5A55; --line:#CFCBC0; --panel:#F1EFE7;
+  --accent:#D97757; --btn-bg:#1F1E1D; --btn-fg:#FAF9F5; --focus:#1F1E1D;
+  --serif:"Source Serif 4","Iowan Old Style","Palatino Linotype",Charter,Georgia,serif;
+  --sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#1F1E1D; --fg:#FAF9F5; --muted:#BDB9AE; --line:#4A4844; --panel:#2A2927;
+    --accent:#D97757; --btn-bg:#D97757; --btn-fg:#1F1E1D; --focus:#FAF9F5;
+  }
+}
+*{box-sizing:border-box}
+html{font-size:100%;scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{margin:0;background:var(--bg);color:var(--fg);font:1rem/1.6 var(--sans);overflow-wrap:break-word}
+a{color:var(--fg);text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:.08em}
+a:hover{text-decoration-thickness:.18em}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.skip{position:absolute;left:.5rem;top:-4rem;background:var(--btn-bg);color:var(--btn-fg);padding:.6rem 1rem;z-index:10}
+.skip:focus{top:.5rem}
+.wrap{max-width:62rem;margin:0 auto;padding:0 1.25rem}
+header.top{border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1.5rem;padding-top:.9rem;padding-bottom:.9rem}
+.brand{display:flex;align-items:center;gap:.6rem;font:600 1.25rem var(--serif);text-decoration:none}
+.brand img{width:2rem;height:2rem}
+nav ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.25rem 1.1rem}
+nav a{display:inline-block;padding:.35rem 0}
+h1,h2,h3{font-family:var(--serif);line-height:1.2;font-weight:600;margin:0 0 .6rem}
+h1{font-size:clamp(2rem,6vw,3.1rem);max-width:20ch}
+h2{font-size:clamp(1.5rem,4vw,2rem);margin-top:0}
+h3{font-size:1.2rem}
+section{padding:3rem 0;border-bottom:1px solid var(--line)}
+.lead{font-size:1.2rem;max-width:42rem}
+.btns{display:flex;flex-wrap:wrap;gap:.75rem;margin:1.5rem 0 .5rem}
+.btn{display:inline-block;padding:.75rem 1.25rem;min-height:2.75rem;border:2px solid var(--fg);text-decoration:none;font-weight:600;border-radius:6px}
+.btn.primary{background:var(--btn-bg);color:var(--btn-fg);border-color:var(--btn-bg)}
+.btn:hover{text-decoration:underline}
+.note{color:var(--muted);font-size:.95rem}
+.rule{border-left:4px solid var(--accent);padding-left:1rem}
+code,pre,kbd{font-family:var(--mono);font-size:.9em}
+code{background:var(--panel);padding:.1em .3em;border-radius:4px}
+pre{background:var(--panel);border:1px solid var(--line);padding:1rem;overflow-x:auto;border-radius:6px;line-height:1.5}
+pre code{background:none;padding:0}
+.grid{display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr))}
+.card{border:1px solid var(--line);padding:1rem 1.1rem;border-radius:6px;background:var(--panel)}
+.card h3{margin-top:0}
+.card p:last-child{margin-bottom:0}
+ul.plain{padding-left:1.2rem}
+li{margin:.35rem 0}
+figure{margin:1.5rem 0}
+figure img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px}
+figcaption{color:var(--muted);font-size:.95rem;margin-top:.4rem}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:34rem}
+caption{text-align:left;color:var(--muted);padding-bottom:.4rem}
+th,td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:.6rem .7rem}
+th{border-bottom:2px solid var(--fg)}
+footer{padding:2rem 0 3rem}
+@media (max-width:30rem){.btn{width:100%;text-align:center}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="favicon.svg" alt="" width="32" height="32"><span>Paranoia</span></a>
+    <nav aria-label="Sections">
+      <ul>
+        <li><a href="#trust">Trust</a></li>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#install">Install</a></li>
+        <li><a href="#limits">Limits</a></li>
+        <li><a href="https://github.com/Altumptic/paranoia">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<section id="top" aria-labelledby="h-hero">
+  <div class="wrap">
+    <h1 id="h-hero">A reverse-engineering tool that stays on your machine.</h1>
+    <p class="lead">Paranoia does disassembly, control-flow graphs, decompilation, debugging and scripting for PE, ELF and Mach-O files. It is built for malware analysts, incident responders, vulnerability researchers and anyone who needs to look inside a binary without uploading it anywhere. No account, no telemetry, no background network traffic.</p>
+    <div class="btns">
+      <a class="btn primary" href="https://github.com/Altumptic/paranoia/releases/latest">Download</a>
+      <a class="btn" href="https://github.com/Altumptic/paranoia">GitHub</a>
+    </div>
+    <p class="note">Free, open source under Apache-2.0. Windows, Linux and macOS. Early 0.y.z software: read <a href="#limits">the limits</a> first. This page describes the main branch and version 0.10.0, which may be newer than the latest stable release; the numbers below were measured on that code.</p>
+    <figure>
+      <img src="img/pseudocode-dark.png" width="1000" height="625" alt="Paranoia showing a function as pseudocode, with the function list on the left and an inspector on the right">
+      <figcaption>The pseudocode view on the main branch. Always check pseudocode against the listing; see the limits below.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="trust" aria-labelledby="h-trust">
+  <div class="wrap">
+    <h2 id="h-trust">Why you can check it instead of trusting it</h2>
+    <div class="grid">
+      <div class="card"><h3>Local-first</h3><p>The app makes no network connection on its own. Three things reach the network, and only when you start them: Help, then Check for updates (from 0.10.0; one request to GitHub's release list), the optional AI assistant, and a GDB server you connect the debugger to.</p></div>
+      <div class="card"><h3>No telemetry</h3><p>No usage data is collected, so there are no analytics to send anywhere. Your names and comments are stored in the app's data folder and nowhere else. This page loads no scripts, fonts, trackers or remote resources either.</p></div>
+      <div class="card"><h3>Signed checksums</h3><p>Every release has <code>SHA256SUMS</code> with a Sigstore signature made by this repository's release workflow, plus GitHub build-provenance attestations.</p></div>
+      <div class="card"><h3>SBOM</h3><p>Two CycloneDX SBOMs ship with each release: every Rust crate and every npm package, including development dependencies.</p></div>
+    </div>
+    <p class="rule"><strong>No independent audit.</strong> Nobody outside the project has audited Paranoia. The labels on the project (<code>PSB-C</code>, <code>SIGNED</code>, <code>ATTESTED</code>, <code>SBOM</code>, <code>NO-TELEMETRY</code>, <code>LOCAL-FIRST</code>, <code>AUDIT:NONE</code>, <code>DISCLOSURE:OK</code>) are a self-assessment against the Altumptic Product Security Baseline, not a certification. <code>SIGNED</code> means the checksums are signed; the Windows executables are not Authenticode-signed and the macOS builds are not notarised. <a href="https://github.com/Altumptic/paranoia/blob/main/docs/PSB.md">What each label means</a>, and the <a href="https://github.com/Altumptic/paranoia/blob/main/docs/STANDARDS.md">standards self-assessment</a>.</p>
+  </div>
+</section>
+
+<section id="features" aria-labelledby="h-features">
+  <div class="wrap">
+    <h2 id="h-features">What it does</h2>
+    <ul class="plain">
+      <li><strong>Formats:</strong> PE/PE32+, ELF and Mach-O (universal binaries), and raw firmware images: flat <code>.bin</code>, Intel HEX and S-record.</li>
+      <li><strong>Architectures:</strong> x86, x86-64, AArch64, ARM32/Thumb-2, RISC-V, MIPS and PowerPC (pseudocode only on the architectures named under limits).</li>
+      <li><strong>Analysis:</strong> functions from entry points, exports, symbols and unwind tables, Go's function table, switch tables, cross references.</li>
+      <li><strong>Function memory:</strong> compare two versions of a program function by function, and keep a local database of the functions you named so the names carry over to new versions. Nothing leaves your machine.</li>
+      <li><strong>Editing and patching:</strong> rename, comments, bookmarks, local C types, undo and redo, hex view, byte patches and an x86 assembler.</li>
+      <li><strong>Debugger:</strong> local Windows (x64, 32-bit), Linux x86-64 and Linux ARM64 programs (Linux ARM64 from 0.10.0), and any other target through a GDB server.</li>
+      <li><strong>Scripting:</strong> Python in your own interpreter (<code>idc</code> and <code>idautils</code> work for common calls), JavaScript, plugins and a headless batch mode. Keys and scripting names that IDA users will recognise.</li>
+      <li><strong>Command line and agents:</strong> a <code>paranoia</code> CLI and an MCP server over stdio. Strings and IP-like numbers can be hidden from the model, and a log records what an agent was shown.</li>
+    </ul>
+    <h3>Measured</h3>
+    <ul class="plain">
+      <li>On 32-bit PE files, function discovery (0.10.0 and main) finds 99.3 % of the functions Microsoft's public symbols name on four system DLLs (8 130 of 8 191) and 81.7 % on a fifth (<code>ole32</code>), and agrees with Ghidra's list at about 98 % in both directions.</li>
+      <li>Pseudocode is executed against the machine: the AArch64 output agrees with QEMU on 60 000 random functions and Thumb-2 on 40 000.</li>
+      <li>The CPU guess for raw images was right on 36 of 37 real files, silent on one and wrong on none.</li>
+    </ul>
+    <p class="note">The sources are the committed documents <a href="https://github.com/Altumptic/paranoia/blob/main/docs/BENCHMARK.md">BENCHMARK</a>, <a href="https://github.com/Altumptic/paranoia/blob/main/docs/VERIFICATION.md">VERIFICATION</a> and <a href="https://github.com/Altumptic/paranoia/blob/main/docs/FIRMWARE.md">FIRMWARE</a>, failures included. Three <a href="https://github.com/Altumptic/paranoia/blob/main/docs/CASE-STUDIES.md">case studies</a> show commands and hashes.</p>
+    <div class="grid">
+      <figure><img src="img/listing-light.png" width="1000" height="625" loading="lazy" alt="The disassembly listing in the light theme"><figcaption>Listing, light theme.</figcaption></figure>
+      <figure><img src="img/graph-dark.png" width="1000" height="625" loading="lazy" alt="A control-flow graph of a function in the dark theme"><figcaption>Control-flow graph, dark theme.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="install" aria-labelledby="h-install">
+  <div class="wrap">
+    <h2 id="h-install">Install</h2>
+    <p>Download the file for your system from the <a href="https://github.com/Altumptic/paranoia/releases/latest">latest release</a>, then check it against the signed checksums before you run it. <code>&lt;version&gt;</code> is the number in the release.</p>
+    <div class="tablewrap">
+    <table>
+      <caption>Files per system</caption>
+      <thead><tr><th scope="col">System</th><th scope="col">File</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Windows x64</th><td><code>Paranoia-Setup-&lt;version&gt;.exe</code> (installer), <code>Paranoia-&lt;version&gt;-portable.exe</code></td></tr>
+        <tr><th scope="row">Linux x64</th><td><code>Paranoia-&lt;version&gt;-linux-x86_64.AppImage</code>, <code>Paranoia-&lt;version&gt;-linux-amd64.deb</code></td></tr>
+        <tr><th scope="row">Linux ARM64</th><td><code>Paranoia-&lt;version&gt;-linux-arm64.AppImage</code>, <code>Paranoia-&lt;version&gt;-linux-arm64.deb</code></td></tr>
+        <tr><th scope="row">macOS Apple silicon</th><td><code>Paranoia-&lt;version&gt;-mac-arm64.dmg</code> (and <code>.zip</code>)</td></tr>
+        <tr><th scope="row">macOS Intel</th><td><code>Paranoia-&lt;version&gt;-mac-x64.dmg</code> (and <code>.zip</code>)</td></tr>
+        <tr><th scope="row">Command line</th><td><code>paranoia-cli-&lt;tag&gt;-&lt;os&gt;-&lt;arch&gt;.tar.gz</code> for Linux and macOS, <code>paranoia-cli-&lt;tag&gt;-windows-x64.exe</code> for Windows (<code>&lt;tag&gt;</code> starts with <code>v</code>)</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <h3>Check a download</h3>
+    <p>Put the file, <code>SHA256SUMS</code> and <code>SHA256SUMS.sigstore.json</code> in one folder.</p>
+<pre><code>sha256sum --check --ignore-missing SHA256SUMS
+cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity-regexp '^https://github\.com/Altumptic/paranoia/\.github/workflows/ci\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify Paranoia-&lt;version&gt;-portable.exe --repo Altumptic/paranoia</code></pre>
+    <p class="note">On Windows use <code>Get-FileHash .\Paranoia-&lt;version&gt;-portable.exe -Algorithm SHA256</code> and compare with <code>SHA256SUMS</code>; on macOS use <code>shasum -a 256 -c</code>. Full steps: <a href="https://github.com/Altumptic/paranoia/blob/main/docs/VERIFY.md">docs/VERIFY.md</a>.</p>
+  </div>
+</section>
+
+<section id="limits" aria-labelledby="h-limits">
+  <div class="wrap">
+    <h2 id="h-limits">Honest limits</h2>
+    <ul class="plain">
+      <li><strong>Windows:</strong> the executables are not Authenticode-signed yet, so SmartScreen may warn on first start. Verify the checksum instead.</li>
+      <li><strong>macOS:</strong> the app is signed ad-hoc and not notarised, so Gatekeeper blocks the first launch. After checking the checksum, run <code>xattr -dr com.apple.quarantine /Applications/Paranoia.app</code>.</li>
+      <li><strong>Linux and macOS packages are new.</strong> CI starts each of them (except the Intel macOS one), but nobody has used them by hand beyond that, so expect rough edges.</li>
+      <li><strong>x86 pseudocode needs checking.</strong> Compared with the processor on 3 000 deliberately hostile random x86-64 functions, the line-based C view agrees on 19 %, differs on 27 %, and 54 % could not be compared; the C·SSA view agrees on 99.6 %, differs on 0.3 % and 0.07 % could not be compared. C·SSA still writes some instructions (such as <code>rol</code>, <code>adc</code> and string instructions) as <code>__asm</code>, which this comparison does not generate. It also does not generate calls, floating point or several instructions, and it is not run in CI. Keep the listing next to the pseudocode.</li>
+      <li><strong>AArch64 and Thumb-2 pseudocode are experimental.</strong> They agree with QEMU on random functions of the supported instructions, but have not been compared with real firmware. The other architectures have disassembly and graphs only; the <a href="https://github.com/Altumptic/paranoia/blob/main/docs/ROADMAP.md">roadmap</a> lists what is missing.</li>
+      <li><strong>Debugger:</strong> there is no local macOS or ARM32 debugger. The debugger runs the program you analyse; use a virtual machine for malware.</li>
+      <li><strong>No independent audit.</strong> See above.</li>
+    </ul>
+    <p>The <a href="https://github.com/Altumptic/paranoia/blob/main/README.md#limits">README</a> has the full list.</p>
+  </div>
+</section>
+
+<section id="more" aria-labelledby="h-more">
+  <div class="wrap">
+    <h2 id="h-more">More</h2>
+    <ul class="plain">
+      <li><a href="https://altumptic.com/products/paranoia">Paranoia at Altumptic</a></li>
+      <li><a href="https://altumptic.com/research/paranoia-ghidra-ida-binary-ninja-radare2-compared">How it compares with Ghidra, IDA and Binary Ninja</a>, a comparison written by the project.</li>
+      <li><a href="https://altumptic.com/standards">Altumptic Product Security Baseline</a></li>
+      <li><a href="https://github.com/Altumptic/paranoia/blob/main/SECURITY.md">Report a vulnerability</a></li>
+    </ul>
+  </div>
+</section>
+</main>
+<footer>
+  <div class="wrap">
+    <p>Paranoia is an <a href="https://altumptic.com/products/paranoia">Altumptic</a> project, released under the <a href="https://github.com/Altumptic/paranoia/blob/main/LICENSE">Apache License 2.0</a>. Source: <a href="https://github.com/Altumptic/paranoia">github.com/Altumptic/paranoia</a>.</p>
+  </div>
+</footer>
+</body>
+</html>
