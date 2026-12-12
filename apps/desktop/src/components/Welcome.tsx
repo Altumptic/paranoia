@@ -71,17 +71,14 @@ export function Welcome() {
       <main className="welcome-inner">
         <section className="hero">
           <AppIcon size={88} className="hero-whale" />
-          <h1>{greeting()}</h1>
-          <p className="tagline">What are we taking apart today?</p>
+          <h1>Paranoia</h1>
+          <p className="tagline">
+            {greeting()} What are we taking apart today?
+          </p>
         </section>
 
-        <section
-          className="composer"
-          onClick={choose}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && choose()}
-        >
+        {/* Drop target; a click anywhere on it is a pointer shortcut for the Open file button, which is the one control. */}
+        <section className="composer" role="presentation" onClick={choose}>
           <div className="composer-body">
             <div className="composer-icon">
               <Binary size={20} />
@@ -109,7 +106,7 @@ export function Welcome() {
         </section>
 
         <div className="welcome-cols">
-          <section className="panel-card">
+          <section className={`panel-card${recent.length === 0 ? " recent-none" : ""}`}>
             <div className="section-title">
               Recent files
               {recent.length > 0 && <span className="count">{recent.length}</span>}
@@ -138,11 +135,12 @@ export function Welcome() {
                       <span className="recent-meta">
                         {archLabel(r.arch)} · {fmtSize(r.size)} · {ago(r.openedAt)}
                       </span>
-                      <ArrowUpRight size={14} className="recent-go" />
+                      <ArrowUpRight size={14} className="recent-go" aria-hidden="true" />
                     </button>
                     <button
                       className="icon-btn recent-x"
                       title="Remove from list"
+                      aria-label={`Remove ${r.name} from the list`}
                       onClick={async () => {
                         await getBackend().removeRecent(r.sha256);
                         useStore.getState().loadRecent();
@@ -187,9 +185,9 @@ export function Welcome() {
 
         <footer className="welcome-foot">
           <span>Paranoia v{__APP_VERSION__}</span>
-          <span className="dot" />
+          <span className="dot" aria-hidden="true" />
           <span>Open source · Apache-2.0</span>
-          <span className="dot" />
+          <span className="dot" aria-hidden="true" />
           <span>{isDesktop ? "Native engine" : "WebAssembly engine"}</span>
         </footer>
       </main>

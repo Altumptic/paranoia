@@ -107,6 +107,8 @@ export function Inspector() {
             </button>
             <button
               className={`icon-btn ${bookmark ? "active" : ""}`}
+              aria-pressed={!!bookmark}
+              aria-label="Bookmark"
               title={bookmark ? `Bookmarked: ${bookmark}` : "Bookmark (Alt+M)"}
               onClick={() => useStore.getState().set("dialog", { kind: "bookmark", va: cursor, initial: bookmark ?? "" })}
             >
@@ -148,7 +150,7 @@ export function Inspector() {
           </section>
         )}
 
-        <XrefList title={`References to ${addr.name ?? fmtAddr(cursor, info)}`} xrefs={xrefs} />
+        <XrefList label="References to" name={addr.name ?? fmtAddr(cursor, info)} xrefs={xrefs} />
         {frame && frame.vars.length > 0 && (
           <section className="insp-card">
             <div className="insp-card-title">
@@ -177,7 +179,7 @@ export function Inspector() {
         {fn && callees.length > 0 && (
           <section className="insp-card">
             <div className="insp-card-title">
-              <ArrowUpRight size={13} /> <span className="ellipsis">Calls from {fn.name}</span>
+              <ArrowUpRight size={13} /> <CardName label="Calls from" name={fn.name} />
               <span className="count">{callees.length}</span>
             </div>
             <ul className="xref-list">
@@ -193,19 +195,28 @@ export function Inspector() {
             </ul>
           </section>
         )}
-        {fn && fn.address !== cursor && <XrefList title={`Callers of ${fn.name}`} xrefs={fnXrefs} />}
+        {fn && fn.address !== cursor && <XrefList label="Callers of" name={fn.name} xrefs={fnXrefs} />}
       </div>
     </div>
   );
 }
 
-function XrefList({ title, xrefs }: { title: string; xrefs: Xref[] }) {
+/** A card title that names something: the label is set in small capitals, the name keeps its exact case. */
+function CardName({ label, name }: { label: string; name: string }) {
+  return (
+    <span className="ellipsis" title={`${label} ${name}`}>
+      {label} <span className="insp-card-name">{name}</span>
+    </span>
+  );
+}
+
+function XrefList({ label, name, xrefs }: { label: string; name: string; xrefs: Xref[] }) {
   const info = useStore((s) => s.info);
   const goto = useStore((s) => s.goto);
   return (
     <section className="insp-card">
       <div className="insp-card-title">
-        <Share2 size={13} /> <span className="ellipsis">{title}</span>
+        <Share2 size={13} /> <CardName label={label} name={name} />
         <span className="count">{xrefs.length}</span>
       </div>
       {xrefs.length === 0 ? (
