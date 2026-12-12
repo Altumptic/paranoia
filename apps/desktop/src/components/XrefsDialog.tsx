@@ -67,11 +67,11 @@ export function XrefsDialog() {
           <span>Address</span>
           <span>Text</span>
         </div>
-        <div className="xr-list" ref={list}>
+        <div className="xr-list" ref={list} role="listbox" aria-label="Cross references">
           {rows == null && <div className="muted small xr-empty">Loading…</div>}
           {rows?.length === 0 && <div className="muted small xr-empty">No cross references.</div>}
           {rows?.map((x, i) => (
-            <div key={`${x.from}-${i}`} data-i={i} className={`xr-row mono ${i === sel ? "sel" : ""}`} onMouseMove={() => setSel(i)} onClick={() => go(x)}>
+            <div key={`${x.from}-${i}`} data-i={i} role="option" aria-selected={i === sel} tabIndex={-1} className={`xr-row mono ${i === sel ? "sel" : ""}`} onMouseMove={() => setSel(i)} onClick={() => go(x)}>
               <span className="xr-dir">{x.from < va ? <ArrowUp size={12} /> : <ArrowDown size={12} />}</span>
               <span className={`xr-type xk-${x.kind}`}>{TYPE[x.kind]}</span>
               <span className="xr-addr">

@@ -110,6 +110,7 @@ export function CommandPalette() {
           <Search size={16} />
           <input
             ref={input}
+            aria-label="Command palette search"
             autoFocus
             value={q}
             placeholder={session ? "Address (hex), function, import, string or command…" : "Type a command…"}
@@ -130,12 +131,15 @@ export function CommandPalette() {
           />
           <span className="kbd">Esc</span>
         </div>
-        <div className="palette-list" ref={list}>
+        <div className="palette-list" ref={list} role="listbox" aria-label="Results">
           {items.length === 0 && <div className="palette-empty">No matches</div>}
           {items.map((it, i) => (
             <div
               key={it.key}
               data-i={i}
+              role="option"
+              aria-selected={i === sel}
+              tabIndex={-1}
               className={`palette-item ${i === sel ? "sel" : ""}`}
               onMouseMove={() => setSel(i)}
               onClick={() => run(it)}

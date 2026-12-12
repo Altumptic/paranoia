@@ -161,7 +161,7 @@ export function Inspector() {
             <table className="frame-table mono">
               <tbody>
                 {frame.vars.slice(0, 200).map((v) => (
-                  <tr key={v.offset} onClick={() => goto(v.first_use)} title={`first used at ${fmtAddr(v.first_use, info)}`}>
+                  <tr key={v.offset} role="row" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && goto(v.first_use)} onClick={() => goto(v.first_use)} title={`first used at ${fmtAddr(v.first_use, info)}`}>
                     <td className="fr-off">{v.offset < 0 ? "-" : "+"}{Math.abs(v.offset).toString(16).toUpperCase()}</td>
                     <td className="fr-name">{v.name}</td>
                     <td className="fr-size">{v.size ? `${v.size}b` : ""}</td>

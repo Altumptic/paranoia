@@ -186,6 +186,7 @@ export function Console() {
           <textarea
             className="mono"
             value={code}
+            aria-label="Script console input"
             spellCheck={false}
             onChange={(e) => setCode(e.target.value)}
             onKeyDown={(e) => {

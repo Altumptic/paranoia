@@ -28,7 +28,7 @@ export function ShortcutsDialog() {
   const close = () => useStore.getState().set("shortcutsOpen", false);
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal shortcuts-dialog" role="dialog" aria-label="Keyboard shortcuts" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal shortcuts-dialog" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-title">Keyboard shortcuts</div>
         <input className="input" autoFocus placeholder="Filter: rename, F8, search…" aria-label="Filter shortcuts" value={query} onChange={(e) => setQuery(e.target.value)} />
         <div className="shortcuts-scroll">

@@ -32,7 +32,7 @@ export function UpdateDialog() {
 
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal update" role="dialog" aria-label="Check for updates" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal update" role="dialog" aria-modal="true" aria-label="Check for updates" onMouseDown={(e) => e.stopPropagation()}>
         <h2 className="modal-title">Check for updates</h2>
         <p className="muted small">
           You have version <span className="mono">{__APP_VERSION__}</span>. Pressing the button sends one request to <span className="mono">api.github.com</span> (GitHub's public list of releases). Nothing about you or your files is sent, and nothing is downloaded or

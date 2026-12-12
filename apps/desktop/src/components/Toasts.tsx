@@ -8,7 +8,7 @@ export function Toasts() {
     <div className="toasts" role="status" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className={`toast toast-${t.kind}`}>
-          {t.kind === "error" ? <AlertTriangle size={15} /> : t.kind === "success" ? <CheckCircle2 size={15} /> : <Info size={15} />}
+          {t.kind === "error" ? <AlertTriangle size={15} aria-hidden="true" /> : t.kind === "success" ? <CheckCircle2 size={15} aria-hidden="true" /> : <Info size={15} aria-hidden="true" />}
           <span>{t.text}</span>
         </div>
       ))}
