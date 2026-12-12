@@ -106,6 +106,7 @@ export function HexView() {
         <input
           className="input mono"
           style={{ width: 200 }}
+          aria-label="Go to file offset (hex)"
           placeholder="Go to file offset (hex)"
           value={gotoText}
           onChange={(e) => setGotoText(e.target.value)}

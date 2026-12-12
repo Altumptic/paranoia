@@ -115,13 +115,13 @@ export function CallsView() {
         </div>
         <div className="graph-tools">
           <span className="muted small">Callers</span>
-          <select className="mini-select" value={depth.up} onChange={(e) => setDepth({ ...depth, up: Number(e.target.value) })}>
+          <select className="mini-select" aria-label="Caller depth" value={depth.up} onChange={(e) => setDepth({ ...depth, up: Number(e.target.value) })}>
             {[0, 1, 2, 3].map((n) => (
               <option key={n}>{n}</option>
             ))}
           </select>
           <span className="muted small">Callees</span>
-          <select className="mini-select" value={depth.down} onChange={(e) => setDepth({ ...depth, down: Number(e.target.value) })}>
+          <select className="mini-select" aria-label="Callee depth" value={depth.down} onChange={(e) => setDepth({ ...depth, down: Number(e.target.value) })}>
             {[0, 1, 2, 3].map((n) => (
               <option key={n}>{n}</option>
             ))}

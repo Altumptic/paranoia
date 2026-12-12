@@ -31,7 +31,7 @@ export function PreferencesDialog() {
   };
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal prefs" role="dialog" aria-label="Preferences" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal prefs" role="dialog" aria-modal="true" aria-label="Preferences" onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-title">Preferences</div>
         <div className="pref-row">
           <label id="pref-theme">Theme</label>

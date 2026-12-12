@@ -17,13 +17,8 @@ const srcDir = join(root, 'src')
 const ALLOW = [
   { file: 'src/components/NavBand.tsx', rule: 'click-role', snippet: '<canvas', reason: 'Pointer-only minimap; every address it jumps to is reachable from the keyboard through the command palette and Go to address.' },
   { file: 'src/components/Sidebar.tsx', rule: 'click-role', snippet: 'apply', reason: 'The "apply" span sits inside a <button> row; making it a second control would nest interactive elements. Needs a DOM restructure (visual change), so it is left for a follow-up. TODO.' },
-  // Files owned by other open work; flagged by the lint and left untouched here. TODO: fix in a follow-up.
-  { file: 'src/components/PreferencesDialog.tsx', rule: 'dialog-modal', snippet: 'role="dialog"', reason: 'TODO: file is owned by the contrast candidate; add aria-modal="true" after it lands.' },
-  { file: 'src/components/views/PseudocodeView.tsx', rule: 'click-role', snippet: '<span', reason: 'TODO: file is touched by open PR #64; fix after it merges.' },
-  { file: 'src/components/views/CallsView.tsx', rule: 'form-label', snippet: '<select', reason: 'TODO: views/ is outside this change; add aria-label to the two selects in a follow-up.' },
-  { file: 'src/components/views/HexView.tsx', rule: 'form-label', snippet: '<input', reason: 'TODO: views/ is outside this change; add aria-label in a follow-up.' },
-  { file: 'src/components/views/Listing.tsx', rule: 'click-role', snippet: '<span', reason: 'TODO: views/ is outside this change; give the clickable spans role and keyboard handling in a follow-up.' },
-  { file: 'src/components/views/OverviewView.tsx', rule: 'click-role', snippet: '<tr', reason: 'TODO: views/ is outside this change; give the clickable row role and keyboard handling in a follow-up.' },
+  { file: 'src/components/views/PseudocodeView.tsx', rule: 'click-role', snippet: '<span', reason: 'Per-token spans (variables, names) select a highlight or follow a link on click. A tab stop per token would add hundreds of stops per function; the keyboard equivalents are on the focusable .pseudo container (N rename, Y type). Selecting a highlight without the mouse needs a token cursor, which is a DOM redesign. TODO.' },
+  { file: 'src/components/views/Listing.tsx', rule: 'click-role', snippet: '<span', reason: 'Per-token spans in the listing toggle a highlight or follow a name on click; a tab stop per token is not workable. Following the cursor target is on Enter in DisassemblyView. Keyboard highlight needs a token cursor (DOM redesign). TODO.' },
 ]
 
 function walk(dir) {
