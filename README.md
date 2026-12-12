@@ -5,7 +5,7 @@
   <img src="assets/brand/lockup-light.png" width="420" alt="Paranoia" />
 </picture>
 
-A local-first reverse-engineering tool for PE, ELF and Mach-O.
+Offline reverse engineering of PE, ELF and Mach-O programs and firmware images, for malware analysts, incident responders and security engineers who cannot upload their samples to a cloud service.
 
 An [Altumptic](https://altumptic.com/products/paranoia) project · [how it compares with Ghidra, IDA and Binary Ninja](https://altumptic.com/research/paranoia-ghidra-ida-binary-ninja-radare2-compared) · [Product Security Baseline](https://altumptic.com/standards)
 
@@ -14,9 +14,19 @@ An [Altumptic](https://altumptic.com/products/paranoia) project · [how it compa
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Channel](https://img.shields.io/badge/channel-early%200.y.z-orange)](SECURITY.md#supported-versions)
 
-`PSB-C` · `SIGNED` · `ATTESTED` · `SBOM` · `NO-TELEMETRY` · `LOCAL-FIRST` · `AUDIT:NONE` · `DISCLOSURE:OK` ([what these mean](docs/PSB.md); [standards self-assessment](docs/STANDARDS.md))
+`PSB-C` · `EARLY` · `SIGNED` · `ATTESTED` · `SBOM` · `NO-TELEMETRY` · `LOCAL-FIRST` · `AUDIT:NONE` · `DISCLOSURE:OK` ([what these mean](docs/PSB.md); [standards self-assessment](docs/STANDARDS.md)). `SIGNED` means the checksums are signed (Sigstore); the Windows executables are not Authenticode-signed (see [Limits](#limits)).
 
 </div>
+
+Paranoia does disassembly, control-flow graphs, decompilation, debugging and scripting, with keys and scripting names that IDA users will recognise. It remembers the functions you name and recognises them in the next file you open, and it compares two versions of a program function by function. It runs entirely on your machine: no account, no telemetry, no background network traffic. The engine is written in Rust and the same engine is used by the desktop app, the command-line tool, an MCP server for AI agents and a WebAssembly build (`crates/paranoia-wasm`, not released as a separate product).
+
+**Get started:** download the file for your system from [Releases](https://github.com/Altumptic/paranoia/releases/latest), check it against `SHA256SUMS` ([how](#check-a-download)), then run it. Platform notes are in [Install](#install).
+
+## Who it is for
+
+- Analysts who work on samples they cannot upload: everything runs and is stored locally, and the only network paths are ones you start yourself ([Privacy](#privacy-and-security)).
+- People who read decompiled code and want to know how far to trust it: pseudocode is executed and compared with the processor (x86-64) or QEMU (AArch64, Thumb-2), and the results, failures included, are in [docs/VERIFICATION.md](docs/VERIFICATION.md).
+- People who meet the same code again: names, comments and struct types you set are kept per function and carried over to the next sample or version ([docs/FUNCTION-MEMORY.md](docs/FUNCTION-MEMORY.md)).
 
 <p align="center">
   <img src="docs/screenshots/pseudocode-dark.png" alt="Pseudocode view" width="49%" />
@@ -32,15 +42,13 @@ An [Altumptic](https://altumptic.com/products/paranoia) project · [how it compa
 </p>
 <p align="center"><sub>Screenshots of the current build, taken by <code>scripts/screenshots.cjs</code> (gzip as the sample).</sub></p>
 
-Paranoia does disassembly, control-flow graphs, decompilation, debugging and scripting, with keys and scripting names that IDA users will recognise. It remembers the functions you name and recognises them in the next file you open, and it compares two versions of a program function by function. It runs entirely on your machine: no account, no telemetry, no background network traffic. The engine is written in Rust and the same engine is used by the desktop app, the command-line tool, a browser build (WebAssembly) and an MCP server for AI agents.
-
 ## Features
 
 - **Formats:** PE/PE32+ (forwarders, TLS callbacks, `.pdata`, .NET detection), ELF (PIE, PLT/GOT, symbol versions), Mach-O (universal binaries, bind opcodes, chained fixups, export trie). Firmware and raw images: flat `.bin`, Intel HEX and S-record, with a Cortex-M vector table reader ([docs/FIRMWARE.md](docs/FIRMWARE.md)).
 - **Architectures:** x86, x86-64, AArch64, ARM32/Thumb-2, RISC-V, MIPS, PowerPC.
 - **Analysis:** functions from entry points, exports, symbols and unwind tables (so stripped ELF and Mach-O files keep their functions), Go's function table (stripped Go programs keep their functions and names), switch tables, cross references, auto names in the IDA style.
 - **Function memory:** compare two binaries (what changed, was added or removed, both versions side by side) and keep a local database of the functions you named, so their names and comments carry over to new versions and related samples — together with the struct types their variables need. Nothing leaves your machine. See [docs/FUNCTION-MEMORY.md](docs/FUNCTION-MEMORY.md).
-- **Decompiler:** x86 and x64, with typed variables, API constants, loops and `switch`, struct member access (`Y` on a variable), prototypes you set (`Y` on the function: return type, convention, parameter types and names) and types that follow calls. AArch64 is experimental: it applies your variable types and renames, and types follow calls there too.
+- **Decompiler:** x86 and x64 (two C views), with typed variables, API constants, loops and `switch`, struct member access (`Y` on a variable), prototypes you set (`Y` on the function: return type, convention, parameter types and names) and types that follow calls. AArch64 and Thumb-2 are experimental: they apply your variable types and renames, and types follow calls.
 - **Measured:** a reproducible benchmark compares the decompiler, symbol recovery and call-name agreement with Ghidra on real binaries, includes the failures and commits the raw results ([docs/BENCHMARK.md](docs/BENCHMARK.md)).
 - **Case studies:** three real walk-throughs — a stripped Go binary, an MSVC `/MT` binary and a version diff — with commands and hashes ([docs/CASE-STUDIES.md](docs/CASE-STUDIES.md)).
 - **Editing:** rename, comments, bookmarks, define code/data/strings, create functions, local C types, undo and redo. Everything is saved per file hash.
@@ -50,23 +58,22 @@ Paranoia does disassembly, control-flow graphs, decompilation, debugging and scr
 - **Scripting:** Python in your own interpreter (`idc` and `idautils` work for common calls), JavaScript, plugins, and a headless batch mode.
 - **AI:** an optional assistant in the app ([local or hosted model](docs/ASSISTANT.md): Ollama, LM Studio, llama.cpp, Claude, OpenAI, OpenCode and others), and `paranoia mcp` for agents such as Claude Code, which can hide the sample's strings and IP-like numbers from the model and keep a log of everything the agent was shown. The in-app assistant has the same opt-in redaction and keeps a local hash-chained disclosure ledger. See [docs/MCP.md](docs/MCP.md) and [docs/ASSISTANT.md](docs/ASSISTANT.md).
 
-Speed, measured on a Core i5-12450H with a release build: `notepad.exe` is analysed in 45 ms, `shell32.dll` (7.7 MB, 24 449 functions) in about a second.
-
 ## Limits
 
-- Pseudocode exists for x86 and x64. It is not reliable enough to trust without the listing: compared with the processor on random functions, much of it computes something else or cannot be run ([docs/VERIFICATION.md](docs/VERIFICATION.md#x86-64)). Thumb-2 pseudocode is experimental too: its generated C is executed against QEMU's Cortex-M model and agrees on 40 000 random functions of the supported instructions ([docs/VERIFICATION.md](docs/VERIFICATION.md)); it has not been compared with real firmware, and `it` blocks stay as text. AArch64 pseudocode is experimental: its generated C (64-bit and 32-bit forms) is also executed against QEMU and agrees on 60 000 random functions ([docs/VERIFICATION.md](docs/VERIFICATION.md#aarch64)), it has been measured on Go binaries only and tested on system programs of the CI's ARM runners. Types come from known library calls and from the types you set, and flow from caller to callee. Other architectures have disassembly and graphs only.
+- Pseudocode exists for x86/x64, and as experimental output for AArch64 and Thumb-2. RISC-V, MIPS, PowerPC and 32-bit ARM have disassembly and graphs only. Do not trust x86 pseudocode without the listing: compared with the processor on random functions, the two C views differ widely (the line-based view agrees on about a fifth, C·SSA on 99.6 % of 3 000 integer leaf functions; real binaries use constructs that comparison does not generate), see [docs/VERIFICATION.md](docs/VERIFICATION.md#x86-64).
+- AArch64 and Thumb-2 pseudocode is executed against QEMU and agrees on 60 000 and 40 000 random functions of the supported instructions ([docs/VERIFICATION.md](docs/VERIFICATION.md#aarch64)). Neither has been compared with real firmware, Thumb `it` blocks stay as text, and AArch64 has been measured on Go binaries only and tested on system programs on CI's ARM runners.
 - MIPS has only been tested on known instruction encodings, not on a full binary.
 - On a 32-bit PE, functions that nothing calls are found by a scan for prologues and relocation targets, not from an unwind table, so that list is a heuristic. Against the functions Microsoft's public symbols name it finds 99.3 % on four system DLLs and 81.7 % on a fifth (`ole32`, whose misses are a table of a thousand tiny stubs), and it agrees with Ghidra's list at about 98 % in both directions. Public symbols do not name static functions, so extra functions are not counted as errors ([docs/BENCHMARK.md](docs/BENCHMARK.md)).
-- The debugger runs local programs only: Windows (x64, 32-bit), Linux x86-64 and Linux ARM64 (the last one is new and covered by one automated test on CI's ARM runner). There is no local macOS or ARM32 debugger. The GDB remote client is tested in CI against a fake server and was run by hand against a real `gdbserver` (x86-64) and QEMU (Cortex-M); other servers are untested.
-- The desktop app is built for Windows (x64), Linux (x64 and ARM64) and macOS (arm64 and x64). The Linux and macOS packages are new. CI starts each of them for real (Windows, Linux x64 and ARM64 under a virtual display, macOS Apple silicon): the app opens a file and a script checks the window, the packaged engine and the version. No one has used them by hand beyond that, so expect rough edges the Windows build no longer has; the Intel macOS package is built and checked but not started, because CI has no Intel runner. The command-line tool (with `diff`, function memory and the MCP server) is released for Windows, Linux and macOS.
-- Firmware and raw images (`.bin`, Intel HEX, S-record) load when you give the CPU and, for a `.bin`, the base address; Cortex-M images get their handlers from the vector table and a guessed base, and for other CPUs `--arch auto` guesses from machine-code patterns (36 of 37 real files right, none wrong; MIPS, PowerPC, RISC-V, ARM and Thumb only on synthetic data). Functions in a raw x86-64 or AArch64 dump are found at 95–99.8 % on most of the real code measured, 64 % on MinGW Rust. SVD files give peripheral and register names in ARM and Thumb listings. The base-address guess, the Cortex-M logic and SVD loading have been tested on synthetic data only, and Thumb pseudocode has been checked on random functions run in QEMU but not on real firmware ([docs/FIRMWARE.md](docs/FIRMWARE.md), [docs/VERIFICATION.md](docs/VERIFICATION.md)).
+- The debugger runs local programs only: Windows (x64, 32-bit), Linux x86-64 and Linux ARM64 (the last one is new). There is no local macOS or ARM32 debugger. The GDB remote client is tested in CI against a fake server and was run by hand against a real `gdbserver` (x86-64) and QEMU (Cortex-M); other servers are untested.
+- The desktop app is built for Windows (x64), Linux (x64 and ARM64) and macOS (arm64 and x64). The Linux and macOS packages first shipped in 0.9.0. CI starts each of them for real (Windows, Linux x64 and ARM64 under a virtual display, macOS Apple silicon): the app opens a file and a script checks the window, the packaged engine and the version. No one has used them by hand beyond that, so expect rough edges the Windows build no longer has; the Intel macOS package is built and checked but not started, because CI has no Intel runner. The command-line tool (with `diff`, function memory and the MCP server) is released for Windows, Linux and macOS.
+- Firmware and raw images (`.bin`, Intel HEX, S-record) load when you give the CPU and, for a `.bin`, the base address; Cortex-M images get their handlers from the vector table and a guessed base, and for other CPUs `--arch auto` guesses from machine-code patterns (36 of 37 real files right, none wrong; MIPS, PowerPC, RISC-V, ARM and Thumb only on synthetic data). Functions in a raw x86-64 or AArch64 dump are found at 94.8–99.8 % on six of seven real dumps and 63.7 % on MinGW Rust. SVD files give peripheral and register names in ARM and Thumb listings. The base-address guess, the Cortex-M logic and SVD loading have been tested on synthetic data only, ([docs/FIRMWARE.md](docs/FIRMWARE.md), [docs/VERIFICATION.md](docs/VERIFICATION.md)).
 - The Windows executables aren't Authenticode-signed yet (SmartScreen may warn), and the macOS app is signed ad-hoc rather than with a Developer ID, so it isn't notarised (Gatekeeper will warn). The checksums, Sigstore signature and attestations cover every platform.
 
 The [roadmap](docs/ROADMAP.md) has the full list.
 
 ## Install
 
-Download the file for your system from [Releases](https://github.com/Altumptic/paranoia/releases/latest) and check it against the signed checksums before running it. Every platform is covered by `SHA256SUMS`, its Sigstore signature and the GitHub attestations, even where the OS vendor signature is still missing.
+**Step 1:** download the file for your system from [Releases](https://github.com/Altumptic/paranoia/releases/latest) (a release marked pre-release is a candidate; the one marked Latest is the stable build). **Step 2:** check it against the signed checksums before running it ([Check a download](#check-a-download)). Every platform is covered by `SHA256SUMS`, its Sigstore signature and the GitHub attestations, even where the OS vendor signature is still missing.
 
 ### Windows
 
@@ -115,15 +122,16 @@ More in [docs/VERIFY.md](docs/VERIFY.md).
 The command-line tool for Linux and macOS is in the same release, as `paranoia-cli-<version>-<os>-<arch>.tar.gz` (Linux x64 and ARM64, macOS ARM64 and x64), checked the same way:
 
 ```bash
-tar -xzf paranoia-cli-v0.9.0-linux-x64.tar.gz
-./paranoia-cli-v0.9.0-linux-x64/paranoia --version
+# <tag> includes the leading v, for example v0.9.0
+tar -xzf paranoia-cli-<tag>-linux-x64.tar.gz
+./paranoia-cli-<tag>-linux-x64/paranoia --version
 ```
 
 On macOS, the CLI binary is quarantined too because it isn't notarised; `xattr -d com.apple.quarantine paranoia` clears that after you have checked the checksum.
 
 ## Privacy and security
 
-The app makes no network connections on its own. Two things reach the network, and only when you start them: Help → Check for updates (one request to GitHub's release list; nothing is downloaded or installed) and the AI assistant, after you point it at a server. Your names, comments and recent files are stored in the app's data folder (or `PARANOIA_DATA_DIR`, if set) — `%APPDATA%\Paranoia` on Windows, `~/.config/Paranoia` on Linux, `~/Library/Application Support/Paranoia` on macOS — and nowhere else. When you ask the assistant, its request and answer are recorded in a hash-chained `assistant-ledger.jsonl` in that folder, and the file's strings and IP-like numbers can be hidden from the request.
+The app makes no network connections on its own. Three things reach the network, and only when you start them: Help → Check for updates (one request to GitHub's release list; nothing is downloaded or installed), the AI assistant, after you point it at a server, and a GDB remote connection you confirm in a dialog. The MCP server uses stdio only. Your names, comments and recent files are stored in the app's data folder (or `PARANOIA_DATA_DIR`, if set) — `%APPDATA%\Paranoia` on Windows, `~/.config/Paranoia` on Linux, `~/Library/Application Support/Paranoia` on macOS — and nowhere else. When you ask the assistant, its request and answer are recorded in a hash-chained `assistant-ledger.jsonl` in that folder, and the file's strings and IP-like numbers can be hidden from the request.
 
 The renderer is sandboxed, the engine runs in its own process and only opens files you chose, and starting the debugger or a Python script asks for confirmation first. The debugger runs the program you're analysing, so use a VM for malware. There has been no independent audit.
 
@@ -165,7 +173,7 @@ paranoia query sample.exe inventory        # JSON for other tools (docs/QUERY.md
 
 ## Building
 
-You need Rust 1.88+ and Node.js 20+. CI builds with Rust 1.94.1, pinned so that a new compiler's lints can't break a build on their own; the pin is moved on purpose.
+You need Rust 1.88+ and Node.js (CI uses 22). CI builds with Rust 1.94.1, pinned so that a new compiler's lints can't break a build on their own; the pin is moved on purpose.
 
 ```bash
 cargo build --release -p paranoia-engine -p paranoia-cli
@@ -181,7 +189,7 @@ npm run dist:mac    # .dmg and .zip for the host architecture, built on macOS
 
 On Windows the MSVC toolchain (Visual Studio Build Tools) works as usual. The `x86_64-pc-windows-gnu` toolchain also works, but `windows-sys` builds its import libraries with `dlltool`, and the copy inside the Rust toolchain needs an assembler that it does not ship: install MinGW-w64 binutils (`as` and `dlltool`) and point rustc at its `dlltool` with `-C dlltool=PATH` (for example `rustflags` for `x86_64-pc-windows-gnu` in `.cargo/config.toml`). If the checkout path has spaces in it and you still get `dlltool` errors, set `CARGO_TARGET_DIR` to a path without spaces.
 
-The Linux and macOS packages are built by the release workflow on their own operating systems, one architecture per job; electron-builder does not cross-compile the desktop app. The Linux engine is static (musl), like the CLI, so it does not depend on the build machine's glibc. These platforms are new to the release pipeline: no tagged release had been built with them when this was written, so the first tag run is the proof.
+The Linux and macOS packages are built by the release workflow on their own operating systems, one architecture per job; electron-builder does not cross-compile the desktop app. The Linux engine is static (musl), like the CLI, so it does not depend on the build machine's glibc. These platforms are new to the release pipeline: they first shipped in 0.9.0, and CI starts each package except the Intel macOS one.
 
 ```
 crates/paranoia-core     the engine: loaders, disassemblers, analysis, decompiler
