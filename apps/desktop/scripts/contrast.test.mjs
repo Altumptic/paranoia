@@ -1,7 +1,12 @@
 // Guards the colour contrast of the design tokens in src/styles/app.css.
 // Parses the custom properties of the light, dark and high-contrast blocks and checks the
 // WCAG 2.2 contrast ratio (relative luminance, 1.4.3 and 1.4.11) of the pairs that carry text,
-// controls and focus. No dependencies: run with `node --test scripts/contrast.test.mjs`.
+// controls and focus, on the flat surfaces and on the colour-mix() composites the views draw
+// (selected row, function header, accent-soft badge, status badges, debugger rows, token highlight),
+// with the opacity views.css gives some syntax colours. It also checks that the colours that tell
+// meanings apart stay apart under simulated colour-vision deficiency, that the grey steps stay
+// apart, and that a focused field changes width as well as colour.
+// No dependencies: run with `node --test scripts/contrast.test.mjs`.
 // These are measured ratios, not a claim of WCAG conformance.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -34,71 +39,192 @@ function props(text) {
 const HEX = /^#[0-9a-f]{6}$/i;
 const colours = (p) => Object.fromEntries(Object.entries(p).filter(([, v]) => HEX.test(v)));
 
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const toHex = (c) => `#${c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, "0")).join("")}`;
+
 function lum(hex) {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const [r, g, b] = rgb(hex).map(linear);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 export function ratio(a, b) {
   const [x, y] = [lum(a), lum(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
+/** `color-mix(in srgb, fg p, transparent)` painted over the opaque `bg`. */
+export function mix(fg, bg, p) {
+  const [a, b] = [rgb(fg), rgb(bg)];
+  return toHex(a.map((v, i) => p * v + (1 - p) * b[i]));
+}
+
+// Colour-vision deficiency: Machado, Oliveira & Fernandes (2009), severity 1.0, applied in linear sRGB.
+const MACHADO = {
+  protanopia: [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998],
+  deuteranopia: [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.01182, 0.04294, 0.968881],
+  tritanopia: [1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.3039],
+};
+function oklab([r, g, b]) {
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+}
+function simulate(hex, kind) {
+  const c = rgb(hex).map(linear);
+  const k = MACHADO[kind];
+  if (!k) return c;
+  return [0, 1, 2].map((row) => Math.min(1, Math.max(0, k[row * 3] * c[0] + k[row * 3 + 1] * c[1] + k[row * 3 + 2] * c[2])));
+}
+/** OKLab distance ×100 between two colours as seen with `kind` vision ("normal" or a MACHADO key). */
+export function deltaE(a, b, kind = "normal") {
+  const [x, y] = [oklab(simulate(a, kind)), oklab(simulate(b, kind))];
+  return 100 * Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+}
+const VISION = ["normal", ...Object.keys(MACHADO)];
 
 const light = colours(props(block(":root")));
-const darkBase = colours(props(block(':root[data-theme="dark"]')));
-const darkMedia = colours(props(block(':root:not([data-theme="light"])')));
+const darkBase = { ...light, ...colours(props(block(':root[data-theme="dark"]'))) };
+const darkMedia = { ...light, ...colours(props(block(':root:not([data-theme="light"])'))) };
 const hcLight = { ...light, ...colours(props(block(':root[data-contrast="high"]'))) };
 const hcDarkBase = { ...darkBase, ...colours(props(block(':root[data-contrast="high"][data-theme="dark"]'))) };
 const hcDarkMedia = { ...darkMedia, ...colours(props(block(':root[data-contrast="high"]:not([data-theme="light"])'))) };
 
-const BG = ["--bg-0", "--bg-1", "--bg-2", "--bg-3", "--bg-4"];
-const SELECTED = ["--bg-hover", "--bg-active"];
-const STATUS = ["--warn", "--danger", "--info", "--violet", "--ok", "--fmt-pe", "--fmt-elf", "--fmt-macho", "--edge-true", "--edge-false", "--edge-uncond", "--edge-fall", "--lib"];
+const BG = ["--bg-0", "--bg-1", "--bg-2", "--bg-3"];
+const STATUS = ["--warn", "--danger", "--info", "--violet", "--ok", "--fmt-pe", "--fmt-elf", "--fmt-macho", "--edge-true", "--edge-false", "--edge-uncond", "--lib"];
 const SYNTAX = Object.keys(light).filter((k) => k.startsWith("--syn-"));
+/** Graphics and component boundaries: WCAG 1.4.11, 3:1. */
+const GRAPHICS = ["--line-strong", "--edge-fall", "--kraft"];
 
 /**
- * Known shortfalls of the standard themes, measured and pinned: `floor` is the lowest ratio seen,
- * so a token cannot get worse unnoticed. The high-contrast themes have no exceptions.
+ * Surfaces as the views paint them. Hex values are flat tokens; the others are the colour-mix()
+ * composites from views.css / layout.css / app.css (keep the percentages in step with those files).
  */
+function surfaces(t) {
+  return {
+    flat: BG.map((k) => t[k]),
+    flat4: [...BG, "--bg-4"].map((k) => t[k]),
+    hover: t["--bg-hover"],
+    active: t["--bg-active"],
+    selectedRow: mix(t["--accent"], t["--bg-0"], 0.13), // .lrow.sel
+    functionHeader: mix(t["--accent"], t["--bg-0"], 0.07), // .lrow.fnh (fn-name, fn-meta)
+    accentSoft: mix(t["--accent"], t["--bg-2"], 0.11), // --accent-soft on a card: .badge.accent, .icon-btn.active
+    badge: (tok) => mix(t[tok], t["--bg-2"], 0.1), // .badge.warn / .badge.danger, the format chips
+    debuggerRows: [mix(t["--warn"], t["--bg-0"], 0.22), mix(t["--warn"], t["--bg-2"], 0.22), mix(t["--danger"], t["--bg-2"], 0.12)], // PC row, graph breakpoint row
+    tokenHighlight: [mix(t["--warn"], t["--bg-0"], 0.32), mix(t["--warn"], t["--bg-2"], 0.32)], // .hl (views.css): the clicked register, mnemonic or symbol
+  };
+}
+
+/**
+ * Syntax colours that views.css draws with opacity (keep in step with views.css): the colour that
+ * reaches the screen is the token mixed with the row behind it, so that is what is measured.
+ */
+const OPACITY = { "--syn-label": 0.85, "--syn-string": 0.85 }; // .lrow.lbl .l-label, .cmt-str
+
+/**
+ * What still falls short, measured and pinned: `floor` is the lowest ratio seen, so it cannot get
+ * worse unnoticed. Decorative --line / --line-2 are not checked in the standard themes at all.
+ */
+const PC_ROW = "the debugger PC row is --warn at 22 % (views.css .lrow.ins.pc, .gb-line.pc); its tint belongs to the views and is a follow-up";
+const HL = "the token highlight is --warn at 32 % (views.css .hl); darker tokens cannot fix it, a lighter tint in the views can, and that is a follow-up";
 const EXCEPTIONS = {
-  "light|--faint on --bg": { floor: 1.84, why: "--faint is placeholder and disabled text, which WCAG 1.4.3 exempts for inactive controls; the high-contrast theme lifts it to 7:1" },
-  "dark|--faint on --bg": { floor: 2.13, why: "same as light: placeholder and disabled text" },
-  "light|--accent-ink on --accent": { floor: 3.9, why: "white on the shipped light Clay #c96442 measures 3.90:1; the brand colour is kept, high contrast uses a deeper Clay" },
-  "light|--line-strong on --bg": { floor: 1.39, why: "layer separators are decorative (1.4.11 covers component boundaries only); high contrast raises them to 3:1" },
-  "dark|--line-strong on --bg": { floor: 1.63, why: "same as light: decorative layer separators" },
+  "light|syntax on debugger rows": { floor: 4.0, why: PC_ROW },
+  "dark|syntax on debugger rows": { floor: 3.17, why: `${PC_ROW} (grey operands on the graph PC line are the lowest)` },
+  "light+high-contrast|syntax on debugger rows": { floor: 4.13, why: PC_ROW },
+  "light|syntax on the token highlight": { floor: 3.43, why: HL },
+  "dark|syntax on the token highlight": { floor: 2.59, why: HL },
+  "light+high-contrast|syntax on the token highlight": { floor: 3.49, why: HL },
+  "dark+high-contrast|syntax on the token highlight": { floor: 3.57, why: HL },
 };
 
 const themes = [
-  { name: "light", t: light, min: { text: 4.5, accent: 3, ink: 4.5 } },
-  { name: "dark", t: darkBase, min: { text: 4.5, accent: 3, ink: 4.5 } },
-  { name: "light+high-contrast", t: hcLight, high: true, min: { text: 7, accent: 4.5, ink: 7 } },
-  { name: "dark+high-contrast", t: hcDarkBase, high: true, min: { text: 7, accent: 4.5, ink: 7 } },
+  { name: "light", t: light, min: { text: 4.5, ink: 4.5 } },
+  { name: "dark", t: darkBase, min: { text: 4.5, ink: 4.5 } },
+  { name: "light+high-contrast", t: hcLight, high: true, min: { text: 7, ink: 7 } },
+  { name: "dark+high-contrast", t: hcDarkBase, high: true, min: { text: 7, ink: 7 } },
 ];
 
-function check(theme, label, fg, bgs, min, out) {
-  const key = `${theme.name.replace("+high-contrast", "")}|${label}`;
-  const ex = !theme.high && EXCEPTIONS[key];
-  const worst = Math.min(...bgs.map((bg) => ratio(theme.t[fg], theme.t[bg])));
+/** Worst ratio of fg (token or hex) over the given backgrounds (tokens or hex), with the opacity the views give fg. */
+function worst(t, fg, bgs) {
+  const c = (x) => (x.startsWith("#") ? x : t[x]);
+  const alpha = OPACITY[fg] ?? 1;
+  return Math.min(...bgs.map((bg) => ratio(mix(c(fg), c(bg), alpha), c(bg))));
+}
+
+function check(theme, label, got, min, out) {
+  const key = `${theme.name}|${label}`;
+  const ex = EXCEPTIONS[key];
   if (ex) {
-    assert.ok(worst >= ex.floor - 0.005, `${theme.name}: ${label} fell to ${worst.toFixed(2)}:1, below its pinned floor ${ex.floor} (${ex.why})`);
+    assert.ok(got >= ex.floor - 0.005, `${theme.name}: ${label} fell to ${got.toFixed(2)}:1, below its pinned floor ${ex.floor} (${ex.why})`);
     return;
   }
-  out.push([`${theme.name}: ${label}`, worst, min]);
+  out.push([`${theme.name}: ${label}`, got, min]);
 }
 
 for (const theme of themes) {
   test(`contrast: ${theme.name}`, () => {
+    const { t } = theme;
+    const s = surfaces(t);
     const rows = [];
-    for (const fg of ["--text", "--text-2", "--muted"]) check(theme, `${fg} on --bg`, fg, BG, theme.min.text, rows);
-    for (const fg of ["--text", "--text-2"]) check(theme, `${fg} on --bg-selected`, fg, SELECTED, theme.min.text, rows);
-    check(theme, "--faint on --bg", "--faint", BG, theme.high ? 7 : 0, rows);
-    check(theme, "--accent-ink on --accent", "--accent-ink", ["--accent"], theme.min.ink, rows);
-    check(theme, "--accent on --bg", "--accent", BG, theme.min.accent, rows);
-    check(theme, "--line-strong on --bg", "--line-strong", BG, 3, rows);
-    if (theme.high) {
-      for (const fg of ["--line", "--line-2"]) check(theme, `${fg} on --bg`, fg, BG, 3, rows);
-      for (const fg of [...STATUS, ...SYNTAX]) check(theme, `${fg} on --bg-0..2`, fg, BG.slice(0, 3), 4.5, rows);
-    }
+    const rowsUnder = [s.hover, s.selectedRow];
+    for (const fg of ["--text", "--text-2", "--muted"]) check(theme, `${fg} on --bg-0..4`, worst(t, fg, s.flat4), theme.min.text, rows);
+    for (const fg of ["--text", "--text-2"]) check(theme, `${fg} on hover/active/selected row`, worst(t, fg, [s.hover, s.active, s.selectedRow]), theme.min.text, rows);
+    check(theme, "--muted on the selected row", worst(t, "--muted", [s.selectedRow]), 4.5, rows);
+    // --faint carries line numbers, function metadata, hex headers and shortcuts: it is text.
+    check(theme, "--faint on --bg-0..3", worst(t, "--faint", s.flat), theme.min.text, rows);
+    check(theme, "--faint on the selected row and function header", worst(t, "--faint", [...rowsUnder, s.functionHeader]), 4.5, rows);
+    check(theme, "--accent-ink on --accent and --accent-2", worst(t, "--accent-ink", ["--accent", "--accent-2"]), theme.min.ink, rows);
+    // Clay is a text colour (function names, the Inspector heading, active tabs, badges).
+    check(theme, "--accent on --bg-0..4 and hover", worst(t, "--accent", [...s.flat4, s.hover]), 4.5, rows);
+    check(theme, "--accent on --accent-soft, function header, selected row", worst(t, "--accent", [s.accentSoft, s.functionHeader, s.selectedRow]), 4.5, rows);
+    for (const fg of GRAPHICS) check(theme, `${fg} on --bg-0..4`, worst(t, fg, s.flat4), 3, rows);
+    if (theme.high) for (const fg of ["--line", "--line-2"]) check(theme, `${fg} on --bg-0..4`, worst(t, fg, s.flat4), 3, rows);
+    for (const fg of STATUS) check(theme, `${fg} on --bg-0..4 and its own badge`, worst(t, fg, [...s.flat4, s.badge(fg)]), 4.5, rows);
+    for (const fg of SYNTAX) check(theme, `${fg} on --bg-0..3, hover, selected row`, worst(t, fg, [...s.flat, ...rowsUnder]), 4.5, rows);
+    check(theme, "syntax on debugger rows", Math.min(...SYNTAX.map((fg) => worst(t, fg, s.debuggerRows))), 4.5, rows);
+    check(theme, "syntax on the token highlight", Math.min(...SYNTAX.map((fg) => worst(t, fg, s.tokenHighlight))), 4.5, rows);
     const bad = rows.filter(([, got, min]) => got < min).map(([n, got, min]) => `${n} = ${got.toFixed(2)}:1, needs ${min}:1`);
+    assert.deepEqual(bad, []);
+  });
+
+  test(`colour-vision deficiency: ${theme.name}`, () => {
+    const { t } = theme;
+    // Pairs whose meaning differs and that share a place on screen, as small (12.5 px) text. One
+    // OKLab ΔE×100 is about one just-noticeable difference on large flat patches, far less on thin
+    // glyphs, so each pair must stay >= 10 apart in normal vision and >= 6 under protanopia,
+    // deuteranopia and tritanopia.
+    const PAIRS = [
+      ["--edge-true", "--edge-false"],
+      ["--edge-true", "--edge-uncond"],
+      ["--edge-false", "--edge-uncond"],
+      ["--danger", "--accent"],
+      ["--syn-call", "--syn-ret"],
+      ["--syn-call", "--syn-label"],
+      ["--syn-call", "--accent"],
+      ["--syn-num", "--syn-string"],
+      ["--syn-num", "--syn-label"],
+      ["--syn-user-comment", "--syn-jump"],
+      ["--syn-user-comment", "--syn-comment"],
+    ];
+    // Grey steps of the hierarchy: neutrals differ only in lightness, so they need the same distance
+    // in every vision. Comments and keywords must not look like punctuation and addresses.
+    const STEPS = [
+      ["--muted", "--faint"],
+      ["--syn-kw", "--syn-punct"],
+      ["--syn-comment", "--syn-punct"],
+      ["--syn-comment", "--syn-kw"],
+    ];
+    const bad = [];
+    for (const [a, b] of PAIRS)
+      for (const kind of VISION) {
+        const d = deltaE(t[a], t[b], kind);
+        const min = kind === "normal" ? 10 : 6;
+        if (d < min) bad.push(`${a} / ${b} under ${kind}: ΔE ${d.toFixed(1)}, needs ${min}`);
+      }
+    for (const [a, b] of STEPS)
+      for (const kind of VISION) {
+        const d = deltaE(t[a], t[b], kind);
+        if (d < 6) bad.push(`${a} / ${b} under ${kind}: ΔE ${d.toFixed(1)}, needs 6`);
+      }
     assert.deepEqual(bad, []);
   });
 }
@@ -114,19 +240,44 @@ test("high contrast overrides every colour token of both base themes", () => {
     ["light", light, colours(props(block(':root[data-contrast="high"]')))],
     ["dark", darkBase, colours(props(block(':root[data-contrast="high"][data-theme="dark"]')))],
   ]) {
-    const missing = Object.keys(base).filter((k) => !(k in over) && k !== "--veil" && k !== "--shadow-color" && k !== "--kraft");
+    const missing = Object.keys(base).filter((k) => !(k in over) && k !== "--veil");
     assert.deepEqual(missing, [], `${name}: tokens not overridden by high contrast`);
   }
 });
 
-test("high contrast is flat: no gradients, shadows, glows or blur", () => {
-  const hcText = [block(':root[data-contrast="high"]'), block(':root[data-contrast="high"][data-theme="dark"]'), block(':root[data-contrast="high"] :focus-visible')].join("\n");
-  assert.doesNotMatch(hcText, /gradient|shadow|glow|blur/i);
-  assert.doesNotMatch(css, /--accent-glow/);
+test("the tokens are flat: no gradients, shadows, glows or blur", () => {
+  const tokenBlocks = [
+    ":root",
+    ':root:not([data-theme="light"])',
+    ':root[data-theme="dark"]',
+    ':root[data-contrast="high"]',
+    ':root[data-contrast="high"]:not([data-theme="light"])',
+    ':root[data-contrast="high"][data-theme="dark"]',
+    ':root[data-contrast="high"] :focus-visible',
+  ].map(block);
+  assert.doesNotMatch(tokenBlocks.join("\n"), /gradient|shadow|glow|blur/i);
+  assert.doesNotMatch(css, /gradient\(|box-shadow:|text-shadow:|filter:\s*blur|--accent-glow/);
   assert.match(block(':root[data-contrast="high"] :focus-visible'), /outline:\s*3px solid/);
 });
 
-test("ratio() matches known WCAG values", () => {
+test("a focused field differs by width, not only by colour", () => {
+  // At rest a field has a 1 px --line-strong border; focus must add width in every theme, because
+  // --accent and --line-strong are close in lightness (light #aa4826 / #888374 is about 1.5:1).
+  const rest = block(".input");
+  const focus = block(".input:focus");
+  assert.match(rest, /border:\s*1px solid var\(--line-strong\)/);
+  assert.match(rest, /outline:\s*none/);
+  assert.match(focus, /border-color:\s*var\(--accent\)/);
+  assert.match(focus, /outline:\s*1px solid var\(--accent\)/);
+  // The outline sits inside the 1 px border (offset -2px), so the ring is 2 px and the field does not move.
+  assert.match(focus, /outline-offset:\s*-2px/);
+});
+
+test("ratio(), mix() and deltaE() match known values", () => {
   assert.equal(ratio("#000000", "#ffffff").toFixed(2), "21.00");
   assert.equal(ratio("#777777", "#ffffff").toFixed(2), "4.48");
+  assert.equal(mix("#000000", "#ffffff", 0.5), "#808080");
+  assert.equal(deltaE("#ffffff", "#000000").toFixed(0), "100");
+  // Pure red and pure green collapse for a deuteranope far more than in normal vision.
+  assert.ok(deltaE("#ff0000", "#00ff00", "deuteranopia") < deltaE("#ff0000", "#00ff00") / 2);
 });

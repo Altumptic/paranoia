@@ -65,6 +65,35 @@ test("every colour ALLOW entry still matches something", () => {
   for (const a of ALLOW) assert.ok(found.some((f) => f.file === a.file && f.text.includes(a.snippet)), `stale allowlist entry: ${a.file} ${a.snippet}`);
 });
 
+// Custom properties set from script at runtime instead of in a stylesheet.
+const RUNTIME_SET = /\bsetProperty\(\s*["'](--[\w-]+)["']/g;
+// References that the views and layout area still has to rename (owned outside the token file):
+// --text-dim → --muted, --border → --line, --panel-2 → --bg-1, --bg → --bg-0. Remove each once it is gone.
+const PENDING = new Set(["--text-dim", "--border", "--panel-2", "--bg"]);
+
+function customProperties() {
+  const declared = new Set();
+  const used = new Map();
+  for (const file of walk(srcDir)) {
+    const rel = relative(root, file).replaceAll("\\", "/");
+    const text = readFileSync(file, "utf8");
+    if (file.endsWith(".css")) for (const m of text.matchAll(/(?:^|[{;\s])(--[\w-]+)\s*:/g)) declared.add(m[1]);
+    for (const m of text.matchAll(RUNTIME_SET)) declared.add(m[1]);
+    // var(--x), and tokens read from script with cssVar("--x") / getPropertyValue("--x").
+    for (const m of text.matchAll(/var\(\s*(--[\w-]+)|(?:cssVar|getPropertyValue)\(\s*["'](--[\w-]+)["']/g)) {
+      const name = m[1] ?? m[2];
+      if (!used.has(name)) used.set(name, rel);
+    }
+  }
+  return { declared, used };
+}
+
+test("every custom property that is used is declared (app.css or set at runtime)", () => {
+  const { declared, used } = customProperties();
+  const missing = [...used].filter(([name]) => !declared.has(name) && !PENDING.has(name)).map(([name, file]) => `${name} (first used in ${file})`);
+  assert.deepEqual(missing, [], "an undeclared var() is invalid at computed-value time: the property silently drops (a border vanishes, a colour falls back)");
+});
+
 test("the scanner flags a literal (self-check)", () => {
   assert.ok(LITERAL.test("color: #fff;"));
   assert.ok(LITERAL.test("fill: rgba(1,2,3,.5)"));
