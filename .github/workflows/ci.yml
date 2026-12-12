@@ -92,6 +92,11 @@ jobs:
           npm test
           npm run wasm
           npm run build
+      # Static accessibility lint (accessible names, labels, dialog and keyboard semantics). Static checks only:
+      # this is not a screen-reader audit.
+      - name: Accessibility lint (static)
+        working-directory: apps/desktop
+        run: node --test scripts/a11y-lint.test.mjs
       # README screenshots of the current interface, from the browser build with /usr/bin/gzip as the sample
       # (scripts/screenshots.cjs). Only when the workflow is started by hand; the PNGs are an artifact to review
       # and commit, never committed by CI.

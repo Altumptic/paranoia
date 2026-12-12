@@ -36,7 +36,7 @@ export function BatchNameDialog() {
 
   return (
     <div className="modal-veil" onMouseDown={() => b.phase !== "running" && st().cancelBatchName()}>
-      <div className="modal batch-modal" role="dialog" aria-label="Name many functions" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal batch-modal" role="dialog" aria-modal="true" aria-label="Name many functions" onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-title">Name many functions</div>
         {b.phase === "setup" && (
           <>

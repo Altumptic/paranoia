@@ -57,6 +57,7 @@ export function SearchDialog() {
         <div className="search-row">
           <input
             ref={input}
+            aria-label={m.hint}
             autoFocus
             className="input mono"
             value={q}

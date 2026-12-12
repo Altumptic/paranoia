@@ -116,7 +116,7 @@ export function MemoryDialog() {
 
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal mem-modal" role="dialog" aria-label="Function memory" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal mem-modal" role="dialog" aria-modal="true" aria-label="Function memory" onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-title">Function memory</div>
         <p className="muted small">
           Remembers the functions you name and recognises them in other files: new versions, other builds, related samples. It keeps names, comments and
@@ -184,7 +184,7 @@ export function MemoryDialog() {
         {recalls && recalls.length > 0 && (
           <>
             <div className="mem-row mem-row-head small">
-              <input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(recalls.map((r) => r.address)))} />
+              <input type="checkbox" aria-label="Select all remembered names" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(recalls.map((r) => r.address)))} />
               <span>Address</span>
               <span>Now</span>
               <span>Remembered as</span>

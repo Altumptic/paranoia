@@ -26,7 +26,7 @@ function FilterBox({ value, onChange, placeholder }: { value: string; onChange(v
   return (
     <div className="side-filter">
       <Filter size={13} />
-      <input className="input" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} spellCheck={false} />
+      <input className="input" aria-label={placeholder} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} spellCheck={false} />
     </div>
   );
 }
@@ -495,7 +495,7 @@ function TypesPanel() {
     <>
       <Header title="Local types" count={structs.length} />
       <div className="types-editor">
-        <textarea className="mono" value={text} spellCheck={false} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => (e.ctrlKey || e.metaKey) && e.key === "Enter" && save()} />
+        <textarea className="mono" aria-label="Local types, C declarations" value={text} spellCheck={false} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => (e.ctrlKey || e.metaKey) && e.key === "Enter" && save()} />
         {err && <div className="search-error">{err}</div>}
         <button className="btn sm primary" onClick={save}>
           Save types <span className="kbd on-accent">Ctrl Enter</span>
@@ -545,7 +545,7 @@ function TypesPanel() {
                 {debugCount[0].toLocaleString()} structs · {debugCount[1].toLocaleString()} enums
               </span>
             </div>
-            <input className="input sm" value={query} placeholder="Filter debug-info types…" spellCheck={false} onChange={(e) => setQuery(e.target.value)} />
+            <input className="input sm" aria-label="Filter debug-info types" value={query} placeholder="Filter debug-info types…" spellCheck={false} onChange={(e) => setQuery(e.target.value)} />
             {hits.map((h) => (
               <div key={h.name} className="type-card">
                 <button className="type-head" onClick={() => (h.kind === "struct" ? openDebug(h.name) : undefined)}>

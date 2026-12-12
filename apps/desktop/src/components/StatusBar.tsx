@@ -37,7 +37,7 @@ export function StatusBar({ native }: { native: boolean }) {
       )}
       <span className="sb-spacer" />
       {stats && (
-        <span className="sb-item" title={`${stats.blocks.toLocaleString()} blocks · ${stats.xrefs.toLocaleString()} xrefs`}>
+        <span className="sb-item" role="status" aria-live="polite" title={`${stats.blocks.toLocaleString()} blocks · ${stats.xrefs.toLocaleString()} xrefs`}>
           {stats.functions.toLocaleString()} functions · {stats.instructions.toLocaleString()} instructions
           {stats.millis > 0 && ` · ${stats.millis} ms`}
         </span>
@@ -46,10 +46,10 @@ export function StatusBar({ native }: { native: boolean }) {
         {formatLabel(info.format)} · {archLabel(info.arch)} · {info.endian === "little" ? "LE" : "BE"}
       </span>
       <span className="sb-item" title={native ? "Native Rust engine" : "Rust engine compiled to WebAssembly"}>
-        <Cpu size={12} /> {native ? "Native" : "WASM"}
+        <Cpu size={12} aria-hidden="true" /> {native ? "Native" : "WASM"}
       </span>
       <span className="sb-item sb-private" title="No telemetry, no update checks. The only network use is the optional AI assistant, and only to the server you set.">
-        <EyeOff size={12} /> No telemetry
+        <EyeOff size={12} aria-hidden="true" /> No telemetry
       </span>
     </footer>
   );

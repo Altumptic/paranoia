@@ -85,7 +85,7 @@ export function RawOpenDialog() {
 
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal raw-modal" role="dialog" aria-label="Open firmware or raw image" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal raw-modal" role="dialog" aria-modal="true" aria-label="Open firmware or raw image" onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-title">Open firmware or raw image</div>
         <p className="muted small">
           <span className="mono">{target.name}</span> has no PE, ELF or Mach-O header{guess?.container ? `; it is an ${guess.container} file` : ""}. A file like this cannot say which CPU it is for or

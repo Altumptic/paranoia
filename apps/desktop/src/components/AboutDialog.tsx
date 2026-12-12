@@ -39,7 +39,7 @@ export function AboutDialog() {
   );
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal about" role="dialog" aria-label="About Paranoia" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal about" role="dialog" aria-modal="true" aria-label="About Paranoia" onMouseDown={(e) => e.stopPropagation()}>
         <AppIcon size={72} />
         <h2 className="about-name">Paranoia</h2>
         <div className="about-version mono">Version {__APP_VERSION__} · Early release</div>

@@ -108,7 +108,7 @@ export function AiSettingsDialog() {
 
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal ai-modal" role="dialog" aria-label="Assistant settings" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal ai-modal" role="dialog" aria-modal="true" aria-label="Assistant settings" onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-title">Assistant settings</div>
         <p className="muted small">
           Optional. Point Paranoia at a model server. A local one keeps everything on this computer. Leave the endpoint empty to turn the assistant off;
@@ -217,7 +217,7 @@ export function AssistantDialog() {
   const st = useStore.getState;
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal ai-modal" role="dialog" aria-label={a.title} onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal ai-modal" role="dialog" aria-modal="true" aria-label={a.title} onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-title">
           {a.title} <span className="mono muted">{a.fn}</span>
         </div>
@@ -254,7 +254,7 @@ export function AssistantDialog() {
                 void st().askFollowUp(q);
               }}
             >
-              <input className="input" value={question} placeholder="Ask a follow-up about this function…" maxLength={2000} onChange={(e) => setQuestion(e.target.value)} disabled={a.asking} />
+              <input className="input" aria-label="Follow-up question" value={question} placeholder="Ask a follow-up about this function…" maxLength={2000} onChange={(e) => setQuestion(e.target.value)} disabled={a.asking} />
               <button className="btn sm" type="submit" disabled={a.asking || !question.trim()}>
                 Ask
               </button>

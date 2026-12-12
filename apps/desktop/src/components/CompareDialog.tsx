@@ -178,7 +178,7 @@ export function CompareDialog() {
 
   return (
     <div className="modal-veil cmp-veil" onMouseDown={close}>
-      <div className="modal cmp-modal" role="dialog" aria-label="Compare files" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal cmp-modal" role="dialog" aria-modal="true" aria-label="Compare files" onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-title">
           <span className="ellipsis">
             {info.file_name} ↔ {compare.name}
@@ -200,13 +200,13 @@ export function CompareDialog() {
 
         <div className="cmp-body">
           <div className="cmp-left">
-            <input className="input" placeholder="Filter by name or address" value={filter} onChange={(e) => setFilter(e.target.value)} />
-            <div className="cmp-list">
+            <input className="input" aria-label="Filter functions by name or address" placeholder="Filter by name or address" value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <div className="cmp-list" role="listbox" aria-label="Functions">
               {rows.slice(0, ROWS).map((r) => {
                 const key = "a" in r ? `${r.a}-${r.b}` : String(r.address);
                 const on = sel != null && ("a" in sel && "a" in r ? sel.a === r.a : "address" in sel && "address" in r && sel.address === r.address);
                 return (
-                  <div key={key} className={`cmp-row${on ? " sel" : ""}`} onClick={() => setSel(r)}>
+                  <div key={key} className={`cmp-row${on ? " sel" : ""}`} role="option" aria-selected={on} tabIndex={0} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setSel(r)} onClick={() => setSel(r)}>
                     {"a" in r ? (
                       <>
                         <span className="cmp-score mono">{r.changed ? pct(r.score) : "="}</span>

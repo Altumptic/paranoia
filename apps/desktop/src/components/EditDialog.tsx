@@ -174,6 +174,7 @@ export function EditDialog() {
         {isRename ? (
           <input
             ref={ref}
+            aria-label="New value"
             className="input mono"
             value={value}
             onChange={(e) => setValue(e.target.value)}
@@ -242,6 +243,7 @@ export function EditDialog() {
           <textarea
             ref={ref}
             className="input mono textarea"
+            aria-label="Comment"
             value={value}
             rows={4}
             onChange={(e) => setValue(e.target.value)}
