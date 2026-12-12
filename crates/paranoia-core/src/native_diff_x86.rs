@@ -840,6 +840,34 @@ fn x86_ssa_view_unsigned_32_bit_compare_and_sign_extended_shift() {
         let (got, text) = ssa_run(skip_add, [5, x, 0]);
         assert_eq!(got, want + BUF, "edx {x:#x}\n{text}");
     }
+    // the same immediate, read through the sign flag: bit 31 of the 32-bit difference
+    let skip_if_not_negative = |a: &mut CodeAssembler| {
+        let mut end = a.create_label();
+        a.mov(rax, rsi)?;
+        a.cmp(edx, 0x8000_0000u32 as i32)?;
+        a.jns(end)?;
+        a.add(rax, 0x100)?;
+        a.set_label(&mut end)?;
+        a.add(rax, rdi)
+    };
+    for (x, want) in [(1u64, 5 + 0x100), (0x4000_0000, 5 + 0x100), (0x7fff_ffff, 5 + 0x100), (0x8000_0000, 5), (0x9000_0000, 5), (0xffff_ffff, 5)] {
+        let (got, text) = ssa_run(skip_if_not_negative, [5, x, 0]);
+        assert_eq!(got, want + BUF, "edx {x:#x}\n{text}");
+    }
+    // a 64-bit compare with the same sign-extended immediate keeps its 64-bit difference
+    let skip_if_not_negative_64 = |a: &mut CodeAssembler| {
+        let mut end = a.create_label();
+        a.mov(rax, rsi)?;
+        a.cmp(rdx, 0x8000_0000u32 as i32)?;
+        a.jns(end)?;
+        a.add(rax, 0x100)?;
+        a.set_label(&mut end)?;
+        a.add(rax, rdi)
+    };
+    for (x, want) in [(1u64, 5), (0x7fff_ffff, 5), (0x1_0000_0000, 5), (u64::MAX, 5), (0xffff_ffff_8000_0000, 5), (0xffff_ffff_7fff_ffff, 5 + 0x100)] {
+        let (got, text) = ssa_run(skip_if_not_negative_64, [5, x, 0]);
+        assert_eq!(got, want + BUF, "rdx {x:#x}\n{text}");
+    }
     // `movsxd` gives a 64-bit value: its shift is not a shift of an `int`
     let (got, text) = ssa_run(
         |a| {

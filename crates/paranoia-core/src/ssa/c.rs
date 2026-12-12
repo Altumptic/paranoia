@@ -600,7 +600,13 @@ impl Gen<'_> {
                 if cc == "s" || cc == "ns" {
                     let (a, b) = (self.signed_operand(a), self.signed_operand(b));
                     out.push(tok("(", TokenKind::Punct));
-                    if (self.has_big_const(&a) && !matches!(a, Expr::Const(_))) || (self.has_big_const(&b) && !matches!(b, Expr::Const(_)))
+                    // `cmp r32, 0x80000000` holds the sign-extended immediate, a `long long` literal: the difference is
+                    // then 64 bits wide, and its sign is no longer bit 31 of the 32-bit result
+                    let narrow_min = self.wide64() && self.is_int_cast(&a) && matches!(b, Expr::Const(c) if c == i64::from(i32::MIN));
+                    if narrow_min {
+                        out.insert(0, tok("(int)", TokenKind::Keyword));
+                    } else if (self.has_big_const(&a) && !matches!(a, Expr::Const(_)))
+                        || (self.has_big_const(&b) && !matches!(b, Expr::Const(_)))
                     {
                         // `(int)` binds to what follows: write the subtraction as an int
                         out.insert(0, tok(self.signed_cast(), TokenKind::Keyword));
