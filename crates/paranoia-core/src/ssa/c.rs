@@ -229,14 +229,14 @@ impl Gen<'_> {
             Expr::Bin("+" | "-" | "*" | "&" | "|" | "^", ..) if self.const_value(e, 0).is_some() => {
                 out.push(self.num_tok(self.const_value(e, 0).unwrap_or_default(), false));
             }
-            // Signed division: an operand that C would type as unsigned must be cast back to int.
-            Expr::Bin("/", a, b) if self.has_big_const(a) || self.has_big_const(b) => {
+            // Signed division and remainder: an operand that C would type as unsigned must be cast back to int.
+            Expr::Bin(op @ ("/" | "%"), a, b) if self.has_big_const(a) || self.has_big_const(b) => {
                 if !top {
                     out.push(tok("(", TokenKind::Punct));
                 }
                 for (k, x) in [(&**a), (&**b)].into_iter().enumerate() {
                     if k == 1 {
-                        out.push(tok(" / ", TokenKind::Punct));
+                        out.push(tok(format!(" {op} "), TokenKind::Punct));
                     }
                     let x = self.signed_operand(x);
                     if self.has_big_const(&x) && !matches!(x, Expr::Const(_)) {
@@ -260,6 +260,17 @@ impl Gen<'_> {
                 if !top {
                     out.push(tok("(", TokenKind::Punct));
                 }
+                // `movsxd` + `sub`: a sign-extended 32-bit value is a 64-bit one, and `(int)x - 0x34023d7a` would be an
+                // int subtraction. (Where only the low 32 bits are used, the 32-bit arithmetic is the same.)
+                if matches!(*op, "+" | "-" | "*")
+                    && self.wide64()
+                    && !self.in32.get()
+                    && (self.is_int_cast(a) || self.is_int_cast(b))
+                    && !self.wide_typed(a)
+                    && !self.wide_typed(b)
+                {
+                    out.push(tok(self.signed_cast(), TokenKind::Keyword));
+                }
                 // A logical shift right on an `int` would be arithmetic in C: say it is unsigned.
                 if matches!(*op, "/u" | "%u")
                     || (*op == ">>"
@@ -273,9 +284,23 @@ impl Gen<'_> {
                 if *op == ">>s" && self.has_big_const(a) {
                     out.push(tok(self.signed_cast(), TokenKind::Keyword));
                 }
+                // A sign-extended 32-bit value (`movsxd`) is a 64-bit one: `(int)x << 56` would shift an int.
+                // The same for a left operand with nothing 64 bits wide in it (`0x100 | flag` shifted by 38).
+                let lone = matches!(&**a, Expr::Use(v, n) if !self.inline.contains_key(&(*v, *n)));
+                // (an operand that is a constant in the end is printed as one literal, which gets the `LL`)
+                let folded =
+                    if matches!(*op, "<<" | ">>" | ">>s") && !matches!(**a, Expr::Const(_)) { self.const_value(a, 0) } else { None };
+                if matches!(*op, "<<" | ">>s")
+                    && self.wide64()
+                    && folded.is_none()
+                    && (self.is_int_cast(a) || (!lone && !matches!(**a, Expr::Const(_)) && !self.wide_typed(a)))
+                {
+                    out.push(tok(self.signed_cast(), TokenKind::Keyword));
+                }
                 // `1 << 40` shifts an int: on AArch64 the constant is a 64-bit value.
                 match &**a {
                     Expr::Const(c) if matches!(*op, "<<" | ">>" | ">>s") => out.push(self.num_tok(*c, true)),
+                    _ if folded.is_some() => out.push(self.num_tok(folded.unwrap_or_default(), true)),
                     // a shift's width is its left operand's own: the count does not widen it
                     _ if matches!(*op, "<<" | ">>" | ">>s") => self.operand_widened(a, true, out),
                     _ => self.operand_beside(a, b, out),
@@ -306,7 +331,16 @@ impl Gen<'_> {
             }
             Expr::Un(op, a) => {
                 out.push(tok(*op, TokenKind::Punct));
-                self.operand_widened(a, !matches!(*op, "(int)" | "(unsigned)"), out);
+                let mut inner = Vec::new();
+                self.operand_widened(a, !matches!(*op, "(int)" | "(unsigned)"), &mut inner);
+                // `-` before a negation or a negative literal would read as `--` (the decrement operator)
+                if *op == "-" && inner.first().is_some_and(|t| t.t.starts_with('-')) {
+                    out.push(tok("(", TokenKind::Punct));
+                    out.extend(inner);
+                    out.push(tok(")", TokenKind::Punct));
+                } else {
+                    out.extend(inner);
+                }
             }
             Expr::Load(size, a) => {
                 // A constant address, also one built in steps (`adrp` + `ldr [x1, #0x7c8]`).
@@ -392,6 +426,15 @@ impl Gen<'_> {
             return tok(format!("{}LL", t.t), TokenKind::Number);
         }
         t
+    }
+
+    /// Whether the expression prints as an `(int)` cast (possibly written in place).
+    fn is_int_cast(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Un("(int)", _) => true,
+            Expr::Use(v, n) => self.inline.get(&(*v, *n)).is_some_and(|x| self.is_int_cast(x)),
+            _ => false,
+        }
     }
 
     /// Whether the expression is a load narrower than the register (a `uint8_t`, `uint16_t` or `uint32_t` read),
@@ -559,6 +602,9 @@ impl Gen<'_> {
                     // `cmp w0, w1` stores sign-extended values; an unsigned condition reads them as `(unsigned)`.
                     let retype = |e: &Expr| match e {
                         Expr::Un("(int)", x) => Expr::Un("(unsigned)", x.clone()),
+                        // an immediate is stored sign-extended; the 32-bit comparison reads its low half, and a negative
+                        // `long long` literal would turn the whole comparison into a signed 64-bit one
+                        Expr::Const(c) if (i64::from(i32::MIN)..0).contains(c) => Expr::Const(*c as u32 as i64),
                         e => e.clone(),
                     };
                     let w32 = matches!(a, Expr::Un("(int)", _)) && matches!(b, Expr::Un("(int)", _) | Expr::Const(_));
@@ -584,10 +630,29 @@ impl Gen<'_> {
                 if cc == "s" || cc == "ns" {
                     let (a, b) = (self.signed_operand(a), self.signed_operand(b));
                     out.push(tok("(", TokenKind::Punct));
-                    if (self.has_big_const(&a) && !matches!(a, Expr::Const(_))) || (self.has_big_const(&b) && !matches!(b, Expr::Const(_)))
+                    // `cmp r32, 0x80000000` holds the sign-extended immediate, a `long long` literal: the difference is
+                    // then 64 bits wide, and its sign is no longer bit 31 of the 32-bit result
+                    let narrow_min = self.wide64() && self.is_int_cast(&a) && matches!(b, Expr::Const(c) if c == i64::from(i32::MIN));
+                    if narrow_min {
+                        out.insert(0, tok("(int)", TokenKind::Keyword));
+                    } else if (self.has_big_const(&a) && !matches!(a, Expr::Const(_)))
+                        || (self.has_big_const(&b) && !matches!(b, Expr::Const(_)))
                     {
                         // `(int)` binds to what follows: write the subtraction as an int
                         out.insert(0, tok(self.signed_cast(), TokenKind::Keyword));
+                    }
+                    // A 64-bit compare of two operands that C would type `int` (small constants, a value written in place):
+                    // the difference is computed in 64 bits, as the processor did.
+                    let lone = matches!(&a, Expr::Use(v, n) if !self.inline.contains_key(&(*v, *n)));
+                    if self.wide64()
+                        && !narrow_min
+                        && !lone
+                        && !self.is_int_cast(&a)
+                        && !self.is_int_cast(&b)
+                        && !self.wide_typed(&a)
+                        && !self.wide_typed(&b)
+                    {
+                        out.push(tok(self.signed_cast(), TokenKind::Keyword));
                     }
                     self.operand(&a, &mut out);
                     out.push(tok(" - ", TokenKind::Punct));
@@ -852,6 +917,15 @@ impl SsaFunction {
                 // an assignment to that variable would read the new value (`lsrs r2, r0, #3; movs r0, #5; orrs r2, r0`).
                 let mut inputs = Vec::new();
                 expr.uses(&mut inputs);
+                // A value written in place stands for its expression: what that reads counts too
+                // (`div` by an inlined `ecx & 0x7fffffff | 1`, then `ecx` is assigned before the quotient is used).
+                let mut at = 0;
+                while at < inputs.len() && inputs.len() < 64 {
+                    if let Some(x) = g.inline.get(&inputs[at]) {
+                        x.uses(&mut inputs);
+                    }
+                    at += 1;
+                }
                 let classes: Vec<(Var, u32)> = inputs.iter().map(|k| dsu.find(*k)).collect();
                 let mut variable_clobbered = false;
                 for t in b.stmts[i + 1..j].iter().filter(|t| !t.dead) {

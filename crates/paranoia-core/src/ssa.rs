@@ -375,6 +375,103 @@ impl Lifter {
         ])
     }
 
+    /// An 8- or 16-bit register operation: `build(old, source)` is computed on the whole old register value, the low
+    /// bits of the result replace the low bits of the register and the rest stays. `flags`: ZF and SF describe the
+    /// narrow result.
+    fn narrow(&self, i: &Ins, flags: bool, build: &dyn Fn(Expr, Expr, u32) -> Expr) -> Option<Vec<Kind>> {
+        use Expr::{Bin, Const, Use};
+        if self.bits != 64 || i.op_kind(0) != OpKind::Register {
+            return None;
+        }
+        let high = |r: Register| matches!(r, Register::AH | Register::BH | Register::CH | Register::DH);
+        let r = i.op_register(0);
+        if !matches!(r.size(), 1 | 2)
+            || high(r)
+            || (i.op_count() == 2 && i.op_kind(1) == OpKind::Register && high(i.op_register(1)))
+            || (i.op_count() == 2 && i.op_kind(1) == OpKind::Memory)
+        {
+            return None;
+        }
+        let v = var_of(r)?;
+        let bits = r.size() as u32 * 8;
+        let mask = (1i64 << bits) - 1;
+        let source = if i.op_count() == 2 { self.operand(i, 1) } else { Const(0) };
+        let low = Bin("&", Box::new(build(Use(v, 0), source, bits)), Box::new(Const(mask)));
+        let keep = Bin("&", Box::new(Use(v, 0)), Box::new(Const(!mask)));
+        let mut out = vec![Kind::Assign { def: v, ver: 0, expr: Bin("|", Box::new(keep), Box::new(low)), width: self.bits as u8 }];
+        if flags {
+            let value = a64::sign_extend(Bin("&", Box::new(Use(v, 0)), Box::new(Const(mask))), bits as u8, 64);
+            out.push(Kind::Flags { test: true, a: value.clone(), b: value });
+        }
+        Some(out)
+    }
+
+    /// The count of a shift or rotate reduced the way the processor does (`modulo` is a power of two).
+    fn reduced(&self, i: &Ins, modulo: i64) -> Expr {
+        match self.operand(i, 1) {
+            Expr::Const(c) => Expr::Const(c & (modulo - 1)),
+            e => Expr::Bin("&", Box::new(e), Box::new(Expr::Const(modulo - 1))),
+        }
+    }
+
+    /// `rol` / `ror` of `x` (already the value of the operand's width, zero-extended) by `k` (reduced).
+    fn rotate(left: bool, x: Expr, k: Expr, w: i64) -> Expr {
+        use Expr::{Bin, Const};
+        let (first, second) = if left { ("<<", ">>") } else { (">>", "<<") };
+        let opposite = match &k {
+            Const(0) => return x,
+            Const(c) => Const(w - c),
+            k => Bin("&", Box::new(Bin("-", Box::new(Const(w)), Box::new(k.clone()))), Box::new(Const(w - 1))),
+        };
+        Bin("|", Box::new(Bin(first, Box::new(x.clone()), Box::new(k))), Box::new(Bin(second, Box::new(x), Box::new(opposite))))
+    }
+
+    /// Where the carry flag comes from after `i`, as `(a, b)` with `CF = a <u b` (and the registers they read);
+    /// `None` when it is not known.
+    fn carry_source(&self, i: &Ins) -> Option<((Expr, Expr), Vec<Var>)> {
+        use Expr::{Bin, Const, Use};
+        let reads = |a: &Expr, b: &Expr| {
+            let mut read = Vec::new();
+            a.uses(&mut read);
+            b.uses(&mut read);
+            read.into_iter().map(|(v, _)| v).collect::<Vec<Var>>()
+        };
+        match i.mnemonic() {
+            Mnemonic::Stc => return Some(((Const(0), Const(1)), Vec::new())),
+            Mnemonic::Clc => return Some(((Const(0), Const(0)), Vec::new())),
+            // `bt x, n`: the bit moves into the carry flag; `0 <u bit` is that bit
+            Mnemonic::Bt
+                if self.bits == 64 && i.op_count() == 2 && i.op_kind(0) == OpKind::Register && matches!(i.op_register(0).size(), 4 | 8) =>
+            {
+                let w = i.op_register(0).size() as i64 * 8;
+                let x = self.operand_as(i, 0, false);
+                let bit = Bin("&", Box::new(Bin(">>", Box::new(x), Box::new(self.reduced(i, w)))), Box::new(Const(1)));
+                let read = reads(&bit, &Const(0));
+                return Some(((Const(0), bit), read));
+            }
+            // `add d, s`: the carry out is `result <u s` (in the width of the operation)
+            Mnemonic::Add
+                if self.bits == 64
+                    && i.op_count() == 2
+                    && i.op_kind(0) == OpKind::Register
+                    && matches!(i.op_register(0).size(), 4 | 8)
+                    && !(i.op_kind(1) == OpKind::Register && i.op_register(1).full_register() == i.op_register(0).full_register())
+                    && matches!(
+                        i.op_kind(1),
+                        OpKind::Register | OpKind::Immediate8to32 | OpKind::Immediate8to64 | OpKind::Immediate32 | OpKind::Immediate32to64
+                    ) =>
+            {
+                let (v, w) = self.full_def(i)?;
+                let result = if w == 32 { a64::sx32(Use(v, 0)) } else { Use(v, 0) };
+                let src = self.operand_as(i, 1, true);
+                let read = reads(&result, &src);
+                return Some(((result, src), read));
+            }
+            _ => {}
+        }
+        None
+    }
+
     /// `cmovcc` / `setcc` after a `cmp` / `test` whose operands still hold (`flags`).
     fn conditional(&self, i: &Ins, flags: Option<&(Expr, Expr, bool)>) -> Option<Vec<Kind>> {
         let (a, b, test) = flags?.clone();
@@ -399,7 +496,14 @@ impl Lifter {
         Some(vec![Kind::Assign { def: v, ver: 0, expr: Expr::Bin("|", Box::new(keep), Box::new(select)), width: self.bits as u8 }])
     }
 
-    fn lift(&self, i: &Ins, prev: Option<&Ins>, flags: Option<&(Expr, Expr, bool)>, info: &mut InstructionInfoFactory) -> Vec<Kind> {
+    fn lift(
+        &self,
+        i: &Ins,
+        prev: Option<&Ins>,
+        flags: Option<&(Expr, Expr, bool)>,
+        carry: Option<&(Expr, Expr)>,
+        info: &mut InstructionInfoFactory,
+    ) -> Vec<Kind> {
         use Expr::{Bin, Const, Use};
         let a = i.ip();
         let _ = a;
@@ -577,33 +681,137 @@ impl Lifter {
             Mnemonic::And => bin("&"),
             Mnemonic::Or => bin("|"),
             Mnemonic::Xor => bin("^"),
-            Mnemonic::Shl | Mnemonic::Sal | Mnemonic::Shr | Mnemonic::Sar if i.op_count() == 2 => self.full_def(i).map(|(v, w)| {
-                let op = match m {
-                    Mnemonic::Shr => ">>",
-                    Mnemonic::Sar => ">>s",
-                    _ => "<<",
-                };
-                let value = match m {
-                    Mnemonic::Shr => self.operand_as(i, 0, false),
-                    Mnemonic::Sar => self.operand_as(i, 0, true),
-                    _ => self.operand(i, 0),
-                };
-                // the processor uses the low 5 (32-bit) or 6 (64-bit) bits of the count; C leaves a larger one undefined
-                let mask = i64::from(w) - 1;
-                let count = match self.operand(i, 1) {
-                    Const(c) => Const(c & mask),
-                    e => Bin("&", Box::new(e), Box::new(Const(mask))),
-                };
-                vec![assign(v, w, Bin(op, Box::new(value), Box::new(count)))]
+            Mnemonic::Shl | Mnemonic::Sal | Mnemonic::Shr | Mnemonic::Sar if i.op_count() == 2 => self
+                .full_def(i)
+                .map(|(v, w)| {
+                    let op = match m {
+                        Mnemonic::Shr => ">>",
+                        Mnemonic::Sar => ">>s",
+                        _ => "<<",
+                    };
+                    let value = match m {
+                        Mnemonic::Shr => self.operand_as(i, 0, false),
+                        Mnemonic::Sar => self.operand_as(i, 0, true),
+                        _ => self.operand(i, 0),
+                    };
+                    // the processor uses the low 5 (32-bit) or 6 (64-bit) bits of the count; C leaves a larger one undefined
+                    let mask = i64::from(w) - 1;
+                    let count = match self.operand(i, 1) {
+                        Const(c) => Const(c & mask),
+                        e => Bin("&", Box::new(e), Box::new(Const(mask))),
+                    };
+                    vec![assign(v, w, Bin(op, Box::new(value), Box::new(count)))]
+                })
+                .or_else(|| {
+                    // 8 and 16 bits: the count is reduced modulo 32 whatever the width, so it can exceed it
+                    let count = self.reduced(i, 32);
+                    self.narrow(i, true, &|old, _, bits| {
+                        let mask = Const((1i64 << bits) - 1);
+                        match m {
+                            Mnemonic::Shr => Bin(">>", Box::new(Bin("&", Box::new(old), Box::new(mask))), Box::new(count.clone())),
+                            Mnemonic::Sar => Bin(
+                                ">>s",
+                                Box::new(a64::sign_extend(Bin("&", Box::new(old), Box::new(mask)), bits as u8, 64)),
+                                Box::new(count.clone()),
+                            ),
+                            _ => Bin("<<", Box::new(old), Box::new(count.clone())),
+                        }
+                    })
+                }),
+            Mnemonic::Rol | Mnemonic::Ror if i.op_count() == 2 && wide => {
+                let left = m == Mnemonic::Rol;
+                if let Some((v, w)) = self.full_def(i) {
+                    let k = self.reduced(i, i64::from(w));
+                    Some(vec![assign(v, w, Self::rotate(left, self.operand_as(i, 0, false), k, i64::from(w)))])
+                } else if i.op_kind(0) == OpKind::Register && matches!(i.op_register(0).size(), 1 | 2) {
+                    let bits = i.op_register(0).size() as i64 * 8;
+                    let k = self.reduced(i, bits);
+                    self.narrow(i, false, &|old, _, b| {
+                        let x = Bin("&", Box::new(old), Box::new(Const((1i64 << b) - 1)));
+                        Self::rotate(left, x, k.clone(), bits)
+                    })
+                } else {
+                    None
+                }
+            }
+            Mnemonic::Adc | Mnemonic::Sbb if i.op_count() == 2 && wide => carry.and_then(|(a, b)| {
+                let op = if m == Mnemonic::Adc { "+" } else { "-" };
+                let cf = Expr::Select(Box::new(Select {
+                    cc: "b".into(),
+                    test: false,
+                    a: a.clone(),
+                    b: b.clone(),
+                    then: Const(1),
+                    otherwise: Const(0),
+                }));
+                let sum = |old: Expr, src: Expr| Bin(op, Box::new(Bin(op, Box::new(old), Box::new(src))), Box::new(cf.clone()));
+                // `sbb r, r` is minus the carry, whatever `r` held (as `sub r, r` is zero)
+                let same = m == Mnemonic::Sbb
+                    && i.op_kind(0) == OpKind::Register
+                    && i.op_kind(1) == OpKind::Register
+                    && i.op_register(0) == i.op_register(1);
+                if let Some((v, w)) = self.full_def(i) {
+                    let (old, src) = if same { (Const(0), Const(0)) } else { (self.operand(i, 0), self.operand(i, 1)) };
+                    Some(vec![assign(v, w, sum(old, src))])
+                } else {
+                    self.narrow(i, true, &|old, src, _| sum(old, src))
+                }
             }),
+            Mnemonic::Bswap if wide && i.op_count() == 1 => self.full_def(i).map(|(v, w)| {
+                let x = self.operand_as(i, 0, false);
+                let bytes = i64::from(w) / 8;
+                let mut out: Option<Expr> = None;
+                for k in 0..bytes {
+                    let byte = Bin("&", Box::new(Bin(">>", Box::new(x.clone()), Box::new(Const(8 * k)))), Box::new(Const(0xff)));
+                    let term = Bin("<<", Box::new(byte), Box::new(Const(8 * (bytes - 1 - k))));
+                    out = Some(match out {
+                        Some(o) => Bin("|", Box::new(o), Box::new(term)),
+                        None => term,
+                    });
+                }
+                vec![assign(v, w, out.unwrap_or(Const(0)))]
+            }),
+            // `bts` / `btr` / `btc` with an immediate bit number
+            Mnemonic::Bts | Mnemonic::Btr | Mnemonic::Btc
+                if wide && i.op_count() == 2 && matches!(i.op_kind(1), OpKind::Immediate8) && i.op_kind(0) == OpKind::Register =>
+            {
+                self.full_def(i).map(|(v, w)| {
+                    let bit = 1i64 << (i.immediate(1) as i64 & (i64::from(w) - 1));
+                    let x = self.operand(i, 0);
+                    let e = match m {
+                        Mnemonic::Bts => Bin("|", Box::new(x), Box::new(Const(bit))),
+                        Mnemonic::Btr => Bin("&", Box::new(x), Box::new(Const(!bit))),
+                        _ => Bin("^", Box::new(x), Box::new(Const(bit))),
+                    };
+                    vec![assign(v, w, e)]
+                })
+            }
+            // `bt` only sets the carry flag (see `carry_source`)
+            Mnemonic::Bt if self.carry_source(i).is_some() => Some(Vec::new()),
+            Mnemonic::Stc | Mnemonic::Clc => Some(Vec::new()),
+            Mnemonic::Imul if wide && i.op_count() == 2 && i.op_register(0).size() == 2 => {
+                self.narrow(i, false, &|old, src, _| Bin("*", Box::new(old), Box::new(src)))
+            }
             Mnemonic::Imul if i.op_count() == 2 => bin("*"),
             Mnemonic::Imul if i.op_count() == 3 => {
                 self.full_def(i).map(|(v, w)| vec![assign(v, w, Bin("*", Box::new(self.operand(i, 1)), Box::new(self.operand(i, 2))))])
             }
-            Mnemonic::Inc => self.full_def(i).map(|(v, w)| vec![assign(v, w, Bin("+", Box::new(self.operand(i, 0)), Box::new(Const(1))))]),
-            Mnemonic::Dec => self.full_def(i).map(|(v, w)| vec![assign(v, w, Bin("-", Box::new(self.operand(i, 0)), Box::new(Const(1))))]),
-            Mnemonic::Neg => self.full_def(i).map(|(v, w)| vec![assign(v, w, Expr::Un("-", Box::new(self.operand(i, 0))))]),
-            Mnemonic::Not => self.full_def(i).map(|(v, w)| vec![assign(v, w, Expr::Un("~", Box::new(self.operand(i, 0))))]),
+            Mnemonic::Inc => self
+                .full_def(i)
+                .map(|(v, w)| vec![assign(v, w, Bin("+", Box::new(self.operand(i, 0)), Box::new(Const(1))))])
+                .or_else(|| self.narrow(i, true, &|old, _, _| Bin("+", Box::new(old), Box::new(Const(1))))),
+            Mnemonic::Dec => self
+                .full_def(i)
+                .map(|(v, w)| vec![assign(v, w, Bin("-", Box::new(self.operand(i, 0)), Box::new(Const(1))))])
+                .or_else(|| self.narrow(i, true, &|old, _, _| Bin("-", Box::new(old), Box::new(Const(1))))),
+            Mnemonic::Neg => self
+                .full_def(i)
+                .map(|(v, w)| vec![assign(v, w, Expr::Un("-", Box::new(self.operand(i, 0))))])
+                .or_else(|| self.narrow(i, true, &|old, _, _| Expr::Un("-", Box::new(old)))),
+            Mnemonic::Not => self
+                .full_def(i)
+                .map(|(v, w)| vec![assign(v, w, Expr::Un("~", Box::new(self.operand(i, 0))))])
+                .or_else(|| self.narrow(i, false, &|old, _, _| Expr::Un("~", Box::new(old)))),
             Mnemonic::Nop | Mnemonic::Endbr64 | Mnemonic::Endbr32 => Some(Vec::new()),
             _ => None,
         };
@@ -934,11 +1142,40 @@ pub(crate) fn build_switches(
         // `div` / `idiv` read how the instruction before them prepared the high half
         let mut previous: Option<Ins> = None;
         let mut compare: Option<((Expr, Expr, bool), Vec<Var>)> = None;
+        // where the carry flag comes from (`CF = a <u b`) while the registers it reads are unchanged
+        let mut carry: Option<((Expr, Expr), Vec<Var>)> = None;
         for i in insns {
             let first = stmts.len();
-            let sets_flags = i.rflags_modified() != 0;
+            // a rotate changes CF and OF only: ZF and SF still describe the instruction before it
+            let sets_flags = i.rflags_modified() != 0 && !matches!(i.mnemonic(), Mnemonic::Rol | Mnemonic::Ror);
             let is_push = i.mnemonic() == Mnemonic::Push;
-            let lifted_now = lifter.lift(i, previous.as_ref(), compare.as_ref().map(|c| &c.0), &mut info);
+            let carry_in = carry.as_ref().map(|c| c.0.clone());
+            let lifted_now = lifter.lift(i, previous.as_ref(), compare.as_ref().map(|c| &c.0), carry_in.as_ref(), &mut info);
+            // the carry flag after this instruction
+            if let Some(source) = lifter.carry_source(i) {
+                carry = Some(source);
+            } else if let (Mnemonic::Cmp | Mnemonic::Test, Some(Kind::Flags { test, a, b })) = (i.mnemonic(), lifted_now.last()) {
+                // `cmp a, b`: CF = a <u b; `test` clears it
+                let mut read = Vec::new();
+                a.uses(&mut read);
+                b.uses(&mut read);
+                carry = Some(if *test {
+                    ((Expr::Const(0), Expr::Const(0)), Vec::new())
+                } else {
+                    ((a.clone(), b.clone()), read.into_iter().map(|(v, _)| v).collect())
+                });
+            } else if i.rflags_modified() & iced_x86::RflagsBits::CF != 0 {
+                carry = None;
+            } else if let Some((_, vars)) = &carry {
+                let writes = lifted_now.iter().any(|k| match k {
+                    Kind::Assign { def, .. } => vars.contains(def),
+                    Kind::Store { .. } | Kind::Call { .. } | Kind::Other { .. } => true,
+                    _ => false,
+                });
+                if writes {
+                    carry = None;
+                }
+            }
             // A later `cmov` / `setcc` may read this compare's operands as they are now, unless a register they
             // read changes first (a `mov` does not touch the flags but can change what the compare saw).
             if let Some(Kind::Flags { test, a, b }) = lifted_now.last() {
