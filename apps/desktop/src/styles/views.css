@@ -828,7 +828,7 @@
 .hb.sel,
 .ha.sel {
   background: var(--accent);
-  color: #fff !important;
+  color: var(--accent-ink) !important;
   border-radius: 2px;
 }
 .b0 {

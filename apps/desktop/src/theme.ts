@@ -25,8 +25,12 @@ export function applyTheme(pref: ThemePref) {
   const root = document.documentElement;
   if (pref === "system") root.removeAttribute("data-theme");
   else root.setAttribute("data-theme", pref);
-  // Read the effective colors after the attribute change.
-  const css = getComputedStyle(root);
+  syncTitleBar();
+}
+
+/** Pushes the effective colors to the native title bar (after a theme or contrast change). */
+export function syncTitleBar() {
+  const css = getComputedStyle(document.documentElement);
   desktop?.setTitleBar(css.getPropertyValue("--bg-1").trim(), css.getPropertyValue("--text-2").trim());
 }
 
