@@ -135,10 +135,10 @@ export function Console() {
         <span className="side-title">Console</span>
         {desktop && (
           <div className="seg">
-            <button className={`seg-btn ${lang === "js" ? "on" : ""}`} onClick={() => switchLang("js")}>
+            <button className={`seg-btn ${lang === "js" ? "on" : ""}`} aria-pressed={lang === "js"} onClick={() => switchLang("js")}>
               JavaScript
             </button>
-            <button className={`seg-btn ${lang === "py" ? "on" : ""}`} onClick={() => switchLang("py")}>
+            <button className={`seg-btn ${lang === "py" ? "on" : ""}`} aria-pressed={lang === "py"} onClick={() => switchLang("py")}>
               Python
             </button>
           </div>

@@ -1,9 +1,22 @@
 import { ArrowDownAZ, ArrowDownWideNarrow, Bookmark, ChevronDown, ChevronRight, Filter, Link2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import type { FunctionSummary, NameEntry, StringEntry, StructDef, Symbol, TypeHit } from "../engine/types";
+import type { FunctionSource, FunctionSummary, NameEntry, StringEntry, StructDef, Symbol, TypeHit } from "../engine/types";
 import { fmtAddr, fmtSize, hex, useStore } from "../store";
 import { VirtualList } from "./VirtualList";
+
+/** How a function was found, in words (row tooltip). */
+const SOURCE_LABEL: Record<FunctionSource, string> = {
+  entry: "entry point",
+  export: "export",
+  symbol: "symbol",
+  exceptiontable: "unwind table",
+  call: "call target",
+  scan: "code scan",
+  user: "created by you",
+};
+/** One-letter mark for the sources worth telling apart at a glance; colour is only a second cue. */
+const SOURCE_GLYPH: Partial<Record<FunctionSource, string>> = { entry: "E", export: "X", symbol: "S", user: "U" };
 
 function useFilter(): [string, (v: string) => void, (s: string) => boolean] {
   const [q, setQ] = useState("");
@@ -102,9 +115,22 @@ function FunctionsPanel() {
           items={rows}
           activeIndex={current}
           render={(f, i) => (
-            <button className={`row fn-row ${i === current ? "active" : ""} ${f.is_import_thunk ? "thunk" : ""} ${f.library ? "lib" : ""}`} onClick={() => goto(f.address)} title={`${f.name}\n${f.instructions} instructions · ${f.blocks} blocks · ${f.xrefs} xrefs`}>
-              <span className={`fn-dot src-${f.source}`} />
+            <button
+              className={`row fn-row ${i === current ? "active" : ""} ${f.is_import_thunk ? "thunk" : ""} ${f.library ? "lib" : ""}`}
+              onClick={() => goto(f.address)}
+              title={`${f.name}\n${f.instructions} instructions · ${f.blocks} blocks · ${f.xrefs} xrefs\nfound via ${SOURCE_LABEL[f.source]}${f.library ? " · library (signature)" : ""}${f.is_import_thunk ? " · import thunk" : ""}`}
+            >
+              {SOURCE_GLYPH[f.source] ? (
+                <span className={`fn-src src-${f.source}`} aria-hidden="true">
+                  {SOURCE_GLYPH[f.source]}
+                </span>
+              ) : (
+                <span className="fn-src" aria-hidden="true">
+                  <i className="fn-dot" />
+                </span>
+              )}
               <span className="row-main">{f.name}</span>
+              {f.library && <span className="fn-tag">lib</span>}
               {f.xrefs > 0 && <span className="row-xrefs">{f.xrefs}</span>}
               <span className="row-addr mono">{fmtAddr(f.address, info)}</span>
             </button>
@@ -292,14 +318,14 @@ function SectionsPanel() {
             key={i}
             className="section-card"
             onClick={() => s.vaddr && goto(s.vaddr, { tab: s.perms.x ? "disasm" : "hex" })}
-            title={`${s.name}\nentropy ${s.entropy.toFixed(3)}`}
+            title={`${s.name}\n${[s.perms.r && "readable", s.perms.w && "writable", s.perms.x && "executable"].filter(Boolean).join(", ") || "no access"}\nentropy ${s.entropy.toFixed(3)}`}
           >
             <div className="section-top">
               <span className="section-name mono">{s.segment ? `${s.segment},${s.name}` : s.name}</span>
               <span className="perms mono">
-                <b className={s.perms.r ? "on" : ""}>r</b>
-                <b className={s.perms.w ? "on w" : ""}>w</b>
-                <b className={s.perms.x ? "on x" : ""}>x</b>
+                <b className={s.perms.r ? "on" : ""}>{s.perms.r ? "r" : "-"}</b>
+                <b className={s.perms.w ? "on w" : ""}>{s.perms.w ? "w" : "-"}</b>
+                <b className={s.perms.x ? "on x" : ""}>{s.perms.x ? "x" : "-"}</b>
               </span>
             </div>
             <div className="section-meta mono">
