@@ -56,7 +56,39 @@ const THUMB_NAMES: [&str; 16] = ["r0", "r1", "r2", "r3", "sp", "r5", "r6", "r7",
 /// The stack pointer's variable on every ISA.
 const RSP: Var = 4;
 /// Variables per function (the largest register file: AArch64's 31 + sp).
-const VARS: usize = 32;
+const VARS: usize = 34;
+
+/// Two hidden variables that keep the operands of a `cmp` / `test` for a later `cmovcc` / `setcc`, when the compiler
+/// changes one of those registers in between (`cmp edx, edi; mov edx, 0; cmovle …`: `mov` leaves the flags alone).
+const SHADOW_A: Var = 32;
+const SHADOW_B: Var = 33;
+
+/// Whether the instructions after a `cmp` / `test` use its flags in a `cmovcc` / `setcc` after changing one of the
+/// registers (or the memory) it compared: the operands are then kept in the hidden variables.
+fn needs_shadow(after: &[Ins], read: &[Var]) -> bool {
+    let mut written = false;
+    for ins in after {
+        let name = format!("{:?}", ins.mnemonic());
+        if (name.starts_with("Cmov") || name.starts_with("Set")) && ins.condition_code() != iced_x86::ConditionCode::None {
+            return written;
+        }
+        if ins.rflags_modified() != 0 || ins.flow_control() != FlowControl::Next {
+            return false;
+        }
+        if ins.op_count() > 0 {
+            match ins.op_kind(0) {
+                OpKind::Register => {
+                    if var_of(ins.op_register(0)).is_some_and(|v| read.contains(&v)) {
+                        written = true;
+                    }
+                }
+                OpKind::Memory => written = true,
+                _ => {}
+            }
+        }
+    }
+    false
+}
 
 /// The instruction set a function was lifted from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -327,7 +359,7 @@ impl Lifter {
     }
 
     /// `xor edx, edx; div x` and `cdq` / `cqo; idiv x`: quotient and remainder of the accumulator alone.
-    fn division(&self, i: &Ins, prev: Option<&Ins>) -> Option<Vec<Kind>> {
+    fn division(&self, i: &Ins, before: &[Ins]) -> Option<Vec<Kind>> {
         let signed = match i.mnemonic() {
             Mnemonic::Div => false,
             Mnemonic::Idiv => true,
@@ -339,23 +371,60 @@ impl Lifter {
         {
             return None;
         }
-        let prev = prev?;
-        let prepared = if signed {
-            prev.mnemonic() == if size == 8 { Mnemonic::Cqo } else { Mnemonic::Cdq }
-        } else {
-            prev.mnemonic() == Mnemonic::Xor
-                && prev.op_kind(0) == OpKind::Register
-                && prev.op_kind(1) == OpKind::Register
-                && prev.op_register(0).full_register() == Register::RDX
-                && prev.op_register(1).full_register() == Register::RDX
+        // The high half is prepared by `xor edx, edx` / `mov edx, 0` (unsigned) or by `cdq` / `cqo` (signed), not
+        // necessarily right before the division: the compiler may put other instructions in between, as long as they
+        // leave `rdx` (and, for the sign extension, `rax`) alone.
+        let prepared = before.iter().rev().take(12).find_map(|ins| {
+            let m = ins.mnemonic();
+            let op0 = (ins.op_count() > 0 && ins.op_kind(0) == OpKind::Register).then(|| ins.op_register(0).full_register());
+            if signed && m == if size == 8 { Mnemonic::Cqo } else { Mnemonic::Cdq } {
+                return Some(Some(false));
+            }
+            if (m == Mnemonic::Xor
+                && ins.op_kind(1) == OpKind::Register
+                && op0 == Some(Register::RDX)
+                && ins.op_register(1).full_register() == Register::RDX)
+                || (m == Mnemonic::Mov
+                    && op0 == Some(Register::RDX)
+                    && ins.op_kind(1) != OpKind::Register
+                    && ins.op_kind(1) != OpKind::Memory
+                    && ins.immediate(1) == 0)
+            {
+                // a zero high half: for `div` that is the unsigned division; for a 32-bit `idiv` the dividend is
+                // the zero-extended `eax` (the compiler knows it is not negative); a 64-bit one is not modelled
+                return Some(if !signed || size == 4 { Some(true) } else { None });
+            }
+            let reads_only = matches!(m, Mnemonic::Cmp | Mnemonic::Test | Mnemonic::Nop);
+            let clobbers = ins.flow_control() != FlowControl::Next
+                || matches!(
+                    m,
+                    Mnemonic::Mul
+                        | Mnemonic::Div
+                        | Mnemonic::Idiv
+                        | Mnemonic::Cdq
+                        | Mnemonic::Cqo
+                        | Mnemonic::Cwd
+                        | Mnemonic::Cdqe
+                        | Mnemonic::Cwde
+                        | Mnemonic::Cpuid
+                        | Mnemonic::Rdtsc
+                        | Mnemonic::Xchg
+                        | Mnemonic::Cmpxchg
+                )
+                || (m == Mnemonic::Imul && ins.op_count() == 1)
+                || (!reads_only && matches!(op0, Some(Register::RDX)))
+                || (signed && !reads_only && matches!(op0, Some(Register::RAX)));
+            clobbers.then_some(None)
+        });
+        // (`Some(Some(true))`: zero high half, `Some(Some(false))`: sign of the accumulator)
+        let zero_high = match prepared {
+            Some(Some(zero)) => zero,
+            _ => return None,
         };
-        if !prepared {
-            return None;
-        }
         let (rax, rdx) = (var_of(Register::RAX)?, var_of(Register::RDX)?);
         let width = size as u8 * 8;
         let acc = match (size, self.bits) {
-            (4, 64) if signed => a64::sx32(Expr::Use(rax, 0)),
+            (4, 64) if signed && !zero_high => a64::sx32(Expr::Use(rax, 0)),
             (4, 64) => a64::zx32(Expr::Use(rax, 0)),
             _ => Expr::Use(rax, 0),
         };
@@ -499,7 +568,7 @@ impl Lifter {
     fn lift(
         &self,
         i: &Ins,
-        prev: Option<&Ins>,
+        before: &[Ins],
         flags: Option<&(Expr, Expr, bool)>,
         carry: Option<&(Expr, Expr)>,
         info: &mut InstructionInfoFactory,
@@ -514,11 +583,38 @@ impl Lifter {
             let expr = if wide && width == 32 && !a64::is_zx32(&expr) { a64::zx32(low_bits_only(expr)) } else { expr };
             Kind::Assign { def, ver: 0, expr, width }
         };
-        if let Some(k) = self.division(i, prev) {
+        if let Some(k) = self.division(i, before) {
             return k;
         }
         if let Some(k) = self.conditional(i, flags) {
             return k;
+        }
+        // `cdqe` sign-extends `eax` into `rax`, `cwde` sign-extends `ax` into `eax`
+        if wide && m == Mnemonic::Cdqe {
+            return vec![assign(0, 64, a64::sx32(Use(0, 0)))];
+        }
+        if wide && m == Mnemonic::Cwde {
+            return vec![assign(0, 32, a64::sign_extend(Bin("&", Box::new(Use(0, 0)), Box::new(Const(0xffff))), 16, 64))];
+        }
+        // one-operand `mul` / `imul`: `rdx:rax = rax * source`, the way compilers divide by a constant
+        if wide && matches!(m, Mnemonic::Mul | Mnemonic::Imul) && i.op_count() == 1 {
+            let size = if i.op_kind(0) == OpKind::Register { i.op_register(0).size() } else { i.memory_size().size() };
+            let signed = m == Mnemonic::Imul;
+            if size == 8 {
+                let (a, b) = (Use(0, 0), self.operand(i, 0));
+                let high = Bin(if signed { "mulh" } else { "umulh" }, Box::new(a.clone()), Box::new(b.clone()));
+                return vec![assign(2, 64, high), assign(0, 64, Bin("*", Box::new(a), Box::new(b)))];
+            }
+            if size == 4 {
+                let (a, b) = if signed {
+                    (a64::sx32(Use(0, 0)), a64::sx32(self.operand(i, 0)))
+                } else {
+                    (a64::zx32(Use(0, 0)), a64::zx32(self.operand(i, 0)))
+                };
+                let product = Bin("*", Box::new(a), Box::new(b));
+                let shift = if signed { ">>s" } else { ">>" };
+                return vec![assign(2, 32, Bin(shift, Box::new(product.clone()), Box::new(Const(32)))), assign(0, 32, product)];
+            }
         }
         // `cdq` / `cqo`: the sign of the accumulator fills `edx` / `rdx`
         if wide && matches!(m, Mnemonic::Cdq | Mnemonic::Cqo) {
@@ -1140,17 +1236,33 @@ pub(crate) fn build_switches(
     for (s, (insns, succs)) in blocks {
         let mut stmts: Vec<Stmt> = Vec::new();
         // `div` / `idiv` read how the instruction before them prepared the high half
-        let mut previous: Option<Ins> = None;
+        let mut before: Vec<Ins> = Vec::new();
         let mut compare: Option<((Expr, Expr, bool), Vec<Var>)> = None;
         // where the carry flag comes from (`CF = a <u b`) while the registers it reads are unchanged
         let mut carry: Option<((Expr, Expr), Vec<Var>)> = None;
-        for i in insns {
+        for (at, i) in insns.iter().enumerate() {
             let first = stmts.len();
             // a rotate changes CF and OF only: ZF and SF still describe the instruction before it
             let sets_flags = i.rflags_modified() != 0 && !matches!(i.mnemonic(), Mnemonic::Rol | Mnemonic::Ror);
             let is_push = i.mnemonic() == Mnemonic::Push;
             let carry_in = carry.as_ref().map(|c| c.0.clone());
-            let lifted_now = lifter.lift(i, previous.as_ref(), compare.as_ref().map(|c| &c.0), carry_in.as_ref(), &mut info);
+            let mut lifted_now = lifter.lift(i, &before, compare.as_ref().map(|c| &c.0), carry_in.as_ref(), &mut info);
+            // keep the operands of a compare in hidden variables when a register it read is changed before the flags
+            // are used by a `cmov` / `setcc`
+            if let (Mnemonic::Cmp | Mnemonic::Test, Some(Kind::Flags { test, a, b })) = (i.mnemonic(), lifted_now.last()) {
+                let mut read = Vec::new();
+                a.uses(&mut read);
+                b.uses(&mut read);
+                let vars: Vec<Var> = read.into_iter().map(|(v, _)| v).collect();
+                if needs_shadow(&insns[at + 1..], &vars) {
+                    let (test, a, b) = (*test, a.clone(), b.clone());
+                    lifted_now = vec![
+                        Kind::Assign { def: SHADOW_A, ver: 0, expr: a, width: 64 },
+                        Kind::Assign { def: SHADOW_B, ver: 0, expr: b, width: 64 },
+                        Kind::Flags { test, a: Expr::Use(SHADOW_A, 0), b: Expr::Use(SHADOW_B, 0) },
+                    ];
+                }
+            }
             // the carry flag after this instruction
             if let Some(source) = lifter.carry_source(i) {
                 carry = Some(source);
@@ -1199,7 +1311,7 @@ pub(crate) fn build_switches(
             for k in lifted_now {
                 stmts.push(Stmt { address: i.ip(), kind: k, dead: false, flags: false, push: false });
             }
-            previous = Some(*i);
+            before.push(*i);
             let grew = stmts.len() > first;
             if let Some(last) = stmts.last_mut().filter(|_| grew) {
                 last.flags = sets_flags;

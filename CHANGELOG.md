@@ -28,6 +28,8 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - [docs/STANDARDS.md](docs/STANDARDS.md): a self-assessment against ISO/IEC 25010 and the vulnerability-handling and secure-development standards, with what is missing and what is not claimed.
 
 ### Fixed
+- `semver` is 7.8.6 everywhere (GHSA-rfgr-cjwv-66j6, ReDoS in range parsing, published 2026-12-15): the lockfile is updated and `package.json` overrides the version `app-builder-lib` pins (`~7.7.3`, which has no fix) with 7.8.6, a minor bump of the same API. No audit exception is needed.
+- C·SSA on x86-64, found by comparing it with gcc's output (docs/VERIFICATION.md, "Compiler output"): a function whose result is computed in a loop is no longer written as `void`; `div` / `idiv` are recognised when other instructions sit between the `xor edx, edx` / `cdq` and the division, and a signed division after `xor edx, edx`; one-operand `mul` / `imul` (the high half is `__umulh` / `__mulh`), `cdqe` and `cwde` are written out; `cmovcc` / `setcc` work when the compiler changes a compared register in between.
 - The welcome screen footer showed a hard-coded `v0.2.0`; it shows the running version.
 - The dependency audit accepts, until 2027-01-31 and with the reasons in docs/PSB.md (PSB-EX-7, PSB-EX-8), three more build-time node-tar advisories and one glob advisory whose fixes are major versions the packaging tools do not accept.
 - C·SSA on x86: 8- and 16-bit `add` / `sub` / `and` / `or` / `xor` change only their part of the register, `cdq` / `cqo` are written out, and the constant `-0x80000000` is printed with `LL` (in C it is an unsigned `int`). Of 3 000 random functions compared with the processor, 2 989 now agree.
