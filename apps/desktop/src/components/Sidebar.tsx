@@ -242,6 +242,7 @@ function StringsPanel() {
   const session = useStore((s) => s.session)!;
   const info = useStore((s) => s.info);
   const st = useStore();
+  const stats = useStore((s) => s.stats);
   const [strings, setStrings] = useState<StringEntry[] | null>(null);
   const [q, setQ, match] = useFilter();
   const [refOnly, setRefOnly] = useState(false);
@@ -252,7 +253,7 @@ function StringsPanel() {
     return () => {
       live = false;
     };
-  }, [session]);
+  }, [session, stats]);
 
   const rows = useMemo(() => (strings ?? []).filter((s) => (!refOnly || s.xrefs > 0) && match(s.value)), [strings, q, refOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 

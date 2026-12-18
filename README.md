@@ -158,6 +158,7 @@ Details: [docs/SECURITY-DESIGN.md](docs/SECURITY-DESIGN.md). To report a vulnera
 ```bash
 paranoia info sample.exe
 paranoia functions sample.exe
+paranoia functions fw.exe --no-gap-scan    # analysis options: also --no-signatures, --min-string 8
 paranoia disasm sample.exe --at main -n 40
 paranoia pseudo sample.exe main
 paranoia xrefs sample.exe CreateFileW

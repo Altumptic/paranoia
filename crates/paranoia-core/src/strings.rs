@@ -17,8 +17,16 @@ fn printable(b: u8) -> bool {
     (0x20..0x7f).contains(&b) || b == b'\t' || b == b'\n' || b == b'\r'
 }
 
-/// Scans `data` for printable runs of at least `min_len` characters.
-pub fn extract(data: &[u8], min_len: usize) -> Vec<RawString> {
+/// Every printable run of at least `min_len` characters.
+#[cfg(test)]
+fn extract(data: &[u8], min_len: usize) -> Vec<RawString> {
+    extract_where(data, min_len, |_| true)
+}
+
+/// Scans `data` for printable runs of at least `min_len` characters and returns those `keep`
+/// accepts. [`MAX_STRINGS`] counts the kept ones, so that
+/// noise the caller rejects cannot use up the limit before the real strings are reached.
+pub fn extract_where(data: &[u8], min_len: usize, keep: impl Fn(&RawString) -> bool) -> Vec<RawString> {
     let mut out = Vec::new();
     let min_len = min_len.max(2);
 
@@ -30,14 +38,14 @@ pub fn extract(data: &[u8], min_len: usize) -> Vec<RawString> {
             continue;
         }
         if let Some(s) = start.take() {
-            push_ascii(&mut out, data, s, i, min_len);
+            push_ascii(&mut out, data, s, i, min_len, &keep);
         }
         if out.len() >= MAX_STRINGS {
-            return out;
+            break;
         }
     }
     if let Some(s) = start {
-        push_ascii(&mut out, data, s, data.len(), min_len);
+        push_ascii(&mut out, data, s, data.len(), min_len, &keep);
     }
 
     // UTF-16LE runs of Latin-1-ish characters (the overwhelmingly common case for Windows binaries).
@@ -45,7 +53,7 @@ pub fn extract(data: &[u8], min_len: usize) -> Vec<RawString> {
         let mut i = align;
         let mut run_start = None;
         let mut units: Vec<u16> = Vec::new();
-        while i + 1 < data.len() {
+        while i + 1 < data.len() && out.len() < MAX_STRINGS {
             let u = u16::from_le_bytes([data[i], data[i + 1]]);
             let ok = (u < 0x100 && printable(u as u8)) || (0x00a0..0x0100).contains(&u) || (0x0400..0x0500).contains(&u);
             if ok {
@@ -57,9 +65,9 @@ pub fn extract(data: &[u8], min_len: usize) -> Vec<RawString> {
                     if units.len() > MAX_LEN {
                         v.push('…');
                     }
-                    out.push(RawString { offset: s as u64, encoding: StringEncoding::Utf16, value: v });
-                    if out.len() >= MAX_STRINGS {
-                        return out;
+                    let found = RawString { offset: s as u64, encoding: StringEncoding::Utf16, value: v };
+                    if keep(&found) {
+                        out.push(found);
                     }
                 }
                 units.clear();
@@ -71,7 +79,7 @@ pub fn extract(data: &[u8], min_len: usize) -> Vec<RawString> {
     out
 }
 
-fn push_ascii(out: &mut Vec<RawString>, data: &[u8], s: usize, e: usize, min_len: usize) {
+fn push_ascii(out: &mut Vec<RawString>, data: &[u8], s: usize, e: usize, min_len: usize, keep: &impl Fn(&RawString) -> bool) {
     let len = e - s;
     if len < min_len {
         return;
@@ -85,7 +93,10 @@ fn push_ascii(out: &mut Vec<RawString>, data: &[u8], s: usize, e: usize, min_len
     if len > MAX_LEN {
         v.push('…');
     }
-    out.push(RawString { offset: s as u64, encoding: StringEncoding::Ascii, value: v });
+    let found = RawString { offset: s as u64, encoding: StringEncoding::Ascii, value: v };
+    if keep(&found) {
+        out.push(found);
+    }
 }
 
 #[cfg(test)]

@@ -2037,6 +2037,13 @@
 }
 .modal.prefs {
   width: min(460px, 92vw);
+  max-height: 88vh;
+  overflow-y: auto;
+}
+.pref-section {
+  margin: 16px 0 0;
+  font-size: 13px;
+  color: var(--text);
 }
 .pref-row {
   display: flex;

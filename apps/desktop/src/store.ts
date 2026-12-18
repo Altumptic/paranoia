@@ -1,5 +1,6 @@
 import { create } from "zustand";
 
+import { readAnalysisOptions } from "./analysisOptions";
 import type { DebugSnapshot } from "./debug";
 import { desktop, getBackend, Session, type OpenSource, type PluginInfo, type RecentFile } from "./engine/client";
 import { memory, type DiffReport } from "./engine/memory";
@@ -102,6 +103,7 @@ interface State {
   makeFunction(va: number): Promise<void>;
   bookmark(va: number, text: string | null): Promise<void>;
   reanalyze(): Promise<void>;
+  applyAnalysisOptions(): Promise<void>;
   patch(offset: number, hex: string): Promise<void>;
   revertPatches(): Promise<void>;
   exportIdc(): Promise<void>;
@@ -739,6 +741,20 @@ export const useStore = create<State>((set, get) => ({
     set({ loading: { name: get().info?.file_name ?? "", phase: "Re-running auto-analysis…" } });
     const stats = await session.reanalyze();
     set({ stats, functions: await session.functions(), loading: null, revision: get().revision + 1 });
+  },
+
+  async applyAnalysisOptions() {
+    const { session, info } = get();
+    if (!session) return;
+    set({ loading: { name: info?.file_name ?? "", phase: "Applying analysis options…" } });
+    try {
+      const stats = await session.setAnalysisOptions(readAnalysisOptions());
+      set({ stats, functions: await session.functions(), revision: get().revision + 1 });
+    } catch (e) {
+      get().toast(e instanceof Error ? e.message : String(e), "error");
+    } finally {
+      set({ loading: null });
+    }
   },
 
   async patch(offset, hexBytes) {

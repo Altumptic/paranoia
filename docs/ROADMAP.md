@@ -34,6 +34,7 @@ When two things compete, they're done in this order:
 | MIPS | ✅ | 32/64-bit, both byte orders, delay slots. Not tested on a full binary yet |
 | PowerPC | ✅ | 32/64-bit, both byte orders, common AltiVec/VSX. No pseudocode |
 | Function discovery | ✅ | Entry, exports, symbols, `.pdata`, ELF `.eh_frame_hdr`, Mach-O `LC_FUNCTION_STARTS`, Go's function table. A stripped GNU `ls` goes from 18 functions to 446 with the unwind table (recorded in the CHANGELOG entry for function discovery from `.eh_frame_hdr`); a stripped Go program keeps all its functions and names |
+| Analysis options | 🟡 | Unreferenced-function search, built-in signatures, shortest string and the C view's SSA passes, in the app and (first three) on the command line. No per-function options yet, and no user list of non-returning functions |
 | Function memory | ✅ | Binary diff and a local knowledge base of named functions, with measured accuracy. Remembers the struct types its typed variables need. See [FUNCTION-MEMORY.md](FUNCTION-MEMORY.md) |
 | Switch tables | ✅ | Absolute, MSVC RVA and PIC relative tables |
 | Listing, graph, cross references | ✅ | |
