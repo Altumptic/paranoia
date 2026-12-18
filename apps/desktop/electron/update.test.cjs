@@ -30,6 +30,9 @@ test("outcomes", () => {
   assert.equal(outcome("0.9.0", "0.10.0"), "newer");
   assert.equal(outcome("0.10.0", "0.10.0"), "current");
   assert.equal(outcome("0.11.0", "0.10.0"), "ahead");
+  assert.equal(outcome("0.10.0-rc.2", "0.10.0"), "newer");
+  assert.equal(outcome("0.10.0-rc.2", "0.9.0"), "ahead");
+  assert.ok(compareVersions("0.10.0-rc.2", "0.10.0-rc.10") < 0);
 });
 
 test("check: asks only the releases address, without cookies or the app version", async () => {

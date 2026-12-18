@@ -4,7 +4,7 @@ Paranoia is in class C, local-first tooling (a reverse-engineering tool, offline
 
 Status key: ✅ met · ⚠️ met with an exception · ➖ not applicable to class C · ❌ not met
 
-Last reviewed: 2026-12-09 (against PSB 1.0 and the PSB 1.1 draft of 2 December 2026) · Applies from release v0.5.1.
+Claim: **Built to Strata 1.1, class C, self-assessed on 2026-12-18**, with the exceptions listed below. Strata (<https://altumptic.com/standards>) is the Altumptic Product Security Baseline; 1.1 has been final since 2026-12-10. Nobody independent has audited this page.
 
 ## Labels
 
@@ -48,12 +48,12 @@ MD5 and SHA-1 appear in the program only to identify files (the hashes and the i
 | Windows Authenticode | ⚠️ | PSB-EX-1 |
 | macOS Developer ID signing and notarisation | ⚠️ | PSB-EX-5 |
 
-## PSB 1.1 (draft): versions and releases
+## §14: versions and releases
 
 | Rule | Status | Evidence |
 | --- | --- | --- |
 | Semantic Versioning, pre-releases as `-rc.N` | ✅ | `scripts/release.mjs check` |
-| One version everywhere (tag, file names, `--version`, About, README) | ⚠️ | The files of a release candidate say the final number (`0.10.0` inside `v0.10.0-rc.1`); `--version` and About also show the commit and the Early channel. The build checks the files against each other, not against the tag |
+| One version everywhere (tag, file names, `--version`, About, README) | ✅ | From 0.10.0-rc.2 the files carry the candidate suffix and `scripts/release.mjs check --tag` fails the release when the tag differs. 0.10.0-rc.1, published earlier, says `0.10.0` inside |
 | Pre-releases are never "Latest"; an update never offers one to a stable user | ✅ | `scripts/release.mjs`, `electron/update.test.cjs` |
 | Stable means checked (14 / 7 / 1 day candidate, no open Critical or High) | ➖ | Early (0.y.z) line: no Stable release yet |
 | Releases are built and signed by CI from a signed tag | ✅ | `ci.yml` publish job; nothing is uploaded by hand |
@@ -99,7 +99,7 @@ MD5 and SHA-1 appear in the program only to identify files (the hashes and the i
 | --- | --- | --- |
 | Policy and `security.txt` | ✅ | <https://altumptic.com/security>, <https://altumptic.com/.well-known/security.txt> (Paranoia is in scope) |
 | Contact with current PGP key | ✅ | [SECURITY.md](../SECURITY.md) |
-| GitHub Security Advisories for OSS | ⚠️ | Private vulnerability reporting is not enabled on the repository yet; reports go to the email in SECURITY.md |
+| GitHub Security Advisories for OSS | ✅ | Private vulnerability reporting is enabled on the repository (checked 2026-12-18); email stays available ([SECURITY.md](../SECURITY.md)) |
 
 ## Exceptions
 

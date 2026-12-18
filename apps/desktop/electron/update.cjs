@@ -10,11 +10,15 @@ const TIMEOUT_MS = 10_000;
 
 const TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
 
-/** Orders two plain `MAJOR.MINOR.PATCH` versions: negative when a < b. */
+/** Orders `MAJOR.MINOR.PATCH` and `MAJOR.MINOR.PATCH-rc.N` versions: negative when a < b. A candidate precedes its release. */
 function compareVersions(a, b) {
-  const x = String(a).split(".").map(Number);
-  const y = String(b).split(".").map(Number);
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  const parts = (v) => {
+    const [core, pre] = String(v).split("-rc.");
+    return [...core.split(".").map(Number), pre === undefined ? Infinity : Number(pre)];
+  };
+  const x = parts(a);
+  const y = parts(b);
+  for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
   return 0;
 }
 
