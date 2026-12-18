@@ -4,6 +4,12 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+### Added
+- Analysis options: searching for unreferenced functions, the built-in library signature packs, the shortest string listed, and the two SSA passes of the C view can be changed in View → Preferences → Analysis. The command line has `--no-gap-scan`, `--no-signatures` and `--min-string`. The defaults behave as before.
+
+### Fixed
+- Large files lost most of their strings: instruction noise in code sections used up the 250 000-string limit before it was filtered out, before the data sections were reached. The limit now counts only the strings that are kept.
+
 ## 0.10.0 — 2026-12-18
 
 ### Release metadata

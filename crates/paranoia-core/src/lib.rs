@@ -217,9 +217,7 @@ pub struct Binary {
     /// caller address → callee address → argument types by position (None = unknown).
     /// Runtime cache, derived from `var_types`; not persisted and not undone.
     /// Reaching-definition variables in the decompiler (on); off keeps the older, coarser splitting.
-    ssa_vars: bool,
-    /// The C view uses SSA facts: dead register assignments dropped, constants noted.
-    ssa_facts: bool,
+    options: AnalysisOptions,
     /// 32-bit ARM: where ARM / Thumb code starts (`true` = Thumb); see `loader::fix_arm_thumb`.
     arm_modes: BTreeMap<u64, bool>,
     /// Relocation targets from the loader (see `discover`).
@@ -431,8 +429,7 @@ impl Binary {
             lib_names: HashMap::new(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
-            ssa_vars: true,
-            ssa_facts: true,
+            options: AnalysisOptions::default(),
             arm_modes,
             code_pointers,
             call_args: HashMap::new(),
@@ -540,7 +537,8 @@ impl Binary {
                 // Code nothing points at: scan what the descent left uncovered, analyse again with
                 // what the scan found, and repeat while it finds more.
                 let mut loose = false;
-                for _ in 0..discover::MAX_ROUNDS + 3 {
+                let rounds = if self.options.gap_scan { discover::MAX_ROUNDS + 3 } else { 0 };
+                for _ in 0..rounds {
                     let known: HashSet<u64> = seeds.iter().map(|s| s.address).collect();
                     let found: Vec<Seed> = self
                         .scan_function_starts(&r, loose)
@@ -567,8 +565,12 @@ impl Binary {
             // `blx` targets switch instruction set: remember them for the listing and later runs.
             self.arm_modes.extend(learned);
             self.analysis = Some(a);
-            self.apply_builtin_signatures();
-            self.build_strings(4);
+            if self.options.library_signatures {
+                self.apply_builtin_signatures();
+            } else {
+                self.lib_names.clear();
+            }
+            self.build_strings(self.options.min_string_length as usize);
             self.build_marks();
             #[cfg(not(target_arch = "wasm32"))]
             {
@@ -591,13 +593,28 @@ impl Binary {
     /// Chooses reaching-definition (SSA-style) variable recovery in the decompiler (default) or the older
     /// splitting that only separates top-level overwrites. Mainly for comparing the two.
     pub fn set_ssa_variables(&mut self, on: bool) {
-        self.ssa_vars = on;
+        self.options.ssa_variables = on;
     }
 
     /// Whether the C view uses the SSA IR's facts (default on): assignments SSA proves dead are
     /// left out, and values it proves constant are noted (`// = 0x10`).
     pub fn set_ssa_facts(&mut self, on: bool) {
-        self.ssa_facts = on;
+        self.options.ssa_facts = on;
+    }
+
+    pub fn analysis_options(&self) -> AnalysisOptions {
+        self.options
+    }
+
+    /// Changes how the file is analysed and decompiled. The analysis is redone only when an option
+    /// that affects it changed; names, comments and types the user set are kept.
+    pub fn set_analysis_options(&mut self, options: AnalysisOptions) {
+        let options = options.clamped();
+        let redo = self.analysis.is_some() && self.options.changes_analysis(&options);
+        self.options = options;
+        if redo {
+            self.reanalyze();
+        }
     }
 
     /// Renders code at `va`, following ARM / Thumb switches in mixed 32-bit ARM images.
@@ -644,14 +661,13 @@ impl Binary {
     }
 
     fn build_strings(&mut self, min_len: usize) {
-        let raw = strings::extract(self.data(), min_len);
+        // Byte runs inside code are mostly instruction noise; keep only convincing ones.
+        let raw = strings::extract_where(self.data(), min_len, |s| {
+            !self.offset_to_va(s.offset).is_some_and(|a| self.is_executable(a)) || looks_like_text(&s.value)
+        });
         let mut out = Vec::with_capacity(raw.len());
         for s in raw {
             let address = self.offset_to_va(s.offset);
-            // Byte runs inside code are mostly instruction noise; keep only convincing ones.
-            if address.is_some_and(|a| self.is_executable(a)) && !looks_like_text(&s.value) {
-                continue;
-            }
             let section = address.and_then(|a| self.section_of(a)).map(|s| s.name.clone());
             let xrefs = address
                 .and_then(|a| self.analysis.as_ref()?.xrefs.get(&a))

@@ -1277,7 +1277,9 @@ log: {:#?}",
 
     #[test]
     fn a_refused_connection_says_so() {
-        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        // Nothing can listen on port 0. A port bound and released here could be taken by a
+        // parallel test before the connection, which then succeeds and is reset.
+        let port = 0;
         let e = Remote::connect(ConnectArgs {
             host: "127.0.0.1".into(),
             port,
