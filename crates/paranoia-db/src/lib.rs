@@ -86,10 +86,12 @@ impl Store {
     fn get(&self, table: TableDefinition<'_, &str, &str>, key: &str) -> Result<Option<Value>> {
         let tx = self.db.begin_read()?;
         let t = tx.open_table(table)?;
-        match t.get(key)? {
-            Some(v) => Ok(Some(serde_json::from_str(v.value())?)),
-            None => Ok(None),
-        }
+        let found = t.get(key)?;
+        let parsed = match &found {
+            Some(v) => Some(serde_json::from_str(v.value())?),
+            None => None,
+        };
+        Ok(parsed)
     }
 
     fn put(&self, table: TableDefinition<'_, &str, &str>, key: &str, value: &Value) -> Result<()> {
