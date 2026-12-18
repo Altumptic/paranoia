@@ -28,4 +28,4 @@ The local debugger runs the program inside the sandbox, with the sandbox's files
 
 ## Status
 
-The files here have not been built with `flatpak-builder` or submitted to Flathub: that needs a Flatpak toolchain and a release to point at, neither of which this repository's CI has yet. What is tested is the generator (`scripts/flatpak-manifest.test.mjs`): it fills the placeholders correctly, keeps the sandbox defaults, and refuses candidates and missing checksums. Details that a first real build may correct: the path of the payload inside the `.deb` (`./opt/Paranoia`), the Electron base-app version, and AppStream validation (`flatpak run org.freedesktop.appstream-glib validate`).
+CI builds the Flatpak from the newest final release (`.github/workflows/flatpak.yml`, x86-64): it installs it, runs the engine inside the sandbox and lints the AppStream file. It has not been built for ARM64, the window has not been opened inside the sandbox, and nothing has been submitted to Flathub. What is tested is the generator (`scripts/flatpak-manifest.test.mjs`): it fills the placeholders correctly, keeps the sandbox defaults, and refuses candidates and missing checksums.
