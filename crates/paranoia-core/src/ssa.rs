@@ -406,6 +406,7 @@ impl Lifter {
                         | Mnemonic::Cwd
                         | Mnemonic::Cdqe
                         | Mnemonic::Cwde
+                        | Mnemonic::Cbw
                         | Mnemonic::Cpuid
                         | Mnemonic::Rdtsc
                         | Mnemonic::Xchg
@@ -596,6 +597,12 @@ impl Lifter {
         if wide && m == Mnemonic::Cwde {
             return vec![assign(0, 32, a64::sign_extend(Bin("&", Box::new(Use(0, 0)), Box::new(Const(0xffff))), 16, 64))];
         }
+        // `cbw` sign-extends `al` into `ax`; the rest of `rax` stays
+        if m == Mnemonic::Cbw {
+            let low = a64::sign_extend(Bin("&", Box::new(Use(0, 0)), Box::new(Const(0xff))), 8, 64);
+            let keep = Bin("&", Box::new(Use(0, 0)), Box::new(Const(!0xffff)));
+            return vec![assign(0, self.bits as u8, Bin("|", Box::new(keep), Box::new(Bin("&", Box::new(low), Box::new(Const(0xffff))))))];
+        }
         // one-operand `mul` / `imul`: `rdx:rax = rax * source`, the way compilers divide by a constant
         if wide && matches!(m, Mnemonic::Mul | Mnemonic::Imul) && i.op_count() == 1 {
             let size = if i.op_kind(0) == OpKind::Register { i.op_register(0).size() } else { i.memory_size().size() };
@@ -755,14 +762,25 @@ impl Lifter {
                     let low = !matches!(r, Register::AH | Register::BH | Register::CH | Register::DH);
                     let src_ok = i.op_kind(1) != OpKind::Register
                         || !matches!(i.op_register(1), Register::AH | Register::BH | Register::CH | Register::DH);
-                    match (var_of(r), low && src_ok && m == Mnemonic::Mov) {
+                    match (var_of(r), low && src_ok && matches!(m, Mnemonic::Mov | Mnemonic::Movsx | Mnemonic::Movzx)) {
                         (Some(v), true) => {
                             let bits = r.size() as u32 * 8;
                             let mask = (1i64 << bits) - 1;
-                            let src = match self.operand(i, 1) {
-                                Expr::Use(sv, n) => Bin("&", Box::new(Expr::Use(sv, n)), Box::new(Const(mask))),
-                                Expr::Const(c) => Const(c & mask),
-                                e => e,
+                            let src = match (m, self.operand(i, 1)) {
+                                // `movsx dx, dl` / `movzx dx, dl`: the source is widened to the destination, then merged
+                                (Mnemonic::Movsx | Mnemonic::Movzx, e) => {
+                                    let size =
+                                        if i.op_kind(1) == OpKind::Register { i.op_register(1).size() } else { i.memory_size().size() };
+                                    let widened = if m == Mnemonic::Movsx {
+                                        a64::sign_extend(e, size as u8 * 8, 64)
+                                    } else {
+                                        Bin("&", Box::new(e), Box::new(Const((1i64 << (size * 8)) - 1)))
+                                    };
+                                    Bin("&", Box::new(widened), Box::new(Const(mask)))
+                                }
+                                (_, Expr::Use(sv, n)) => Bin("&", Box::new(Expr::Use(sv, n)), Box::new(Const(mask))),
+                                (_, Expr::Const(c)) => Const(c & mask),
+                                (_, e) => e,
                             };
                             let keep = Bin("&", Box::new(Use(v, 0)), Box::new(Const(!mask)));
                             Some(vec![assign(v, self.bits as u8, Bin("|", Box::new(keep), Box::new(src)))])

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Hit, SearchKind } from "../engine/types";
 import { fmtAddr, hex, useStore } from "../store";
+import { useModal } from "./useModal";
 
 const MODES: { id: SearchKind; label: string; icon: typeof Hash; hint: string; key: string }[] = [
   { id: "bytes", label: "Byte pattern", icon: Binary, hint: "48 8B ?? 24 10 — use ?? for any byte", key: "Alt B" },
@@ -19,6 +20,8 @@ export function SearchDialog() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, !!(mode && session));
 
   useEffect(() => {
     if (mode) {
@@ -46,10 +49,13 @@ export function SearchDialog() {
 
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal search-modal" onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={ref} className="modal search-modal" role="dialog" aria-modal="true" aria-labelledby="search-title" onMouseDown={(e) => e.stopPropagation()}>
+        <h2 className="modal-title" id="search-title">
+          Search
+        </h2>
         <div className="seg">
           {MODES.map((x) => (
-            <button key={x.id} className={`seg-btn ${x.id === mode ? "on" : ""}`} onClick={() => useStore.getState().set("search", x.id)}>
+            <button key={x.id} className={`seg-btn ${x.id === mode ? "on" : ""}`} aria-pressed={x.id === mode} onClick={() => useStore.getState().set("search", x.id)}>
               <x.icon size={13} /> {x.label} <span className="kbd">{x.key}</span>
             </button>
           ))}

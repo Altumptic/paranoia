@@ -4,6 +4,11 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+## 0.10.0 — 2026-12-18
+
+### Release metadata
+- A release candidate now says so everywhere (files, `--version`, About, file names, tag), as Strata 1.1 §1.4 requires, and the update check orders `0.10.0-rc.2` before `0.10.0`. The Strata self-assessment (docs/PSB.md) is against the final 1.1.
+
 ### Changed
 - C·SSA is now the default pseudocode view on x86/x64; the older line-based C view is one click away in the same tab bar (#64). On 3 000 random x86-64 functions compared with the processor, C·SSA agrees on 99.6 % and the line-based view on 19 % (these functions are small integer leaves; calls, stack variables, jump tables and `rol` / `adc` / string instructions are not generated; [docs/VERIFICATION.md](docs/VERIFICATION.md#x86-64)).
 - README: stale claims fixed, a "who it is for" section and a clearer install step; the limits section states what each measurement does and does not cover (#77). README, ROADMAP, FIRMWARE, VERIFY, PRIVACY and PSB were then made consistent with each other, and the broken anchors into `docs/SECURITY-DESIGN.md` were repaired.
@@ -28,6 +33,7 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - [docs/STANDARDS.md](docs/STANDARDS.md): a self-assessment against ISO/IEC 25010 and the vulnerability-handling and secure-development standards, with what is missing and what is not claimed.
 
 ### Fixed
+- C·SSA on x86-64: `movsx` / `movzx` into a 16-bit register (`movsx dx, dl`) and `cbw` are written out instead of `__asm`; the rest of the register is kept. Against gcc's output (docs/VERIFICATION.md, "Compiler output") the functions that cannot be compared drop from 13 % to 11 %, with still no mismatch.
 - `semver` is 7.8.6 everywhere (GHSA-rfgr-cjwv-66j6, ReDoS in range parsing, published 2026-12-15): the lockfile is updated and `package.json` overrides the version `app-builder-lib` pins (`~7.7.3`, which has no fix) with 7.8.6, a minor bump of the same API. No audit exception is needed.
 - C·SSA on x86-64, found by comparing it with gcc's output (docs/VERIFICATION.md, "Compiler output"): a function whose result is computed in a loop is no longer written as `void`; `div` / `idiv` are recognised when other instructions sit between the `xor edx, edx` / `cdq` and the division, and a signed division after `xor edx, edx`; one-operand `mul` / `imul` (the high half is `__umulh` / `__mulh`), `cdqe` and `cwde` are written out; `cmovcc` / `setcc` work when the compiler changes a compared register in between.
 - The welcome screen footer showed a hard-coded `v0.2.0`; it shows the running version.
@@ -73,8 +79,6 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - C·SSA pseudocode (all CPUs): an argument that is read only through a loop (`for (i = n; i; i--)`) is now a parameter of the function; before, the loop showed an undeclared variable and the signature had no argument. On Thumb `subs` followed by `bne` tests the result, not the old value.
 - Raw images: the Cortex-M vector table and zero or erased words are no longer reported as functions.
 - SVD files with addresses near the top of the address space, huge `dim` increments or registers below their peripheral no longer overflow the arithmetic (found by new tests that damage a valid file thousands of ways). New tests also damage Intel HEX and S-record files, feed random images to every CPU's analysis and pseudocode, and feed random text to the prototype parser, without a panic.
-
-## 0.10.0 — 2026-11-14
 
 A release process with release candidates, an opt-in update check, the debugger on Linux ARM64, user types in AArch64 pseudocode, and CI that starts every packaged desktop app for real.
 

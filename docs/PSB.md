@@ -1,10 +1,10 @@
-# Altumptic Product Security Baseline: Paranoia
+# Strata (Altumptic Product Security Baseline): Paranoia
 
 Paranoia is in class C, local-first tooling (a reverse-engineering tool, offline, no account). Class C requires PSB-Core plus supply chain. This page records how each requirement is met, with evidence, and lists every exception with an expiry date.
 
 Status key: ✅ met · ⚠️ met with an exception · ➖ not applicable to class C · ❌ not met
 
-Last reviewed: 2026-12-09 (against PSB 1.0 and the PSB 1.1 draft of 2 December 2026) · Applies from release v0.5.1.
+Claim: **Built to Strata 1.1, class C, self-assessed on 2026-12-18**, with the exceptions listed below. Strata (<https://altumptic.com/standards>) is the Altumptic Product Security Baseline; 1.1 has been final since 2026-12-10. Nobody independent has audited this page.
 
 ## Labels
 
@@ -48,15 +48,15 @@ MD5 and SHA-1 appear in the program only to identify files (the hashes and the i
 | Windows Authenticode | ⚠️ | PSB-EX-1 |
 | macOS Developer ID signing and notarisation | ⚠️ | PSB-EX-5 |
 
-## PSB 1.1 (draft): versions and releases
+## §14: versions and releases
 
 | Rule | Status | Evidence |
 | --- | --- | --- |
 | Semantic Versioning, pre-releases as `-rc.N` | ✅ | `scripts/release.mjs check` |
-| One version everywhere (tag, file names, `--version`, About, README) | ⚠️ | The files of a release candidate say the final number (`0.10.0` inside `v0.10.0-rc.1`); `--version` and About also show the commit and the Early channel. The build checks the files against each other, not against the tag |
+| One version everywhere (tag, file names, `--version`, About, README) | ✅ | From 0.10.0-rc.2 the files carry the candidate suffix and `scripts/release.mjs check --tag` fails the release when the tag differs. 0.10.0-rc.1, published earlier, says `0.10.0` inside |
 | Pre-releases are never "Latest"; an update never offers one to a stable user | ✅ | `scripts/release.mjs`, `electron/update.test.cjs` |
 | Stable means checked (14 / 7 / 1 day candidate, no open Critical or High) | ➖ | Early (0.y.z) line: no Stable release yet |
-| Releases are built and signed by CI from a signed tag | ✅ | `ci.yml` publish job; nothing is uploaded by hand |
+| Releases are built and signed by CI from a signed tag | ⚠️ | CI builds, signs and attests every file from the tag (`ci.yml` publish job; nothing is uploaded by hand). The tags are annotated but not cryptographically signed. PSB-EX-9 |
 | Honest, dated notes; no silent security fixes | ✅ | CHANGELOG, release notes template |
 | Nothing is deleted | ✅ | A bad release is withdrawn with a notice |
 | Support table with real dates | ✅ | [SECURITY.md](../SECURITY.md#supported-versions) |
@@ -99,7 +99,7 @@ MD5 and SHA-1 appear in the program only to identify files (the hashes and the i
 | --- | --- | --- |
 | Policy and `security.txt` | ✅ | <https://altumptic.com/security>, <https://altumptic.com/.well-known/security.txt> (Paranoia is in scope) |
 | Contact with current PGP key | ✅ | [SECURITY.md](../SECURITY.md) |
-| GitHub Security Advisories for OSS | ⚠️ | Private vulnerability reporting is not enabled on the repository yet; reports go to the email in SECURITY.md |
+| GitHub Security Advisories for OSS | ✅ | Private vulnerability reporting is enabled on the repository (checked 2026-12-18); email stays available ([SECURITY.md](../SECURITY.md)) |
 
 ## Exceptions
 
@@ -112,6 +112,7 @@ MD5 and SHA-1 appear in the program only to identify files (the hashes and the i
 | PSB-EX-5 | macOS builds are ad-hoc signed, not Developer ID-signed or notarised | No Apple Developer Program membership / Developer ID certificate yet ([SIGNING.md](SIGNING.md)); CI signing and notarisation are wired but gated on secrets | `SHA256SUMS` + Sigstore signature + GitHub attestations cover the `.dmg`/`.zip`; the Gatekeeper limitation is stated in the README and [VERIFY.md](VERIFY.md); the app runs after the user allows it once | 2027-04-30 |
 | PSB-EX-7 | `npm audit` accepts 22 node-tar advisories (tar <= 8.0.1: symlink escapes, PAX header injection, resource use; GHSA-xm6h-2993-3ch9 and GHSA-9hmx-4f52-v64x, unbounded memory use on a crafted archive, added 2026-12-02; three more, GHSA-9239-v992-p74f, GHSA-5qxq-cgm8-6j7r and GHSA-343g-5v7x-x325, added 2026-12-09) and minimatch's `escape()` advisory GHSA-c859-jr93-m5j4 | electron-builder pins tar 7.5.24 (fix: tar 8, a major version `app-builder-lib` and `node-gyp` do not accept) and uses minimatch only for fixed patterns. tar runs on the build machine only: it packs archives the build makes and unpacks the Electron and Node archives downloaded over HTTPS from their release servers; nothing is extracted from a file the app or a user opens. The app has no runtime dependencies and `app.asar` contains no `node_modules`. Re-checked 2026-12-12: tar 8.1.7 exists but `app-builder-lib` and `node-gyp` do not accept it | The gate script fails on every other advisory and on these after the expiry date; Dependabot proposes electron-builder updates; `cross-spawn` (critical, Windows batch-file injection) was fixed by updating the lockfile | 2027-01-31 |
 | PSB-EX-8 | `npm audit` accepts the `glob` advisory GHSA-c6wh-w8c3-cv3g (an absolute `ignore` pattern is skipped when the root path contains braces) | The lockfile has glob 7.2.3, used by `@electron/asar` and (through `rimraf`) `electron-winstaller`; the fix is a new major version (glob 15.0.3 on 2026-12-12; glob 14 per the advisory), which they do not accept. Both run on the build machine with fixed patterns from our own configuration; the app has no runtime dependencies and `app.asar` contains no `node_modules` | The gate script fails on every other advisory and on this one after the expiry date; Dependabot proposes electron-builder updates | 2027-01-31 |
+| PSB-EX-9 | Release tags are not cryptographically signed | No maintainer signing key is set up yet | `main` accepts only signed commits through reviewed pull requests; every release file carries a Sigstore-signed checksum and a build attestation that name the workflow and commit | 2027-04-30 |
 
 An exception without an expiry date is a violation of the baseline; these are reviewed before every release.
 
