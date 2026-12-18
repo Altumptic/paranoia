@@ -10,7 +10,7 @@ const CLASS: Record<Token["k"], string> = {
   number: "t-num",
   keyword: "t-kw p-kw",
   symbol: "t-sym",
-  address: "t-str",
+  address: "t-addr",
   punct: "t-punct",
   prefix: "t-kw",
 };
@@ -148,6 +148,7 @@ export function PseudocodeView() {
             <button
               key={m}
               className={`seg-btn ${mode === m ? "on" : ""}`}
+              aria-pressed={mode === m}
               title={
                 m === "ssa"
                   ? "SSA form: phi nodes, one definition per value, constants and dead code"

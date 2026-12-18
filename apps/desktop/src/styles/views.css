@@ -203,7 +203,7 @@
   display: flex;
   justify-content: space-between;
   font-size: 10.5px;
-  color: var(--faint);
+  color: var(--muted);
   margin-top: 4px;
 }
 .secmap-bar {
@@ -336,16 +336,35 @@
 .listing-wrap {
   position: relative;
   height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 .listing {
-  height: 100%;
+  flex: 1 1 0;
+  min-height: 0;
   overflow: auto;
   outline: none;
   font-size: 12.5px;
   contain: strict;
-  background:
-    linear-gradient(90deg, transparent 0, transparent 262px, color-mix(in srgb, var(--text) 5%, transparent) 262px, color-mix(in srgb, var(--text) 5%, transparent) 263px, transparent 263px),
-    var(--bg-0);
+  background: var(--bg-0);
+}
+/* The rule between the address column and the code: a flat 1 px line over the whole scroll height. */
+.listing-body::before {
+  content: "";
+  position: absolute;
+  left: 262px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+}
+/* Keyboard focus on the analysis views: a flat accent border (WCAG 2.4.7). Mouse focus stays quiet. */
+.listing:focus-visible,
+.graph:focus-visible,
+.pseudo:focus-visible,
+.hex-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .lrow {
   position: absolute;
@@ -361,7 +380,7 @@
   cursor: default;
 }
 .lrow.ins:hover {
-  background: color-mix(in srgb, var(--text) 2.2%, transparent);
+  background: var(--bg-hover);
 }
 .lrow.ins.sel {
   background: color-mix(in srgb, var(--accent) 9%, transparent);
@@ -381,9 +400,6 @@
   fill: none;
   stroke-width: 1.2;
 }
-.ja {
-  opacity: 0.8;
-}
 .ja.cond path {
   stroke: var(--syn-jump);
 }
@@ -398,9 +414,6 @@
 }
 .ja.back path:first-child {
   stroke-dasharray: 3 2;
-}
-.ja.hot {
-  opacity: 1;
 }
 .ja.hot path {
   stroke: var(--accent);
@@ -417,7 +430,7 @@
   overflow: hidden;
 }
 .l-sec {
-  color: var(--faint);
+  color: var(--syn-addr);
 }
 .l-bytes {
   flex: none;
@@ -455,7 +468,7 @@
   color: var(--danger);
 }
 .m-data {
-  color: var(--faint);
+  color: var(--muted);
 }
 .t-reg {
   color: var(--syn-reg);
@@ -493,13 +506,14 @@
   gap: 2ch;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* A shape cue: comments must not read as code even where their colour matches a code colour. */
+  font-style: italic;
 }
 .cmt-auto {
   color: var(--syn-comment);
 }
 .cmt-str {
   color: var(--syn-string);
-  opacity: 0.85;
 }
 .cmt-user {
   color: var(--syn-user-comment);
@@ -507,7 +521,6 @@
 .lrow.lbl .l-label {
   padding-left: 10px;
   color: var(--syn-label);
-  opacity: 0.85;
 }
 .lrow.fnhead {
   background: color-mix(in srgb, var(--accent) 7%, transparent);
@@ -528,31 +541,29 @@
   font-weight: 700;
 }
 .fn-meta {
-  color: var(--faint);
+  color: var(--muted);
   font-size: 11px;
 }
+/* A bar above the first row (in the flow, not floating), so it never covers the function header. */
 .load-prev {
-  position: absolute;
-  top: 10px;
-  right: 22px;
-  z-index: 4;
+  flex: none;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   height: 26px;
   padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--line-2);
-  background: color-mix(in srgb, var(--bg-2) 95%, transparent);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-1);
   color: var(--text-2);
   font-size: 11.5px;
   cursor: pointer;
-  box-shadow: none;
   animation: fade-in 0.2s ease-out;
 }
 .load-prev:hover {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--text);
+  background: var(--bg-hover);
 }
 .view-busy {
   position: absolute;
@@ -587,12 +598,6 @@
 .graph:active {
   cursor: grabbing;
 }
-.graph-grid {
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--text) 10%, transparent) 1px, transparent 1.2px);
-  pointer-events: none;
-}
 .graph-layer {
   position: absolute;
   left: 0;
@@ -618,29 +623,35 @@
 .edge-uncond {
   stroke: var(--edge-uncond);
 }
+/* --edge-fall is below 3:1 in the standard themes (2.34 light, 2.80 dark on --bg-0); --muted is 5.62 / 6.07. */
 .edge-fall {
-  stroke: var(--edge-fall);
+  stroke: var(--muted);
 }
 .edge.back {
   stroke-dasharray: 5 4;
 }
+/* Branch direction is never colour alone: taken (true) ends in a filled triangle, not taken (false) in an
+   open chevron (see the markers in GraphView.tsx). */
 .arrow-true {
   fill: var(--edge-true);
 }
 .arrow-false {
-  fill: var(--edge-false);
+  fill: none;
+  stroke: var(--edge-false);
+  stroke-width: 2;
+  stroke-linejoin: miter;
 }
 .arrow-uncond {
   fill: var(--edge-uncond);
 }
 .arrow-fall {
-  fill: var(--edge-fall);
+  fill: var(--muted);
 }
 .gblock {
   position: absolute;
   padding: 7px 0;
   border-radius: 10px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   background: var(--bg-2);
   box-shadow: none;
   font-size: 12px;
@@ -648,13 +659,16 @@
   cursor: default;
   overflow: hidden;
 }
+/* Entry block: a solid accent border with a 2 px top edge, so it stays distinct from the active block. */
 .gblock.entry {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  border-color: var(--accent);
+  border-top-width: 2px;
   box-shadow: none;
 }
 .gblock.active {
   border-color: var(--accent);
-  box-shadow: none;
+  outline: 1px solid var(--accent);
+  outline-offset: -2px;
 }
 .gb-label {
   padding: 0 12px;
@@ -670,10 +684,29 @@
   white-space: pre;
 }
 .gb-line:hover {
-  background: color-mix(in srgb, var(--text) 3%, transparent);
+  background: var(--bg-hover);
 }
 .gb-line.sel {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+/* Level of detail: below about 50 % zoom the code is unreadable, so blocks show only their name, drawn large. */
+.graph.lod .gb-label,
+.graph.lod .gb-line {
+  visibility: hidden;
+}
+.gb-lod {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  padding: 4px 8px;
+  color: var(--syn-label);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
 }
 .gb-addr {
   color: var(--syn-addr);
@@ -724,7 +757,12 @@
   cursor: pointer;
 }
 .minimap rect {
-  fill: color-mix(in srgb, var(--accent) 35%, transparent);
+  fill: var(--muted);
+}
+.minimap rect.mm-active {
+  fill: var(--accent);
+  stroke: var(--accent);
+  stroke-width: 2;
 }
 .minimap .mm-view {
   fill: color-mix(in srgb, var(--text) 6%, transparent);
@@ -747,7 +785,13 @@
   border-bottom: 1px solid var(--line);
   flex: none;
 }
+.hex-hint {
+  flex: none;
+  white-space: nowrap;
+}
 .hex-inspect {
+  flex: 1;
+  min-width: 0;
   display: flex;
   gap: 14px;
   font-size: 11.5px;
@@ -773,7 +817,7 @@
 .hex-head {
   height: 26px;
   border-bottom: 1px solid var(--line);
-  color: var(--faint);
+  color: var(--muted);
   font-size: 11.5px;
   flex: none;
   background: var(--bg-1);
@@ -797,7 +841,7 @@
 }
 .h-va {
   width: 130px;
-  color: var(--faint);
+  color: var(--syn-addr);
   flex: none;
 }
 .h-bytes {
@@ -825,14 +869,15 @@
 .ha {
   cursor: default;
 }
+/* --accent-2 rather than --accent: white on the light Clay measures 3.90:1, on --accent-2 4.91:1. */
 .hb.sel,
 .ha.sel {
-  background: var(--accent);
+  background: var(--accent-2);
   color: var(--accent-ink) !important;
   border-radius: 2px;
 }
 .b0 {
-  color: var(--faint);
+  color: var(--muted);
 }
 .bff {
   color: var(--violet);
@@ -847,12 +892,12 @@
   color: var(--text-2);
 }
 .bl {
-  color: var(--faint);
+  color: var(--muted);
 }
 .ha.bx,
 .ha.b0,
 .ha.bff {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 /* ================= Pseudocode ================= */
@@ -892,7 +937,7 @@
   cursor: text;
 }
 .pl:hover {
-  background: color-mix(in srgb, var(--text) 3%, transparent);
+  background: var(--bg-hover);
 }
 .pl.active {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -903,13 +948,14 @@
   width: 70px;
   padding: 0 12px 0 10px;
   text-align: right;
-  color: var(--faint);
+  color: var(--syn-addr);
   font-size: 11px;
   user-select: none;
 }
+/* C keywords and types: the keyword colour, set apart by weight. Clay (--syn-call) means "call" in the listing. */
 .p-kw {
-  color: var(--syn-call) !important;
-  font-weight: 500;
+  color: var(--syn-kw);
+  font-weight: 600;
 }
 .t-str {
   color: var(--syn-string);
@@ -1107,6 +1153,11 @@
   color: var(--accent) !important;
   font-weight: 700;
 }
+/* A selected patched byte: ink on the selection fill (accent on accent was 1:1); the weight keeps the patch visible. */
+.hb.sel.patched,
+.ha.sel.patched {
+  color: var(--accent-ink) !important;
+}
 .hb.editing {
   outline: 1.5px solid var(--accent);
   border-radius: 2px;
@@ -1143,8 +1194,12 @@
 
 /* ================= Token highlight ================= */
 
+/* Token highlight: a light warn tint (14 %, so code colours keep their contrast) plus a flat 1 px warn border,
+   so the mark does not depend on the tint alone. */
 .hl {
-  background: color-mix(in srgb, var(--warn) 32%, transparent);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  outline: 1px solid var(--warn);
+  outline-offset: -1px;
   border-radius: 3px;
   box-shadow: none;
 }
@@ -1189,7 +1244,7 @@
 }
 .xr-head {
   padding: 0 8px 6px;
-  color: var(--faint);
+  color: var(--muted);
   border-bottom: 1px solid var(--line);
 }
 .xr-list {
@@ -1236,7 +1291,7 @@
   place-items: center;
   padding: 0 12px;
   border-radius: 9px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   background: var(--bg-2);
   color: var(--text);
   font-size: 12px;
@@ -1250,17 +1305,17 @@
   border-color: var(--accent);
 }
 .cn-root {
-  background: var(--accent);
+  background: var(--accent-2);
   color: var(--accent-ink);
   border-color: transparent;
   font-weight: 600;
 }
 .cn-caller {
-  border-color: color-mix(in srgb, var(--info) 55%, var(--line-2));
+  border-color: var(--info);
 }
 .cn-import {
   color: var(--violet);
-  border-style: dashed;
+  border: 1px dashed var(--violet);
 }
 .mini-select {
   height: 24px;
@@ -1612,12 +1667,12 @@
   gap: 8px;
   margin: 12px 8px 6px;
   padding-top: 10px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--text-dim);
+  color: var(--muted);
 }
 .types-list > .input {
   margin: 0 8px 6px;
@@ -1630,4 +1685,9 @@
 .pseudo-seg .seg-btn {
   height: 24px;
   padding: 0 10px;
+}
+/* The active decompiler mode: weight and a 2 px accent bar, not only a slightly lighter fill. */
+.pseudo-seg .seg-btn.on {
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--accent);
 }

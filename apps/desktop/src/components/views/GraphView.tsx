@@ -10,6 +10,8 @@ const CHAR_W = 7.22; // JetBrains Mono at 12px
 const LINE_H = 18;
 const PAD_X = 12;
 const MAX_BLOCKS = 2500;
+/** Below this zoom the 12 px code is under 6 px on screen: blocks show only their name. */
+const LOD_K = 0.5;
 
 interface Node {
   b: GraphBlock;
@@ -32,12 +34,17 @@ interface Layout {
   height: number;
 }
 
+/** Width of a block in characters, counted the way a line renders (see .gb-addr, .mnem and .cmt in views.css). */
 function blockWidth(b: GraphBlock, aw: number): number {
   let max = 0;
   for (const i of b.instructions) {
     const ops = i.operands.reduce((n, t) => n + t.t.length, 0);
-    const cmt = (i.user_comment ? i.user_comment.length + 3 : 0) + (i.comment ? Math.min(i.comment.length, 60) + 3 : 0);
-    max = Math.max(max, aw + 2 + 8 + ops + cmt);
+    // A mnemonic takes at least 8ch plus a 1ch margin; a comment takes a 3ch margin and its "; " prefix,
+    // and two comments on one line are 2ch apart.
+    const mnem = Math.max(8, i.mnemonic.length) + 1;
+    const user = i.user_comment ? i.user_comment.length + 5 : 0;
+    const auto = i.comment ? Math.min(i.comment.length, 60) + 5 : 0;
+    max = Math.max(max, aw + 2 + mnem + ops + user + auto + (user && auto ? 2 : 0));
   }
   return Math.min(900, Math.max(180, max * CHAR_W + PAD_X * 2));
 }
@@ -152,8 +159,9 @@ export function GraphView() {
     const el = box.current!;
     const fitK = Math.min(el.clientWidth / layout.width, el.clientHeight / layout.height) * 0.94;
     if (fitK >= 0.55) return fit();
-    const k = 0.85;
     const entry = layout.nodes.find((n) => n.b.start === graph.address) ?? layout.nodes[0];
+    // Full size when the entry block fits across the view, so the code opens at its real 12 px.
+    const k = entry.w + 48 <= el.clientWidth ? 1 : 0.85;
     setView({ k, x: el.clientWidth / 2 - (entry.x + entry.w / 2) * k, y: 30 - entry.y * k });
   }, [layout, graph, fit]);
 
@@ -217,7 +225,7 @@ export function GraphView() {
   return (
     <div
       ref={box}
-      className="graph"
+      className={`graph ${view.k < LOD_K ? "lod" : ""}`}
       tabIndex={0}
       onKeyDown={onKey}
       onWheel={onWheel}
@@ -232,14 +240,14 @@ export function GraphView() {
       }}
       onPointerUp={() => (drag.current = null)}
     >
-      <div className="graph-grid" style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${24 * view.k}px ${24 * view.k}px` }} />
       {layout && graph && (
         <div className="graph-layer" style={{ transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.k})`, width: layout.width, height: layout.height }}>
           <svg className="graph-edges" width={layout.width} height={layout.height}>
             <defs>
               {["true", "false", "uncond", "fall", "case"].map((k) => (
                 <marker key={k} id={`arr-${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                  <path d="M0,0 L10,5 L0,10 z" className={`arrow-${k}`} />
+                  {/* Not taken: an open chevron, so the branch direction does not rest on red vs green. */}
+                  <path d={k === "false" ? "M1.5,1.5 L9,5 L1.5,8.5" : "M0,0 L10,5 L0,10 z"} className={`arrow-${k}`} />
                 </marker>
               ))}
             </defs>
@@ -252,6 +260,11 @@ export function GraphView() {
             const entry = n.b.start === graph.address;
             return (
               <div key={n.b.start} className={`gblock mono ${active ? "active" : ""} ${entry ? "entry" : ""}`} style={{ left: n.x, top: n.y, width: n.w, height: n.h }}>
+                {view.k < LOD_K && (
+                  <div className="gb-lod" style={{ fontSize: Math.min(n.h - 8, 10 / view.k) }} aria-hidden>
+                    {n.b.instructions[0]?.label ?? hex(n.b.start, aw)}
+                  </div>
+                )}
                 {n.b.instructions[0]?.label && <div className="gb-label">{n.b.instructions[0].label}:</div>}
                 {n.b.instructions.map((ins) => (
                   <div
@@ -299,7 +312,9 @@ export function GraphView() {
           </div>
         </div>
       )}
-      {layout && box.current && (layout.width * view.k > box.current.clientWidth || layout.height * view.k > box.current.clientHeight) && <Minimap layout={layout} view={view} box={box} onMove={(x, y) => setView((v) => ({ ...v, x, y }))} />}
+      {layout && box.current && (layout.width * view.k > box.current.clientWidth || layout.height * view.k > box.current.clientHeight) && (
+        <Minimap layout={layout} view={view} box={box} cursor={cursor} onMove={(x, y) => setView((v) => ({ ...v, x, y }))} />
+      )}
     </div>
   );
 }
@@ -308,11 +323,13 @@ function Minimap({
   layout,
   view,
   box,
+  cursor,
   onMove,
 }: {
   layout: Layout;
   view: { x: number; y: number; k: number };
   box: React.RefObject<HTMLDivElement | null>;
+  cursor: number | null;
   onMove(x: number, y: number): void;
 }) {
   const W = 180;
@@ -344,7 +361,15 @@ function Minimap({
       onPointerMove={(e) => e.buttons === 1 && jump(e)}
     >
       {layout.nodes.map((n) => (
-        <rect key={n.b.start} x={n.x * sc} y={n.y * sc} width={Math.max(1, n.w * sc)} height={Math.max(1, n.h * sc)} rx={1} />
+        <rect
+          key={n.b.start}
+          className={cursor != null && cursor >= n.b.start && cursor < n.b.end ? "mm-active" : undefined}
+          x={n.x * sc}
+          y={n.y * sc}
+          width={Math.max(1, n.w * sc)}
+          height={Math.max(1, n.h * sc)}
+          rx={1}
+        />
       ))}
       <rect className="mm-view" x={vx * sc} y={vy * sc} width={vw * sc} height={vh * sc} />
     </svg>
