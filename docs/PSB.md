@@ -1,4 +1,4 @@
-# Altumptic Product Security Baseline: Paranoia
+# Strata (Altumptic Product Security Baseline): Paranoia
 
 Paranoia is in class C, local-first tooling (a reverse-engineering tool, offline, no account). Class C requires PSB-Core plus supply chain. This page records how each requirement is met, with evidence, and lists every exception with an expiry date.
 
