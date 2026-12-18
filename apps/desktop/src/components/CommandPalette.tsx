@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { SearchHit } from "../engine/types";
 import { pickFile } from "../files";
 import { fmtAddr, parseAddress, useStore } from "../store";
+import { useModal } from "./useModal";
 
 interface Item {
   key: string;
@@ -32,6 +33,8 @@ export function CommandPalette() {
   const [sel, setSel] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useModal(box, open);
 
   const close = () => useStore.getState().set("paletteOpen", false);
 
@@ -105,12 +108,16 @@ export function CommandPalette() {
 
   return (
     <div className="modal-veil palette-veil" onMouseDown={close}>
-      <div className="palette" onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={box} className="palette" role="dialog" aria-modal="true" aria-label="Command palette" onMouseDown={(e) => e.stopPropagation()}>
         <div className="palette-input">
           <Search size={16} />
           <input
             ref={input}
             aria-label="Command palette search"
+            role="combobox"
+            aria-expanded={items.length > 0}
+            aria-controls="palette-list"
+            aria-activedescendant={items[sel] ? `palette-opt-${sel}` : undefined}
             autoFocus
             value={q}
             placeholder={session ? "Address (hex), function, import, string or command…" : "Type a command…"}
@@ -131,12 +138,13 @@ export function CommandPalette() {
           />
           <span className="kbd">Esc</span>
         </div>
-        <div className="palette-list" ref={list} role="listbox" aria-label="Results">
+        <div className="palette-list" id="palette-list" ref={list} role="listbox" aria-label="Results">
           {items.length === 0 && <div className="palette-empty">No matches</div>}
           {items.map((it, i) => (
             <div
               key={it.key}
               data-i={i}
+              id={`palette-opt-${i}`}
               role="option"
               aria-selected={i === sel}
               tabIndex={-1}

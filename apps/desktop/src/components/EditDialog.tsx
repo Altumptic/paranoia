@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { debug } from "../debug";
 import { setOperand } from "../operands";
 import { fmtAddr, useStore } from "../store";
+import { useModal } from "./useModal";
 
 /** Rename / comment prompt (N and ; in the listing). */
 export function EditDialog() {
@@ -13,6 +14,8 @@ export function EditDialog() {
   const [pick, setPick] = useState(0);
   const [found, setFound] = useState<string[]>([]);
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useModal(box, dialog != null);
 
   useEffect(() => {
     if (dialog) {
@@ -154,8 +157,8 @@ export function EditDialog() {
   const structNames = [...new Set([...Object.keys(useStore.getState().annotations.types?.structs ?? {}), ...found])];
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="modal-title">
+      <div ref={box} className="modal" role="dialog" aria-modal="true" aria-labelledby="edit-title" onMouseDown={(e) => e.stopPropagation()}>
+        <h2 className="modal-title" id="edit-title">
           {{
             rename: "Rename",
             bookmark: "Bookmark",
@@ -170,7 +173,7 @@ export function EditDialog() {
             gdb: "Connect to a GDB server",
           }[dialog.kind]}{" "}
           {dialog.kind === "vartype" || dialog.kind === "varname" ? <span className="mono muted">{dialog.varName}</span> : <span className="mono muted">{fmtAddr(dialog.va, info)}</span>}
-        </div>
+        </h2>
         {isRename ? (
           <input
             ref={ref}

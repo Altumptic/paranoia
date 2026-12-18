@@ -119,20 +119,22 @@ Go to address, function or string (Ctrl K)`}>
 
         <div className="topbar-right">
           {isDesktop && (
-            <button className={`icon-btn ${st.debugOpen ? "active" : ""}`} onClick={() => st.set("debugOpen", !st.debugOpen)} title="Debugger (F9 to start)">
+            <button className={`icon-btn ${st.debugOpen ? "active" : ""}`} aria-pressed={st.debugOpen} aria-label="Debugger" onClick={() => st.set("debugOpen", !st.debugOpen)} title="Debugger (F9 to start)">
               <Bug size={15} />
             </button>
           )}
-          <button className={`icon-btn ${st.consoleOpen ? "active" : ""}`} onClick={() => st.set("consoleOpen", !st.consoleOpen)} title="Console (Ctrl+`)">
+          <button className={`icon-btn ${st.consoleOpen ? "active" : ""}`} aria-pressed={st.consoleOpen} aria-label="Console" onClick={() => st.set("consoleOpen", !st.consoleOpen)} title="Console (Ctrl+`)">
             <Terminal size={15} />
           </button>
           <ThemeToggle />
           <span className="tb-divider" />
-          <button className={`icon-btn ${st.sidebarOpen ? "active" : ""}`} onClick={() => st.set("sidebarOpen", !st.sidebarOpen)} title="Toggle sidebar (Ctrl+B)">
+          <button className={`icon-btn ${st.sidebarOpen ? "active" : ""}`} aria-pressed={st.sidebarOpen} aria-label="Sidebar" onClick={() => st.set("sidebarOpen", !st.sidebarOpen)} title="Toggle sidebar (Ctrl+B)">
             <PanelLeft size={15} />
           </button>
           <button
             className={`icon-btn ${st.inspectorOpen ? "active" : ""}`}
+            aria-pressed={st.inspectorOpen}
+            aria-label="Inspector"
             onClick={() => st.set("inspectorOpen", !st.inspectorOpen)}
             title="Toggle inspector (Ctrl+J)"
           >
@@ -147,6 +149,8 @@ Go to address, function or string (Ctrl K)`}>
             <button
               key={t.id}
               className={`activity-btn ${st.sidebarOpen && st.sidebarTab === t.id ? "active" : ""}`}
+              aria-pressed={st.sidebarOpen && st.sidebarTab === t.id}
+              aria-label={t.label}
               title={t.label}
               onClick={() => {
                 if (st.sidebarOpen && st.sidebarTab === t.id) st.set("sidebarOpen", false);
@@ -171,16 +175,19 @@ Go to address, function or string (Ctrl K)`}>
             </>
           )}
           <Panel id="center" minSize="30%" className="panel center">
-            <div className="tabs">
+            <div className="tabs" role="tablist" aria-label="Views">
               {TABS.map((t) => (
                 <button
                   key={t.id}
+                  role="tab"
+                  aria-selected={st.centerTab === t.id}
+                  aria-label={t.label}
                   className={`tab ${st.centerTab === t.id ? "active" : ""}`}
                   onClick={() => st.set("centerTab", t.id)}
                   title={`${t.label} (${t.key})`}
                 >
-                  <t.icon size={14} />
-                  {t.label}
+                  <t.icon size={14} aria-hidden="true" />
+                  <span className="tab-label">{t.label}</span>
                 </button>
               ))}
               <div className="tabs-spacer" />
