@@ -1691,3 +1691,340 @@
   font-weight: 600;
   box-shadow: inset 0 -2px 0 var(--accent);
 }
+
+/* ================= Triage first screen ================= */
+
+.triage-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.triage-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.triage-banner-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.triage-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.triage-counts {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.triage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid var(--line-2);
+  background: var(--bg-3);
+  color: var(--text);
+}
+.triage-pill.ok {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.triage-pill.warn {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.triage-pill.bad {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.triage-pill.info {
+  color: var(--info);
+  border-color: var(--info);
+}
+.triage-summary {
+  color: var(--text-2);
+}
+.triage-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cap-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.cap-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.cap-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cap-name {
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.cap-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cap-chip {
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line-2);
+  background: var(--bg-2);
+  color: var(--text);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.cap-chip:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.cap-chip:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+.triage-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.triage-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  font-size: 12px;
+}
+.triage-item:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+.triage-item:disabled {
+  cursor: default;
+}
+.triage-addr {
+  color: var(--accent);
+  flex: none;
+}
+.triage-fn-name,
+.triage-str {
+  flex: 1;
+  min-width: 0;
+}
+.triage-subtags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 6px 4px;
+}
+
+/* ================= Agent connect & ledger modals ================= */
+
+.agent-modal,
+.ledger-modal {
+  width: min(820px, 95vw);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.agent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.agent-head .modal-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.agent-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.agent-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.agent-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.agent-toggles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+}
+.agent-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.agent-snippet {
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--bg-0);
+  overflow: hidden;
+}
+.agent-snippet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+}
+.agent-code {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow: auto;
+  max-height: 220px;
+  white-space: pre;
+}
+.ledger-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.ledger-banner.ok {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.ledger-banner.bad {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.ledger-stats {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.ledger-stat {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--bg-2);
+}
+.ledger-stat b {
+  font-size: 16px;
+  font-family: var(--font-mono);
+}
+.ledger-stat span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.ledger-table-wrap {
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.ledger-table {
+  width: 100%;
+  font-size: 11.5px;
+}
+
+/* ================= Preferences tabs ================= */
+
+.pref-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  margin: 4px 0 8px;
+}
+.pref-tab {
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.pref-tab:hover {
+  color: var(--text);
+}
+.pref-tab.on {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
+}
+.pref-noreturn {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pref-noreturn li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.pref-ai-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.pref-ai-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pref-ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

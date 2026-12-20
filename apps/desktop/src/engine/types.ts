@@ -63,6 +63,72 @@ export interface KeyValue {
   value: string;
 }
 
+export interface ToolchainInfo {
+  language: string;
+  compiler: string | null;
+  version: string | null;
+  module: string | null;
+  runtime_notes: string[];
+  confidence: "high" | "medium" | "low" | string;
+  evidence: string[];
+}
+
+export interface PackerVerdict {
+  level: "clean" | "review" | "likely_packed" | string;
+  summary: string;
+  reasons: string[];
+  max_exec_entropy: number;
+}
+
+export interface FunctionBreakdown {
+  total: number;
+  user: number;
+  library: number;
+  thunks: number;
+  named: number;
+}
+
+export interface CapabilityMatch {
+  name: string;
+  library: string;
+  address: number;
+  callers: number;
+}
+
+export interface CapabilityCluster {
+  category: string;
+  severity: "high" | "medium" | "info" | string;
+  matches: CapabilityMatch[];
+}
+
+export interface TriageString {
+  address: number | null;
+  offset: number;
+  value: string;
+  xrefs: number;
+  tags: string[];
+}
+
+export interface TriageFunction {
+  address: number;
+  name: string;
+  size: number;
+  instructions: number;
+  xrefs: number;
+  capabilities: string[];
+  callees: string[];
+  strings: string[];
+}
+
+export interface TriageReport {
+  toolchain: ToolchainInfo;
+  packer: PackerVerdict;
+  functions: FunctionBreakdown;
+  capabilities: CapabilityCluster[];
+  top_strings: TriageString[];
+  top_functions: TriageFunction[];
+}
+
 export interface BinaryInfo {
   file_name: string;
   file_size: number;
@@ -85,6 +151,7 @@ export interface BinaryInfo {
   headers: KeyValue[];
   warnings: string[];
   disassembly_supported: boolean;
+  toolchain?: ToolchainInfo;
 }
 
 export type Flow = "none" | "call" | "jump" | "condjump" | "ret" | "interrupt";
@@ -219,6 +286,8 @@ export interface Annotations {
   protos?: Record<string, string>;
   /** Renamed pseudocode variables: function address → generated name → user name. */
   var_names?: Record<string, Record<string, string>>;
+  /** Functions marked non-returning by the user. */
+  noreturn_functions?: number[];
 }
 
 export type ItemKind = "byte" | "word" | "dword" | "qword" | "ascii" | "utf16" | "code" | "struct";

@@ -1,12 +1,13 @@
 import { create } from "zustand";
 
 import { readAnalysisOptions } from "./analysisOptions";
+import { readPrefs } from "./prefs";
 import type { DebugSnapshot } from "./debug";
 import { desktop, getBackend, Session, type OpenSource, type PluginInfo, type RecentFile } from "./engine/client";
 import { memory, type DiffReport } from "./engine/memory";
 import { pickFile } from "./files";
 import { runScript } from "./scripting";
-import type { AnalysisStats, Annotations, BinaryInfo, FunctionSummary, InsnPatch, Instruction, SearchKind } from "./engine/types";
+import type { AnalysisStats, Annotations, BinaryInfo, FunctionSummary, InsnPatch, Instruction, SearchKind, TriageReport } from "./engine/types";
 
 export type SidebarTab = "functions" | "names" | "imports" | "exports" | "strings" | "sections" | "symbols" | "types" | "bookmarks";
 export type CenterTab = "overview" | "disasm" | "graph" | "pseudo" | "calls" | "hex";
@@ -21,6 +22,7 @@ interface State {
   session: Session | null;
   info: BinaryInfo | null;
   stats: AnalysisStats | null;
+  triage: TriageReport | null;
   functions: FunctionSummary[];
   /** Path on disk (desktop only), used for "recent files". */
   path: string | null;
@@ -51,6 +53,10 @@ interface State {
   /** Help → Check for updates (desktop app only). */
   updateOpen: boolean;
   aiSettingsOpen: boolean;
+  /** Assistant → Connect REA / MCP dialog. */
+  agentConnectOpen: boolean;
+  /** Assistant → Disclosure ledger dialog. */
+  ledgerOpen: boolean;
   /** Analysis → Function memory dialog. */
   memoryOpen: boolean;
   /** Analysis → Compare with another file: the second file and the match report. */
@@ -125,7 +131,10 @@ interface State {
   redo(): Promise<void>;
   /** Refreshes derived state after an engine-side edit. */
   afterEdit(reanalyzed: boolean): Promise<void>;
-  askAssistant(task: "explain" | "name" | "suspicious"): Promise<void>;
+  setNoreturn(va: number, noreturn: boolean): Promise<void>;
+  askAssistant(task: "explain" | "name" | "suspicious" | "triage"): Promise<void>;
+  /** Saves a concise summary from the assistant as a comment on the function. */
+  applyAssistantComment(va: number, text: string): Promise<void>;
   /** A follow-up question about the function in the assistant dialog. */
   askFollowUp(question: string): Promise<void>;
   openBatchName(): Promise<void>;
@@ -177,6 +186,7 @@ export const useStore = create<State>((set, get) => ({
   session: null,
   info: null,
   stats: null,
+  triage: null,
   functions: [],
   path: null,
   loading: null,
@@ -201,6 +211,8 @@ export const useStore = create<State>((set, get) => ({
   shortcutsOpen: false,
   updateOpen: false,
   aiSettingsOpen: false,
+  agentConnectOpen: false,
+  ledgerOpen: false,
   memoryOpen: false,
   compare: null,
   rawOpen: null,
@@ -228,14 +240,21 @@ export const useStore = create<State>((set, get) => ({
       const backend = getBackend();
       const saved = await backend.loadAnnotations(info.hashes.sha256).catch(() => null);
       if (saved) await session.setAnnotations(saved);
-      const [stats, functions, annotations] = await Promise.all([session.stats(), session.functions(), session.annotations()]);
+      const [stats, functions, annotations, triage] = await Promise.all([
+        session.stats(),
+        session.functions(),
+        session.annotations(),
+        session.triage().catch(() => null),
+      ]);
       if (prev) prev.close().catch(() => {});
       const path = src.kind === "path" ? src.path : null;
       const start = info.entry || functions[0]?.address || null;
+      const prefs = readPrefs();
       set({
         session,
         info,
         stats,
+        triage,
         functions,
         annotations,
         path,
@@ -243,7 +262,8 @@ export const useStore = create<State>((set, get) => ({
         cursor: start,
         history: start != null ? [start] : [],
         historyIndex: start != null ? 0 : -1,
-        centerTab: "overview",
+        centerTab: prefs.defaultTab,
+        showBytes: prefs.showBytesDefault,
         revision: get().revision + 1,
       });
       get().print(
@@ -308,7 +328,7 @@ export const useStore = create<State>((set, get) => ({
   async close() {
     await get().closeCompare();
     const s = get().session;
-    set({ session: null, info: null, stats: null, functions: [], cursor: null, history: [], historyIndex: -1, path: null, debug: null, debugOpen: false, breakpoints: new Set() });
+    set({ session: null, info: null, stats: null, triage: null, functions: [], cursor: null, history: [], historyIndex: -1, path: null, debug: null, debugOpen: false, breakpoints: new Set() });
     await s?.close().catch(() => {});
     get().loadRecent();
   },
@@ -419,8 +439,26 @@ export const useStore = create<State>((set, get) => ({
     const { session, info } = get();
     if (!session || !info) return;
     const [annotations, undoDepth] = await Promise.all([persist(session, info), session.history()]);
-    const extra = reanalyzed ? { functions: await session.functions(), stats: await session.stats() } : {};
+    const extra = reanalyzed
+      ? {
+          functions: await session.functions(),
+          stats: await session.stats(),
+          triage: await session.triage().catch(() => null),
+        }
+      : {};
     set({ annotations, undoDepth, revision: get().revision + 1, ...extra });
+  },
+
+  async setNoreturn(va, noreturn) {
+    const { session } = get();
+    if (!session) return;
+    try {
+      const changed = await session.setNoreturn(va, noreturn);
+      await get().afterEdit(changed);
+      get().toast(noreturn ? "Marked as non-returning" : "Unmarked non-returning", "info");
+    } catch (e) {
+      get().toast(e instanceof Error ? e.message : String(e), "error");
+    }
   },
 
   async askFollowUp(question) {
@@ -604,10 +642,71 @@ export const useStore = create<State>((set, get) => ({
   },
 
   async askAssistant(task) {
-    const { session, cursor, info } = get();
-    if (!desktop || !session || cursor == null) return;
-    const titles = { explain: "Explain function", name: "Suggest a name", suspicious: "Flag suspicious behaviour" } as const;
+    const { session, cursor, info, triage } = get();
+    if (!desktop || !session) return;
+    const titles = { explain: "Explain function", name: "Suggest a name", suspicious: "Flag suspicious behaviour", triage: "Triage binary" } as const;
     const title = titles[task];
+    if (task === "triage") {
+      try {
+        const s = await desktop.ai.get();
+        if (!s.endpoint) {
+          get().toast("The assistant is off — set it up first", "info");
+          set({ aiSettingsOpen: true });
+          return;
+        }
+        const rep = triage ?? (await session.triage());
+        set({ assistant: { title, fn: info?.file_name ?? "binary", va: null, state: "busy", text: "", name: null, host: s.host, local: s.local } });
+        const tc = rep.toolchain;
+        const lines: string[] = [
+          `File: ${info?.file_name ?? "?"} (${info?.format ?? "?"}, ${info?.arch ?? "?"}, ${info?.bits ?? 0}-bit)`,
+          `Toolchain: ${tc.language} (${tc.compiler ?? "unknown"}${tc.version ? " " + tc.version : ""}, confidence ${tc.confidence})`,
+          ...(tc.module ? [`Module: ${tc.module}`] : []),
+          `Packer verdict: ${rep.packer.level} — ${rep.packer.summary} (max exec entropy ${rep.packer.max_exec_entropy.toFixed(2)})`,
+          ...rep.packer.reasons.map((r) => `  - ${r}`),
+          `Functions: ${rep.functions.total} total (${rep.functions.user} user, ${rep.functions.library} library, ${rep.functions.thunks} thunks, ${rep.functions.named} named)`,
+        ];
+        if (rep.capabilities.length > 0) {
+          lines.push("", "Capabilities:");
+          for (const c of rep.capabilities) {
+            lines.push(`  [${c.severity}] ${c.category}: ${c.matches.map((m) => `${m.name} (${m.callers}x)`).join(", ")}`);
+          }
+        }
+        if (rep.top_strings.length > 0) {
+          lines.push("", "Top strings:");
+          for (const st of rep.top_strings.slice(0, 15)) {
+            const tags = st.tags.length ? ` [${st.tags.join(",")}]` : "";
+            lines.push(`  ${st.xrefs}x${tags} "${st.value}"`);
+          }
+        }
+        if (rep.top_functions.length > 0) {
+          lines.push("", "Top user functions:");
+          for (const fn of rep.top_functions.slice(0, 15)) {
+            const caps = fn.capabilities.length ? ` | ${fn.capabilities.join(", ")}` : "";
+            lines.push(`  0x${fn.address.toString(16)} ${fn.name} (${fn.instructions} insn, ${fn.xrefs} xrefs)${caps}`);
+          }
+        }
+        const strings = s.redactStrings || s.redactIps ? (await session.strings()).map((x) => x.value) : undefined;
+        const r = await desktop.ai.ask({
+          task: "triage",
+          name: info?.file_name ?? "binary",
+          address: info?.entry ? `0x${info.entry.toString(16)}` : "0x0",
+          arch: info?.arch ?? "unknown",
+          format: info?.format ?? "unknown",
+          code: lines.join("\n"),
+          ...(strings ? { strings } : {}),
+          redactStrings: s.redactStrings,
+          redactIps: s.redactIps,
+        });
+        if (get().assistant?.title !== title) return;
+        set({ assistant: { title, fn: info?.file_name ?? "binary", va: null, state: "done", text: r.text, name: null, host: r.host, local: r.local } });
+      } catch (e) {
+        const msg = (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+        if (/^Cancelled$/i.test(msg)) return set({ assistant: null });
+        set({ assistant: { title, fn: "", va: null, state: "error", text: msg, name: null, host: "", local: true } });
+      }
+      return;
+    }
+    if (cursor == null) return;
     try {
       const f = await session.functionAt(cursor);
       if (!f) return get().toast("Put the cursor inside a function first", "error");
@@ -642,6 +741,13 @@ export const useStore = create<State>((set, get) => ({
       if (/^Cancelled$/i.test(msg)) return set({ assistant: null });
       set({ assistant: { title, fn: "", va: null, state: "error", text: msg, name: null, host: "", local: true } });
     }
+  },
+
+  async applyAssistantComment(va, text) {
+    const clean = text.replace(/\s+/g, " ").trim().slice(0, 300);
+    if (!clean) return;
+    await get().comment(va, clean);
+    get().toast("Saved assistant summary as comment", "success");
   },
 
   async loadPlugins() {
@@ -739,8 +845,8 @@ export const useStore = create<State>((set, get) => ({
     const { session } = get();
     if (!session) return;
     set({ loading: { name: get().info?.file_name ?? "", phase: "Re-running auto-analysis…" } });
-    const stats = await session.reanalyze();
-    set({ stats, functions: await session.functions(), loading: null, revision: get().revision + 1 });
+    const [stats, functions, triage] = await Promise.all([session.reanalyze(), session.functions(), session.triage().catch(() => null)]);
+    set({ stats, functions, triage, loading: null, revision: get().revision + 1 });
   },
 
   async applyAnalysisOptions() {
@@ -749,7 +855,8 @@ export const useStore = create<State>((set, get) => ({
     set({ loading: { name: info?.file_name ?? "", phase: "Applying analysis options…" } });
     try {
       const stats = await session.setAnalysisOptions(readAnalysisOptions());
-      set({ stats, functions: await session.functions(), revision: get().revision + 1 });
+      const [functions, triage] = await Promise.all([session.functions(), session.triage().catch(() => null)]);
+      set({ stats, functions, triage, revision: get().revision + 1 });
     } catch (e) {
       get().toast(e instanceof Error ? e.message : String(e), "error");
     } finally {

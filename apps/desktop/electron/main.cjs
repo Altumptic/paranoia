@@ -317,6 +317,76 @@ function aiLedgerAppend(entry) {
 }
 
 handle("ai:get", () => aiPublic(aiRead()));
+handle("ai:ledger", () => {
+  try {
+    const text = fs.readFileSync(aiLedgerFile(), "utf8");
+    return ai.verifyLedger(text);
+  } catch (e) {
+    if (e?.code === "ENOENT") return ai.verifyLedger("");
+    throw e;
+  }
+});
+handle("ai:ledgerClear", async () => {
+  const r = await dialog.showMessageBox(win, {
+    type: "warning",
+    title: "Clear disclosure ledger",
+    message: "Delete the AI assistant disclosure ledger?",
+    detail: "This removes assistant-ledger.jsonl from Paranoia's local data folder. You will not be able to verify past requests afterwards.",
+    buttons: ["Cancel", "Clear ledger"],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  });
+  if (r.response !== 1) return false;
+  try {
+    fs.unlinkSync(aiLedgerFile());
+  } catch (e) {
+    if (e?.code !== "ENOENT") throw e;
+  }
+  return true;
+});
+
+/** Read-only check for `paranoia` CLI and `rea` on fixed locations / PATH (never spawns a shell). */
+function findOnPath(exeNames) {
+  const dirs = String(process.env.PATH ?? "")
+    .split(path.delimiter)
+    .filter(Boolean);
+  for (const dir of dirs) {
+    for (const name of exeNames) {
+      const candidate = path.join(dir, name);
+      try {
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
+      } catch {
+        /* ignore unreadable PATH entries */
+      }
+    }
+  }
+  return null;
+}
+
+handle("agent:status", () => {
+  const isWin = process.platform === "win32";
+  const cliName = isWin ? "paranoia.exe" : "paranoia";
+  const candidates = [
+    ...(app.isPackaged ? [path.join(process.resourcesPath, "cli", cliName), path.join(process.resourcesPath, "engine", cliName)] : []),
+    path.join(ROOT, "..", "..", "target", "release", cliName),
+    path.join(ROOT, "..", "..", "target", "debug", cliName),
+    ...(process.env.CARGO_TARGET_DIR ? [path.join(process.env.CARGO_TARGET_DIR, "release", cliName)] : []),
+  ];
+  const paranoiaPath = candidates.find((p) => fs.existsSync(p)) ?? findOnPath(isWin ? ["paranoia.exe", "paranoia.cmd"] : ["paranoia"]);
+  const reaPath = findOnPath(isWin ? ["rea.exe", "rea.cmd", "rea.ps1"] : ["rea"]);
+  const dataDir = app.getPath("userData");
+  return {
+    paranoiaPath: paranoiaPath ?? (isWin ? "paranoia.exe" : "paranoia"),
+    paranoiaFound: Boolean(paranoiaPath),
+    reaPath: reaPath ?? null,
+    reaFound: Boolean(reaPath),
+    dataDir,
+    workspacePath: path.join(dataDir, "workspace.redb"),
+    memoryPath: path.join(dataDir, "memory.redb"),
+    ledgerPath: aiLedgerFile(),
+  };
+});
 handle("ai:set", async (_e, input) => {
   if (!input || typeof input !== "object") throw new Error("invalid settings");
   const cur = aiRead();

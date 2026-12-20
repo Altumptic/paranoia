@@ -1,13 +1,14 @@
-import { AlertTriangle, Check, Copy, ShieldAlert, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Check, Copy, Cpu, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import type { BinaryInfo } from "../../engine/types";
+import type { BinaryInfo, TriageReport } from "../../engine/types";
 import { archLabel, fmtAddr, fmtSize, formatLabel, useStore } from "../../store";
 import { cssVar, useTheme } from "../../theme";
 
 export function OverviewView() {
   const info = useStore((s) => s.info)!;
   const stats = useStore((s) => s.stats);
+  const triage = useStore((s) => s.triage);
   const goto = useStore((s) => s.goto);
   const enabled = info.mitigations.filter((m) => m.enabled && m.name !== "Stripped").length;
 
@@ -39,6 +40,8 @@ export function OverviewView() {
           <Tile label="Sections" value={info.sections.length} />
         </div>
       </section>
+
+      {triage && <TriageSection info={info} triage={triage} />}
 
       {info.warnings.length > 0 && (
         <section className="ov-warnings">
@@ -244,6 +247,158 @@ function EntropyChart({ info }: { info: BinaryInfo }) {
         <span>{fmtSize(info.file_size)}</span>
       </div>
     </div>
+  );
+}
+
+/** First-screen triage verdict: toolchain, packer assessment, code breakdown, suspicious API clusters,
+ *  top user functions and top referenced strings. */
+function TriageSection({ info, triage }: { info: BinaryInfo; triage: TriageReport }) {
+  const goto = useStore((s) => s.goto);
+  const openXrefs = (va: number) => useStore.getState().set("xrefsFor", va);
+  const tc = triage.toolchain;
+  const packerClass = triage.packer.level === "likely_packed" ? "bad" : triage.packer.level === "review" ? "warn" : "ok";
+  const packerLabel =
+    triage.packer.level === "likely_packed" ? "Likely packed" : triage.packer.level === "review" ? "Needs review" : "Clean";
+  const tcTitle = [tc.language, tc.compiler && tc.compiler !== tc.language ? tc.compiler : null, tc.version].filter(Boolean).join(" · ");
+
+  return (
+    <section className="triage-section" aria-label="Binary triage">
+      <div className="card triage-banner">
+        <div className="triage-banner-row">
+          <div className="triage-badges">
+            <span className="triage-pill info">
+              <Cpu size={12} aria-hidden="true" />
+              {tcTitle || "Unknown toolchain"}
+            </span>
+            <span className={`triage-pill ${packerClass}`}>
+              {triage.packer.level === "clean" ? (
+                <ShieldCheck size={12} aria-hidden="true" />
+              ) : (
+                <AlertTriangle size={12} aria-hidden="true" />
+              )}
+              {packerLabel}
+            </span>
+            {tc.module && <span className="badge mono">{tc.module}</span>}
+          </div>
+          <div className="triage-counts small muted mono">
+            <span>User {triage.functions.user}</span>
+            <span>Lib {triage.functions.library}</span>
+            <span>Thunks {triage.functions.thunks}</span>
+            <span>Named {triage.functions.named}</span>
+          </div>
+        </div>
+        <div className="triage-summary small">{triage.packer.summary}</div>
+        {(triage.packer.reasons.length > 0 || tc.runtime_notes.length > 0) && (
+          <div className="triage-notes small muted">
+            {triage.packer.reasons.map((r) => (
+              <div key={r}>• {r}</div>
+            ))}
+            {tc.runtime_notes.map((n) => (
+              <div key={n}>• {n}</div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="ov-grid triage-grid">
+        <section className="card span-2">
+          <div className="card-title">
+            Suspicious capabilities <span className="count">{triage.capabilities.length}</span>
+          </div>
+          {triage.capabilities.length === 0 ? (
+            <div className="muted small">No high-risk API clusters detected.</div>
+          ) : (
+            <div className="cap-list">
+              {triage.capabilities.map((c) => (
+                <div key={c.category} className="cap-row">
+                  <div className="cap-head">
+                    <span className={`triage-pill ${c.severity === "high" ? "bad" : c.severity === "medium" ? "warn" : "info"}`}>
+                      {c.severity}
+                    </span>
+                    <span className="cap-name">{c.category}</span>
+                  </div>
+                  <div className="cap-chips">
+                    {c.matches.slice(0, 12).map((m) => (
+                      <button
+                        key={`${m.address}-${m.name}`}
+                        type="button"
+                        className="cap-chip mono"
+                        title={`${m.library} — ${m.callers} caller(s); click for cross references`}
+                        onClick={() => (m.address ? openXrefs(m.address) : undefined)}
+                        disabled={!m.address}
+                      >
+                        {m.name}
+                        {m.callers > 0 && <span className="muted"> ×{m.callers}</span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="card">
+          <div className="card-title">
+            Top user functions <span className="count">{triage.top_functions.length}</span>
+          </div>
+          {triage.top_functions.length === 0 ? (
+            <div className="muted small">No user functions ranked.</div>
+          ) : (
+            <ul className="triage-list">
+              {triage.top_functions.slice(0, 8).map((fn) => (
+                <li key={fn.address}>
+                  <button type="button" className="triage-item" onClick={() => goto(fn.address, { tab: "pseudo" })}>
+                    <span className="mono triage-addr">{fmtAddr(fn.address, info)}</span>
+                    <span className="mono ellipsis triage-fn-name">{fn.name}</span>
+                    <span className="muted small mono">{fn.instructions}i</span>
+                  </button>
+                  {fn.capabilities.length > 0 && (
+                    <div className="triage-subtags">
+                      {fn.capabilities.slice(0, 3).map((cap) => (
+                        <span key={cap} className="badge">
+                          {cap}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="card">
+          <div className="card-title">
+            Top referenced strings <span className="count">{triage.top_strings.length}</span>
+          </div>
+          {triage.top_strings.length === 0 ? (
+            <div className="muted small">No referenced strings found.</div>
+          ) : (
+            <ul className="triage-list">
+              {triage.top_strings.slice(0, 8).map((s, i) => (
+                <li key={`${s.offset}-${i}`}>
+                  <button
+                    type="button"
+                    className="triage-item"
+                    disabled={s.address == null}
+                    onClick={() => (s.address != null ? openXrefs(s.address) : undefined)}
+                  >
+                    <span className="muted small mono">{s.xrefs}×</span>
+                    <span className="mono ellipsis triage-str">"{s.value}"</span>
+                    {s.tags.map((t) => (
+                      <span key={t} className="badge">
+                        {t}
+                      </span>
+                    ))}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </section>
   );
 }
 
