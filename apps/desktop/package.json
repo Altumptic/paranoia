@@ -1,7 +1,7 @@
 {
   "name": "@paranoia/desktop",
   "private": true,
-  "version": "0.10.0-rc.2",
+  "version": "0.10.0",
   "type": "module",
   "license": "Apache-2.0",
   "scripts": {
@@ -27,15 +27,15 @@
     "@tanstack/react-virtual": "^3.14.30",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "electron": "45.7.0",
     "electron-builder": "26.18.0",
-    "lucide-react": "^1.88.0",
+    "lucide-react": "^1.92.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-resizable-panels": "^4.27.0",
     "typescript": "7.0.2",
-    "vite": "^8.4.2",
+    "vite": "^8.4.4",
     "zustand": "^5.1.0"
   },
   "description": "Paranoia — open-source reverse engineering platform",

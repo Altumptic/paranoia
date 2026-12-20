@@ -4,27 +4,10 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+## 0.10.0 — 2026-12-20
+
 ### Added
 - Analysis options: searching for unreferenced functions, the built-in library signature packs, the shortest string listed, and the two SSA passes of the C view can be changed in View → Preferences → Analysis. The command line has `--no-gap-scan`, `--no-signatures` and `--min-string`. The defaults behave as before.
-
-### Fixed
-- Large files lost most of their strings: instruction noise in code sections used up the 250 000-string limit before it was filtered out, before the data sections were reached. The limit now counts only the strings that are kept.
-
-## 0.10.0 — 2026-12-18
-
-### Release metadata
-- A release candidate now says so everywhere (files, `--version`, About, file names, tag), as Strata 1.1 §1.4 requires, and the update check orders `0.10.0-rc.2` before `0.10.0`. The Strata self-assessment (docs/PSB.md) is against the final 1.1.
-
-### Changed
-- C·SSA is now the default pseudocode view on x86/x64; the older line-based C view is one click away in the same tab bar (#64). On 3 000 random x86-64 functions compared with the processor, C·SSA agrees on 99.6 % and the line-based view on 19 % (these functions are small integer leaves; calls, stack variables, jump tables and `rol` / `adc` / string instructions are not generated; [docs/VERIFICATION.md](docs/VERIFICATION.md#x86-64)).
-- README: stale claims fixed, a "who it is for" section and a clearer install step; the limits section states what each measurement does and does not cover (#77). README, ROADMAP, FIRMWARE, VERIFY, PRIVACY and PSB were then made consistent with each other, and the broken anchors into `docs/SECURITY-DESIGN.md` were repaired.
-- The dependency audit no longer carries an exception for the picomatch advisory GHSA-fc5q-39xc-vjpf, which npm has withdrawn; the remaining node-tar, minimatch and glob exceptions were re-checked on 2026-12-12 and are still needed, because their fixes are major versions (#82, `docs/PSB.md`).
-- C·SSA on x86-64 declares a variable `uint32_t` when every value it holds was written as 32 bits (1 338 variables on `ls`), and drops the `(uint32_t)(…)` around those assignments (31 % fewer such casts). Where such a variable meets another 32-bit value in a 64-bit computation it is widened with `(__int64)`. Agreement with the processor is unchanged.
-- New README screenshots of the current interface (flat brand, About with the standards). They are taken by `scripts/screenshots.cjs`, which CI runs under xvfb when the workflow is started by hand, so they can be renewed with every release.
-- The tooltips of the pseudocode views say what each is good for: C·SSA agrees with the processor far more often on x86-64 but shows more casts; the C view can compute something else when 32-bit values or partial registers are involved.
-- The interface follows `docs/BRAND.md`: flat colour only. Shadows, blur behind dialogs, the glow around focused fields and the gradients are gone (separation comes from borders; a focused field gets an accent border).
-
-### Added
 - High-contrast option (View → Preferences; also on by default when the system asks for more contrast): text and neutrals reach at least 7:1 and focus gets a 3 px outline. A test (`apps/desktop/scripts/contrast.test.mjs`, in CI) measures the WCAG 2.2 contrast ratios of the colour tokens in the light, dark and high-contrast themes. These are ratios of token pairs, not a claim of WCAG conformance (#81).
 - A static accessibility lint (`apps/desktop/scripts/a11y-lint.test.mjs`, in the Frontend CI job) and the fixes it found: accessible names for form fields and buttons, `aria-modal` on dialogs, listbox and option roles for clickable lists, a live region for analysis statistics. It is a static check, not a screen-reader audit (#83).
 - Community files: `CODE_OF_CONDUCT.md`, `SUPPORT.md`, `GOVERNANCE.md`, `CITATION.cff`, issue forms for bugs and for decompiler output that differs from the CPU (the feature form was there already), a pull request template line, and drafted first issues in `.github/good-first-issues.md` (drafts, not opened) (#78).
@@ -35,23 +18,7 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - The security policy follows the Altumptic standard (PSB 1.1 draft): reports go to altumptic@gmail.com, response targets by severity, a table of where to send what, an impersonation notice, the audit status and a supported-versions table with dates. [docs/PRIVACY.md](docs/PRIVACY.md) says what is stored and what is not and what accessibility exists. `scripts/release.mjs check` also fails on the words the baseline forbids in marketing. About shows where to send reports.
 - Help → About has three tabs: what the program is and how to reach its documentation and security policy; the standards it is measured against (a self-assessment, with what is not claimed); credits and licences of what it is built from. Help also links to the documentation, the security policy, bug reports and the release notes.
 - View → Preferences: theme, interface size (85 – 140 %) and reduced motion, kept on this computer only.
-### Added
 - [docs/STANDARDS.md](docs/STANDARDS.md): a self-assessment against ISO/IEC 25010 and the vulnerability-handling and secure-development standards, with what is missing and what is not claimed.
-
-### Fixed
-- C·SSA on x86-64: `movsx` / `movzx` into a 16-bit register (`movsx dx, dl`) and `cbw` are written out instead of `__asm`; the rest of the register is kept. Against gcc's output (docs/VERIFICATION.md, "Compiler output") the functions that cannot be compared drop from 13 % to 11 %, with still no mismatch.
-- `semver` is 7.8.6 everywhere (GHSA-rfgr-cjwv-66j6, ReDoS in range parsing, published 2026-12-15): the lockfile is updated and `package.json` overrides the version `app-builder-lib` pins (`~7.7.3`, which has no fix) with 7.8.6, a minor bump of the same API. No audit exception is needed.
-- C·SSA on x86-64, found by comparing it with gcc's output (docs/VERIFICATION.md, "Compiler output"): a function whose result is computed in a loop is no longer written as `void`; `div` / `idiv` are recognised when other instructions sit between the `xor edx, edx` / `cdq` and the division, and a signed division after `xor edx, edx`; one-operand `mul` / `imul` (the high half is `__umulh` / `__mulh`), `cdqe` and `cwde` are written out; `cmovcc` / `setcc` work when the compiler changes a compared register in between.
-- The welcome screen footer showed a hard-coded `v0.2.0`; it shows the running version.
-- The dependency audit accepts, until 2027-01-31 and with the reasons in docs/PSB.md (PSB-EX-7, PSB-EX-8), three more build-time node-tar advisories and one glob advisory whose fixes are major versions the packaging tools do not accept.
-- C·SSA on x86: 8- and 16-bit `add` / `sub` / `and` / `or` / `xor` change only their part of the register, `cdq` / `cqo` are written out, and the constant `-0x80000000` is printed with `LL` (in C it is an unsigned `int`). Of 3 000 random functions compared with the processor, 2 989 now agree.
-- `serde_json` 1.0.157 (three advisories of 2026-12-06: stack overflow on untrusted input, unchecked `RawValue`, a non-UTF-8 error message).
-- C·SSA on x86 writes `cmovcc` and `setcc` as `cond ? a : b` (after a `cmp` / `test` whose operands are unchanged), and a second conditional jump on the same compare finds its flags in the block before. Of 3 000 random functions compared with the processor, 1 548 now agree (446 before).
-- C·SSA on x86-64 respects operand widths: 32-bit writes zero-extend, `movsx` keeps the sign, signed and unsigned shifts and compares use the operand's width, a shift by a register is masked as the processor does it, and `div` / `idiv` after their usual set-up are `/` and `%`. Variables are `__int64` and the casts show the widths (more of them than before; the C view is unchanged). Of the comparable random functions about 99 % now agree with the processor, up from about 29 %.
-- x86 pseudocode (C view): `movsx` / `movsxd` keep the sign; `shr` is written as an unsigned shift; `div` and `idiv` are written as `/` and `%` instead of `__asm`; a 32-bit constant used as 64 bits is zero-extended; `sub r, r` is `= 0`; `js` / `jns` after `cmp` have a condition instead of `__flags_s`.
-- A comparison of x86-64 pseudocode with the processor itself, which found these ([docs/VERIFICATION.md](docs/VERIFICATION.md#x86-64)). It does not pass yet: see the numbers and causes there.
-
-### Added
 - Release notes state the channel (Early, 0.y.z), the PSB version and the stored-format policy; `SECURITY.md` has a supported-versions table.
 - `paranoia --version` and `paranoia-engine --version` print the commit the binary was built from (`0.10.0 (3a8081dc76dd)`); `PARANOIA_COMMIT` sets it for a build without git.
 - The workspace and knowledge-base files carry a format number; a file written by a newer Paranoia is refused (and left unchanged) instead of read wrongly, and an older file is stamped on first open.
@@ -73,11 +40,40 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - Function prototypes: set one (`Y` on the function in the pseudocode, or Edit → Function prototype…) as C text, `int __stdcall f(HANDLE h, const char *buf, DWORD n)`, and the signature, the parameter names and types follow it; a struct-pointer parameter turns loads into `->field`. Function memory carries the prototype to new versions of the program. Works on x86, x64 and AArch64 pseudocode.
 - Firmware and raw images: a flat `.bin`, Intel HEX and Motorola S-record open with the architecture (`--arch x86 … riscv64`, or a dialog in the app) and, for a `.bin`, the load address. Checksums are verified, every segment keeps its own address, and Cortex-M images get `Reset_Handler`, the exception and interrupt handlers and a `__vectors` table from their vector table. `paranoia guess` (and the dialog) suggest the CPU and base from the vector table or from pointers to strings. See [docs/FIRMWARE.md](docs/FIRMWARE.md).
 - Raw images of any CPU: `--arch auto` (and `paranoia guess`, the dialog and the MCP tool) guess the CPU from machine-code patterns, 36 of 37 real files right and none wrong, and a raw x86-64, AArch64, ARM or Thumb image gets its functions from a scan for function starts (94.8–99.8 % of the functions on six of seven real dumps measured, 63.7 % on MinGW Rust). `paranoia mcp`'s `open_binary` opens firmware with `arch`, `base` and `entry`.
+- Help → Check for updates (desktop app): after you press the button, one request to GitHub's public release list tells you whether a newer release exists and opens its page. Nothing is sent but the request, nothing is downloaded or installed, and there is no background check; see [SECURITY-DESIGN.md](docs/SECURITY-DESIGN.md#update-check).
+- `bench/pdb-truth.mjs` scores the 32-bit PE function list against the functions Microsoft's public PDBs name: 99.3 % of 8,191 on four system DLLs, 81.7 % on `ole32` (a table of a thousand 10-byte stubs). Results in [docs/BENCHMARK.md](docs/BENCHMARK.md).
+- A release process: `scripts/release.mjs` checks that every version number agrees with the tag and the CHANGELOG, generates the release notes, and tags with a suffix (`v0.10.0-rc.1`) publish a pre-release. [docs/RELEASING.md](docs/RELEASING.md) has the versioning rules, the channels and the support policy.
+- CI runs the engine tests on Linux ARM64 as well, and starts every packaged desktop app (Windows, Linux, macOS Apple silicon) for real: it opens a file and checks the window over the DevTools protocol.
+- The Linux debugger runs ARM64 programs as well as x86-64 ones (`ptrace` with `brk #0` breakpoints), so the ARM64 desktop package can debug what it analyses. Its tests run on CI's ARM runner; there is no macOS or remote debugger yet.
+- AArch64 pseudocode now applies the variable types you set with `Y`: the signature and declaration carry the type and loads through the pointer become `->field`, as on x86. Function memory therefore restores typed variables on AArch64 too.
 
-### Security
-- The GDB client no longer trusts the server's sizes: a packet is at most 1 MiB and unpacks to at most 2 MiB (run-length encoding could multiply it by 113), noise without a packet is discarded, a target description may list at most 4096 registers of at most 8192 bits, and a description that never ends or sends empty parts is refused. A test runs a server that never stops talking.
+### Changed
+- A release candidate now says so everywhere (files, `--version`, About, file names, tag), as Strata 1.1 §1.4 requires, and the update check orders `0.10.0-rc.2` before `0.10.0`. The Strata self-assessment (docs/PSB.md) is against the final 1.1.
+- C·SSA is now the default pseudocode view on x86/x64; the older line-based C view is one click away in the same tab bar (#64). On 3 000 random x86-64 functions compared with the processor, C·SSA agrees on 99.6 % and the line-based view on 19 % (these functions are small integer leaves; calls, stack variables, jump tables and `rol` / `adc` / string instructions are not generated; [docs/VERIFICATION.md](docs/VERIFICATION.md#x86-64)).
+- README: stale claims fixed, a "who it is for" section and a clearer install step; the limits section states what each measurement does and does not cover (#77). README, ROADMAP, FIRMWARE, VERIFY, PRIVACY and PSB were then made consistent with each other, and the broken anchors into `docs/SECURITY-DESIGN.md` were repaired.
+- The dependency audit no longer carries an exception for the picomatch advisory GHSA-fc5q-39xc-vjpf, which npm has withdrawn; the remaining node-tar, minimatch and glob exceptions were re-checked on 2026-12-12 and are still needed, because their fixes are major versions (#82, `docs/PSB.md`).
+- C·SSA on x86-64 declares a variable `uint32_t` when every value it holds was written as 32 bits (1 338 variables on `ls`), and drops the `(uint32_t)(…)` around those assignments (31 % fewer such casts). Where such a variable meets another 32-bit value in a 64-bit computation it is widened with `(__int64)`. Agreement with the processor is unchanged.
+- New README screenshots of the current interface (flat brand, About with the standards). They are taken by `scripts/screenshots.cjs`, which CI runs under xvfb when the workflow is started by hand, so they can be renewed with every release.
+- The tooltips of the pseudocode views say what each is good for: C·SSA agrees with the processor far more often on x86-64 but shows more casts; the C view can compute something else when 32-bit values or partial registers are involved.
+- The interface follows `docs/BRAND.md`: flat colour only. Shadows, blur behind dialogs, the glow around focused fields and the gradients are gone (separation comes from borders; a focused field gets an accent border).
+- `windows-sys` 0.61 for the Windows debugger. With the `x86_64-pc-windows-gnu` toolchain this needs MinGW-w64 binutils and `-C dlltool` (README); the MSVC toolchain and CI are unaffected.
+- UI dependencies: Electron 45, TypeScript 7, dagre 3, react-resizable-panels 4, React 19, Vite 8.
+- `redb` 4.5, `miniz_oxide` 0.9, `zustand` 5.1.
 
 ### Fixed
+- `LICENSE` is the unmodified Apache-2.0 text (its appendix heading was missing, so GitHub did not recognise the licence), and a `NOTICE` file names the copyright holder.
+- Large files lost most of their strings: instruction noise in code sections used up the 250 000-string limit before it was filtered out, before the data sections were reached. The limit now counts only the strings that are kept.
+- C·SSA on x86-64: `movsx` / `movzx` into a 16-bit register (`movsx dx, dl`) and `cbw` are written out instead of `__asm`; the rest of the register is kept. Against gcc's output (docs/VERIFICATION.md, "Compiler output") the functions that cannot be compared drop from 13 % to 11 %, with still no mismatch.
+- `semver` is 7.8.6 everywhere (GHSA-rfgr-cjwv-66j6, ReDoS in range parsing, published 2026-12-15): the lockfile is updated and `package.json` overrides the version `app-builder-lib` pins (`~7.7.3`, which has no fix) with 7.8.6, a minor bump of the same API. No audit exception is needed.
+- C·SSA on x86-64, found by comparing it with gcc's output (docs/VERIFICATION.md, "Compiler output"): a function whose result is computed in a loop is no longer written as `void`; `div` / `idiv` are recognised when other instructions sit between the `xor edx, edx` / `cdq` and the division, and a signed division after `xor edx, edx`; one-operand `mul` / `imul` (the high half is `__umulh` / `__mulh`), `cdqe` and `cwde` are written out; `cmovcc` / `setcc` work when the compiler changes a compared register in between.
+- The welcome screen footer showed a hard-coded `v0.2.0`; it shows the running version.
+- The dependency audit accepts, until 2027-01-31 and with the reasons in docs/PSB.md (PSB-EX-7, PSB-EX-8), three more build-time node-tar advisories and one glob advisory whose fixes are major versions the packaging tools do not accept.
+- C·SSA on x86: 8- and 16-bit `add` / `sub` / `and` / `or` / `xor` change only their part of the register, `cdq` / `cqo` are written out, and the constant `-0x80000000` is printed with `LL` (in C it is an unsigned `int`). Of 3 000 random functions compared with the processor, 2 989 now agree.
+- `serde_json` 1.0.157 (three advisories of 2026-12-06: stack overflow on untrusted input, unchecked `RawValue`, a non-UTF-8 error message).
+- C·SSA on x86 writes `cmovcc` and `setcc` as `cond ? a : b` (after a `cmp` / `test` whose operands are unchanged), and a second conditional jump on the same compare finds its flags in the block before. Of 3 000 random functions compared with the processor, 1 548 now agree (446 before).
+- C·SSA on x86-64 respects operand widths: 32-bit writes zero-extend, `movsx` keeps the sign, signed and unsigned shifts and compares use the operand's width, a shift by a register is masked as the processor does it, and `div` / `idiv` after their usual set-up are `/` and `%`. Variables are `__int64` and the casts show the widths (more of them than before; the C view is unchanged). Of the comparable random functions about 99 % now agree with the processor, up from about 29 %.
+- x86 pseudocode (C view): `movsx` / `movsxd` keep the sign; `shr` is written as an unsigned shift; `div` and `idiv` are written as `/` and `%` instead of `__asm`; a 32-bit constant used as 64 bits is zero-extended; `sub r, r` is `= 0`; `js` / `jns` after `cmp` have a condition instead of `__flags_s`.
+- A comparison of x86-64 pseudocode with the processor itself, which found these ([docs/VERIFICATION.md](docs/VERIFICATION.md#x86-64)). It does not pass yet: see the numbers and causes there.
 - AArch64 pseudocode, found by the QEMU comparison: variables and parameters are `__int64` (they were `int`, which cut pointers and 64-bit values to 32 bits); unsigned comparisons and logical shifts cast to `uint64_t` (not `(unsigned)`, which cut the value); 64-bit constants carry `LL` and a product or bit operation of constants is written as one literal (C did it in `int`); narrow loads used in an expression are cast to `uint64_t`; values the passes know to be constant are written as constants; a signed comparison with an operand that C types as unsigned casts both sides to `__int64`; `subs` tests its result (it printed the comparison after the destination changed); `udiv` is unsigned; `ldrsb`/`ldrsh`/`ldrsw`, `sxtw`/`sxtb`/`sxth` and `ubfx`/`sbfx` are modelled.
 - Pseudocode on every CPU, found by the QEMU comparison: a flag-setting result that only a branch reads no longer leaves a raw register in the condition (`if (rax == 0)`); an expression is no longer moved past an assignment to a variable it reads, and a copy is no longer propagated across one (both read the new value instead of the old); a load is not moved past a store through a chain of inlined values; `>>` of an `int` was arithmetic where the code shifts logically (now `(unsigned)x >> n`), an arithmetic shift, a signed comparison or a signed division of an expression C would type as unsigned (a literal like `0xffffffcc`, a 32-bit load, a logical shift) is cast to `int`; constants are folded in the CPU's width (32-bit); `udiv` divides unsigned. Thumb: `ldrsb`/`ldrsh` sign-extend, `sxtb`/`sxth`, `mla`/`mls` and pre-indexed `ldr`/`str` are right.
 - GDB client, found by running it against a real `gdbserver` and QEMU: the target description is requested only after a thread is selected (`gdbserver` aborted otherwise), an exit reported as `W0;process:121` is understood (the debugger never noticed that the program had ended), and the stop is queried before breakpoints are set (QEMU never reported a stop otherwise).
@@ -88,18 +84,8 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 
 A release process with release candidates, an opt-in update check, the debugger on Linux ARM64, user types in AArch64 pseudocode, and CI that starts every packaged desktop app for real.
 
-### Added
-- Help → Check for updates (desktop app): after you press the button, one request to GitHub's public release list tells you whether a newer release exists and opens its page. Nothing is sent but the request, nothing is downloaded or installed, and there is no background check; see [SECURITY-DESIGN.md](docs/SECURITY-DESIGN.md#update-check).
-- `bench/pdb-truth.mjs` scores the 32-bit PE function list against the functions Microsoft's public PDBs name: 99.3 % of 8,191 on four system DLLs, 81.7 % on `ole32` (a table of a thousand 10-byte stubs). Results in [docs/BENCHMARK.md](docs/BENCHMARK.md).
-- A release process: `scripts/release.mjs` checks that every version number agrees with the tag and the CHANGELOG, generates the release notes, and tags with a suffix (`v0.10.0-rc.1`) publish a pre-release. [docs/RELEASING.md](docs/RELEASING.md) has the versioning rules, the channels and the support policy.
-- CI runs the engine tests on Linux ARM64 as well, and starts every packaged desktop app (Windows, Linux, macOS Apple silicon) for real: it opens a file and checks the window over the DevTools protocol.
-- The Linux debugger runs ARM64 programs as well as x86-64 ones (`ptrace` with `brk #0` breakpoints), so the ARM64 desktop package can debug what it analyses. Its tests run on CI's ARM runner; there is no macOS or remote debugger yet.
-- AArch64 pseudocode now applies the variable types you set with `Y`: the signature and declaration carry the type and loads through the pointer become `->field`, as on x86. Function memory therefore restores typed variables on AArch64 too.
-
-### Changed
-- `windows-sys` 0.61 for the Windows debugger. With the `x86_64-pc-windows-gnu` toolchain this needs MinGW-w64 binutils and `-C dlltool` (README); the MSVC toolchain and CI are unaffected.
-- UI dependencies: Electron 45, TypeScript 7, dagre 3, react-resizable-panels 4, React 19, Vite 8.
-- `redb` 4.5, `miniz_oxide` 0.9, `zustand` 5.1.
+### Security
+- The GDB client no longer trusts the server's sizes: a packet is at most 1 MiB and unpacks to at most 2 MiB (run-length encoding could multiply it by 113), noise without a packet is discarded, a target description may list at most 4096 registers of at most 8192 bits, and a description that never ends or sends empty parts is refused. A test runs a server that never stops talking.
 
 ## 0.9.0 — 2026-11-14
 
