@@ -17,6 +17,7 @@ Read [checklist.md](checklist.md) first. It says what must be true before anythi
 | [metrics.md](metrics.md) | Privacy-respecting measurement; 30, 60, 90 day targets |
 | [announcements/show-hn.md](announcements/show-hn.md) | Show HN title and first comment |
 | [announcements/reddit-reverseengineering.md](announcements/reddit-reverseengineering.md) | r/ReverseEngineering post |
+| [announcements/reddit-malware.md](announcements/reddit-malware.md) | r/Malware post |
 | [announcements/mastodon.md](announcements/mastodon.md) | Mastodon posts |
 | [announcements/linkedin.md](announcements/linkedin.md) | LinkedIn post |
 | [announcements/x-thread.md](announcements/x-thread.md) | X thread |
