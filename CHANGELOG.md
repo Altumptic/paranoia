@@ -5,6 +5,14 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 ## Unreleased
 
 ### Added
+- Toolchain & language detection (`toolchain.rs`): recognises **Rattle** (`anthropics/rattle` ELF layout: `.bss.tables`, `.bss.thread`, `.thunk`/`.shortcut` helpers, static-PIE profile), **Go** (bounds-checked `.go.buildinfo` version and module parser alongside `pclntab`), **Rust** (`rustc` section, mangling and version) and **C/C++** (GCC, Clang, MSVC, MinGW). Demangling now formats Rattle `.thunk` / `.shortcut` suffixes cleanly.
+- Non-returning function discovery for Rust, Go and Rattle runtime panics/aborts, plus user-marked non-returning functions (`setNoreturn` engine API, right-click menu in Disassembly, and removal list in Preferences → Analysis).
+- Structured triage engine (`triage.rs`) and first-screen Triage & Verdict section in Overview (toolchain badge, packer/entropy verdict with icon + text, code breakdown, suspicious API clusters with clickable xref chips, top user functions and top referenced strings). Available on the CLI via `paranoia triage <file>`.
+- Expanded `paranoia query` (backwards-compatible `paranoia-query/1`): added `--workspace` and `info`, `triage`, `cfg`, `bytes`, `types` and `annotations`.
+- Expanded `paranoia mcp`: added read-only `triage_summary`, `list_types` and `read_bytes` (all routed through `Server::disclose`), plus write-only `set_prototype` and `set_var_type` (gated by `--allow-writes`).
+- Local-first git collaboration: `paranoia memory sync-export` / `sync-import` (deterministic per-function directory layout `paranoia-kb-git/1` with merge) and `paranoia workspace export` / `import` (single-binary annotations JSON).
+- AI & Agents hub in the desktop app: **Assistant → Triage this binary**, **Apply as comment** on explain/suspicious answers, **Assistant → Connect REA / MCP…** (live CLI detection, safe-by-default flags, copyable configs for REA, Claude Code, Claude Desktop / Cursor / Gemini CLI, OpenCode and Codex), and **Assistant → Disclosure ledger…** (local SHA-256 chain verification and native-confirmed clear).
+- Preferences reorganized into three tabs (**Appearance**, **Analysis**, **AI & Agents**) with default opening view, default pseudocode mode, show opcode bytes by default, and user non-returning functions management.
 - Analysis options: searching for unreferenced functions, the built-in library signature packs, the shortest string listed, and the two SSA passes of the C view can be changed in View → Preferences → Analysis. The command line has `--no-gap-scan`, `--no-signatures` and `--min-string`. The defaults behave as before.
 
 ### Fixed

@@ -22,6 +22,13 @@ Any other server that speaks the OpenAI `/v1/chat/completions` API works too: ty
 
 Local servers keep everything on your machine. With a hosted one, the decompiled text of the function you ask about goes to that company. Paranoia asks you to confirm the host when you save it and again before the first request of each session. Only `localhost`, `127.x.x.x` and `::1` count as local. What that text contains is up to the privacy options below, and every request is recorded in a local disclosure ledger. Details are in [SECURITY-DESIGN.md](SECURITY-DESIGN.md#ai-assistant).
 
+## Triage, comments, REA & ledger viewer
+
+- **Triage this binary** (Assistant menu): sends a compact summary of the triage report (toolchain, packer verdict, capability clusters, top strings and user functions — never raw bytes) through the same redaction and disclosure ledger pipeline.
+- **Apply as comment**: after an **Explain** or **Flag suspicious behaviour** answer, one click saves a concise summary as a comment on that function.
+- **Connect REA / MCP…** (Assistant menu and **View → Preferences → AI & Agents**): detects whether the `paranoia` CLI and `rea` are installed, lets you toggle safe-by-default privacy flags (`--redact-strings`, `--redact-ips`, `--ledger`, `--memory`, `--workspace`, `--allow-writes`), and generates copyable snippets for REA, Claude Code, Claude Desktop / Cursor / Gemini CLI, OpenCode and Codex.
+- **Disclosure ledger…** (Assistant menu): verifies the SHA-256 hash chain of `assistant-ledger.jsonl` locally, shows summary counters (requests, local vs remote, redactions), and lets you clear the file after a native confirmation.
+
 ## Follow-up questions and naming many functions
 
 **Follow-ups.** After any answer, the dialog has a box for a follow-up question ("what does it return?", "is that a CRC?"). Each question is a new request that sends the function's code again together with the earlier turns, so the model has the context; the main process checks the conversation (alternating user and assistant turns, at most 12, each cut at 4 000 characters) and refuses anything else, including a smuggled `system` turn. Every question is redacted like the first request and recorded in the disclosure ledger.
