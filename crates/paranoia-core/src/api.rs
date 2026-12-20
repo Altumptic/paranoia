@@ -213,6 +213,7 @@ impl Session {
         match method {
             "stats" => to(b.analyze()),
             "info" => to(b.info()),
+            "triage" => to(b.triage()),
             "functions" => to(b.functions()),
             "symbols" => to(b.symbols()),
             "strings" => to(b.strings()),
@@ -279,6 +280,16 @@ impl Session {
                 b.checkpoint();
                 b.set_prototype(a.va, &a.text)?;
                 Ok(Value::Null)
+            }
+            "setNoreturn" => {
+                #[derive(Deserialize)]
+                struct NoreturnArgs {
+                    va: u64,
+                    noreturn: bool,
+                }
+                let a: NoreturnArgs = args(args_v)?;
+                b.checkpoint();
+                to(b.set_noreturn(a.va, a.noreturn))
             }
             "prototype" => to(b.prototype(args::<Va>(args_v)?.va)),
             "annotations" => to(b.annotations()),

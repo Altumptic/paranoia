@@ -155,6 +155,24 @@ pub struct KeyValue {
     pub value: String,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ToolchainInfo {
+    /// Primary detected language: "Rust", "Go", "Rattle", "C/C++", or "Unknown".
+    pub language: String,
+    /// Compiler / toolchain name if identified (e.g. "rustc", "gc (Go)", "rattle", "MSVC", "GCC", "Clang", "MinGW").
+    pub compiler: Option<String>,
+    /// Extracted toolchain version (e.g. "1.94.1", "go1.26.0").
+    pub version: Option<String>,
+    /// Primary module/crate path if recoverable (e.g. Go main module from `.go.buildinfo`).
+    pub module: Option<String>,
+    /// Notable runtime or layout notes for the analyst.
+    pub runtime_notes: Vec<String>,
+    /// Detection confidence: "high", "medium", or "low".
+    pub confidence: String,
+    /// Concrete binary evidence strings.
+    pub evidence: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BinaryInfo {
     pub file_name: String,
@@ -180,6 +198,8 @@ pub struct BinaryInfo {
     pub headers: Vec<KeyValue>,
     pub warnings: Vec<String>,
     pub disassembly_supported: bool,
+    #[serde(default)]
+    pub toolchain: ToolchainInfo,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

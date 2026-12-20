@@ -1275,18 +1275,56 @@ fn c_ssa_structure_is_well_formed_on_real_code() {
 /// Analysis options change what analysis finds, and going back to the defaults restores it.
 #[test]
 fn analysis_options_apply_and_revert() {
-    let exe = std::env::current_exe().expect("test binary");
-    let mut bin = paranoia_core::Binary::load("self", std::fs::read(exe).expect("read")).expect("load");
+    let exe = sample(&["C:/Windows/System32/notepad.exe", "/bin/ls"]).unwrap_or_else(|| {
+        let p = std::env::current_exe().expect("test binary");
+        let b = std::fs::read(&p).expect("read");
+        (p.to_string_lossy().into_owned(), b)
+    });
+    let mut bin = paranoia_core::Binary::load(&exe.0, exe.1).expect("load");
     let full = bin.analyze();
     let mut options = bin.analysis_options();
     options.gap_scan = false;
-    options.min_string_length = 12;
+    options.min_string_length = 24;
     bin.set_analysis_options(options);
     let narrow = bin.analyze();
     assert!(narrow.functions <= full.functions);
-    assert!(narrow.strings < full.strings, "{} strings of 12+, {} of 4+", narrow.strings, full.strings);
-    assert!(bin.strings().iter().all(|s| s.value.chars().count() >= 12));
+    assert!(narrow.strings < full.strings, "{} strings of 24+, {} of 4+", narrow.strings, full.strings);
+    assert!(bin.strings().iter().all(|s| s.value.chars().count() >= 24));
     bin.set_analysis_options(paranoia_core::AnalysisOptions::default());
     let again = bin.analyze();
     assert_eq!((again.functions, again.strings), (full.functions, full.strings));
+}
+
+/// Hostile `.go.buildinfo` inputs must never panic.
+#[test]
+fn corrupted_go_buildinfo_does_not_panic() {
+    let magic = b"\xff Go buildinf:";
+    let mut seed = 0x1234_5678_9abc_def0u64;
+    let mut rand = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    for _ in 0..200 {
+        let len = (rand() as usize) % 256;
+        let mut buf = vec![0u8; len.max(16)];
+        buf[..14].copy_from_slice(magic);
+        for b in &mut buf[14..] {
+            *b = (rand() & 0xff) as u8;
+        }
+        let _ = paranoia_core::toolchain::parse_go_buildinfo(&buf, 0);
+    }
+}
+
+/// Triage and toolchain detection on a real PE (notepad.exe) when present.
+#[test]
+fn triage_on_notepad() {
+    let Some((p, b)) = sample(&["C:/Windows/System32/notepad.exe"]) else { return };
+    let mut bin = Binary::load(&p, b).expect("load");
+    bin.analyze();
+    let rep = bin.triage();
+    assert!(rep.functions.total > 100);
+    assert_eq!(rep.toolchain.language, "C/C++");
+    assert_eq!(rep.packer.level, "clean");
 }
