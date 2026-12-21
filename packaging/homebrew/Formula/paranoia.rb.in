@@ -1,0 +1,36 @@
+class Paranoia < Formula
+  desc "Local-first reverse-engineering CLI and MCP server for PE, ELF, Mach-O and firmware"
+  homepage "https://github.com/Altumptic/paranoia"
+  version "@VERSION@"
+  license "Apache-2.0"
+
+  on_macos do
+    on_arm do
+      url "@CLI_MACOS_ARM64_URL@"
+      sha256 "@CLI_MACOS_ARM64_SHA256@"
+    end
+    on_intel do
+      url "@CLI_MACOS_X64_URL@"
+      sha256 "@CLI_MACOS_X64_SHA256@"
+    end
+  end
+
+  on_linux do
+    on_arm do
+      url "@CLI_LINUX_ARM64_URL@"
+      sha256 "@CLI_LINUX_ARM64_SHA256@"
+    end
+    on_intel do
+      url "@CLI_LINUX_X64_URL@"
+      sha256 "@CLI_LINUX_X64_SHA256@"
+    end
+  end
+
+  def install
+    bin.install "paranoia"
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/paranoia --version")
+  end
+end

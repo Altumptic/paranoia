@@ -146,6 +146,55 @@ async function main() {
   if (!state?.hasFile) fail(`the window never showed ${name}`);
   if (!state || state.functions < 1) fail("the function list stayed empty");
 
+  // Verify Triage section renders on the Overview tab.
+  const triage = await ev(`(() => {
+    const text = document.body.innerText;
+    return { hasCaps: /Suspicious capabilities/i.test(text), hasTopFns: /Top user functions/i.test(text) };
+  })()`);
+  if (!triage?.hasCaps || !triage?.hasTopFns) {
+    fail(`Overview Triage section missing (caps=${triage?.hasCaps}, topFns=${triage?.hasTopFns})`);
+  }
+
+  // Exercise main views (Disassembly, Graph, Pseudocode, Hex) and return to Overview.
+  const visitedViews = [];
+  for (const label of ["Disassembly", "Graph", "Pseudocode", "Hex", "Overview"]) {
+    const clicked = await ev(`(() => {
+      const btn = [...document.querySelectorAll('button, [role="tab"]')].find(el => (el.textContent || "").trim() === ${JSON.stringify(label)} || (el.getAttribute("aria-label") || "").trim() === ${JSON.stringify(label)});
+      if (!btn) return false;
+      btn.click();
+      return true;
+    })()`);
+    if (clicked) {
+      visitedViews.push(label);
+      await sleep(300);
+    }
+  }
+
+  // Open and close Preferences (View -> Preferences) to guard against dialog render errors.
+  let prefsChecked = false;
+  const openedView = await ev(`(() => {
+    const btn = [...document.querySelectorAll('button')].find(el => (el.textContent || "").trim() === "View");
+    if (!btn) return false;
+    btn.click();
+    return true;
+  })()`);
+  if (openedView) {
+    await sleep(150);
+    const openedPrefs = await ev(`(() => {
+      const item = [...document.querySelectorAll('[role="menuitem"], button')].find(el => /Preferences/i.test(el.textContent || ""));
+      if (!item) return false;
+      item.click();
+      return true;
+    })()`);
+    if (openedPrefs) {
+      await sleep(250);
+      prefsChecked = await ev(`!!document.querySelector('[aria-modal="true"], [role="dialog"]')`);
+      await ev(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+      await sleep(150);
+    }
+  }
+  console.log(`smoke: triage ok, views visited [${visitedViews.join(", ")}], prefs dialog ${prefsChecked ? "ok" : "skipped"}`);
+
   if (shot) {
     const s = await send("Page.captureScreenshot", { format: "png" });
     if (s.result?.data) writeFileSync(shot, Buffer.from(s.result.data, "base64"));

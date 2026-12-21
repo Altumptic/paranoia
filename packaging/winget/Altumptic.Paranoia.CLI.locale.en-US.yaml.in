@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: Altumptic.Paranoia.CLI
+PackageVersion: @VERSION@
+PackageLocale: en-US
+Publisher: Altumptic
+PublisherUrl: https://altumptic.com
+PublisherSupportUrl: https://github.com/Altumptic/paranoia/issues
+PackageName: Paranoia CLI
+PackageUrl: https://github.com/Altumptic/paranoia
+License: Apache-2.0
+LicenseUrl: https://github.com/Altumptic/paranoia/blob/@TAG@/LICENSE
+ShortDescription: Command-line reverse-engineering tool and MCP server for PE, ELF, Mach-O and firmware
+Moniker: paranoia-cli
+Tags:
+  - reverse-engineering
+  - disassembler
+  - decompiler
+  - mcp
+  - cli
+  - security
+ReleaseNotesUrl: https://github.com/Altumptic/paranoia/releases/tag/@TAG@
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

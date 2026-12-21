@@ -16,6 +16,21 @@ Windows shows a SmartScreen warning for unsigned programs. To ship signed builds
 
 A self-signed certificate does **not** remove the SmartScreen warning.
 
+When `WINDOWS_CERTIFICATE` and `WINDOWS_CERTIFICATE_PASSWORD` are configured, CI signs **both** the desktop app (`Paranoia-Setup-*.exe`, `Paranoia-*-portable.exe`, bundled `paranoia-engine.exe`) and the standalone Windows CLI binary (`paranoia-cli-*-windows-x64.exe`), then verifies every signature with `Get-AuthenticodeSignature`.
+
+### SignPath Foundation (free OSS option — not yet enrolled)
+
+1. Publish a short code-signing policy page (stating that only tagged releases built by `.github/workflows/ci.yml` on `Altumptic/paranoia` are signed, by the repository maintainers).
+2. Submit an application at <https://signpath.org> with the repository URL, Apache-2.0 license and maintainer details.
+3. Once approved, configure the SignPath GitHub Action (`signpath/github-action-submit-signing-request`) in the release workflow instead of raw `.pfx` secrets — no private key ever leaves SignPath's HSM.
+
+### Azure Trusted Signing
+
+For paid low-cost Authenticode signing with immediate identity validation by Microsoft:
+1. Provision an Azure Trusted Signing account and certificate profile.
+2. Add `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, endpoint URL and profile name as GitHub secrets.
+3. Configure `win.azureSignOptions` in `apps/desktop/package.json` (supported by electron-builder 26+).
+
 ### Using a .pfx certificate in CI
 
 1. Export the certificate with its private key as `cert.pfx`.
@@ -54,9 +69,11 @@ Export the `.p12` from Keychain Access (*My Certificates* → *Developer ID Appl
 base64 -i DeveloperID.p12 | tr -d '\n' > macos-cert.txt
 ```
 
-The workflow passes the certificate password as `CSC_KEY_PASSWORD`; the Apple credentials are picked up by electron-builder from the `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` environment variables.
+The workflow passes the certificate password as `CSC_KEY_PASSWORD`; the Apple credentials are picked up by electron-builder from either:
+- **Apple ID**: `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`
+- **App Store Connect API Key** (recommended for CI, no Apple ID password needed): `APPLE_API_KEY` (contents of the `.p8` file), `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`
 
-electron-builder also accepts App Store Connect API keys (`APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`); the workflow currently wires the Apple ID pair only.
+When `MACOS_CERTIFICATE` is configured, CI also signs the standalone macOS CLI binaries (`paranoia-cli-*-macos-{arm64,x64}.tar.gz`) with the hardened runtime and RFC 3161 timestamp; otherwise it ad-hoc signs them so they run on Apple Silicon. When notarisation credentials are present, CI verifies the final app with `spctl --assess --type execute` and `xcrun stapler validate` on the `.dmg`.
 
 ## Signing locally
 

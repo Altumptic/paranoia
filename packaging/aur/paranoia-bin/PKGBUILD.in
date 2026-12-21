@@ -1,0 +1,36 @@
+# Maintainer: Paranoia contributors <altumptic@gmail.com>
+pkgname=paranoia-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Local-first reverse-engineering desktop app for PE, ELF, Mach-O and firmware'
+arch=('x86_64' 'aarch64')
+url='https://github.com/Altumptic/paranoia'
+license=('Apache-2.0')
+depends=('alsa-lib' 'at-spi2-core' 'gtk3' 'libnotify' 'libsecret' 'libxss' 'libxtst' 'nss' 'xdg-utils')
+optdepends=('paranoia-cli-bin: command-line tool and MCP server')
+options=('!strip')
+
+source_x86_64=("Paranoia-${pkgver}-linux-amd64.deb::@DEB_X64_URL@")
+sha256sums_x86_64=('@DEB_X64_SHA256@')
+source_aarch64=("Paranoia-${pkgver}-linux-arm64.deb::@DEB_ARM64_URL@")
+sha256sums_aarch64=('@DEB_ARM64_SHA256@')
+
+package() {
+  local data_archive
+  data_archive="$(ls -1 data.tar.* | head -n1)"
+  tar -xf "${data_archive}" -C "${pkgdir}"
+
+  # Keep /usr/bin/paranoia free for paranoia-cli-bin so desktop and CLI/MCP can coexist.
+  if [ -e "${pkgdir}/usr/bin/paranoia" ] || [ -L "${pkgdir}/usr/bin/paranoia" ]; then
+    rm -f "${pkgdir}/usr/bin/paranoia"
+  fi
+  install -dm755 "${pkgdir}/usr/bin"
+  ln -sf /opt/Paranoia/paranoia "${pkgdir}/usr/bin/paranoia-desktop"
+
+  # Point the desktop entry directly at the desktop binary.
+  local desktop_file
+  desktop_file="$(find "${pkgdir}/usr/share/applications" -name '*.desktop' | head -n1)"
+  if [ -n "${desktop_file}" ]; then
+    sed -i 's|^Exec=paranoia|Exec=/opt/Paranoia/paranoia|' "${desktop_file}"
+  fi
+}

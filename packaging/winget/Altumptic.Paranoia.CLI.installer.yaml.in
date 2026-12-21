@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: Altumptic.Paranoia.CLI
+PackageVersion: @VERSION@
+InstallerType: portable
+Commands:
+  - paranoia
+ReleaseDate: @DATE@
+Installers:
+  - Architecture: x64
+    InstallerUrl: @CLI_URL@
+    InstallerSha256: @CLI_SHA256_UPPER@
+ManifestType: installer
+ManifestVersion: 1.6.0
