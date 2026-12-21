@@ -5,7 +5,8 @@
 //   electron scripts/screenshots.cjs http://127.0.0.1:4173 docs/screenshots
 //
 // The window is shown (under xvfb on CI): a hidden window cannot be captured. Electron is used only as a browser here: the page is the same one the browser build serves.
-// Each shot sets the theme, opens the sample, goes to a view and saves a 1440x900 PNG.
+// Each shot sets the theme and the language (Ukrainian), opens the sample, goes to a view and saves a 1440x900 PNG.
+// Selectors are the stable ids and roles of the interface: #tab-<view>, .fn-row, .settings-btn, .sm-head[data-group], not the labels.
 const { app, BrowserWindow } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -22,9 +23,9 @@ async function key(win, keyCode, modifiers = []) {
   await sleep(700);
 }
 
-/** Clicks the centre tab with this label (Overview, Disassembly, Graph, Pseudocode, ...). */
-async function tab(win, label) {
-  await js(win, `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click();`);
+/** Opens a centre tab by its stable id (overview, disasm, graph, pseudo, hex), whatever the interface language. */
+async function tab(win, id) {
+  await js(win, `document.getElementById("tab-${id}")?.click();`);
   await sleep(1500);
 }
 
@@ -32,9 +33,10 @@ async function js(win, code) {
   return win.webContents.executeJavaScript(`(async () => { ${code} })()`);
 }
 
-async function fresh(win, theme) {
+/** Starts a clean page with this theme; the interface language is set through the preferences key (Ukrainian by default). */
+async function fresh(win, theme, lang = "uk") {
   await win.loadURL(url);
-  await js(win, `localStorage.setItem("paranoia.theme", "${theme}"); localStorage.removeItem("paranoia.prefs");`);
+  await js(win, `localStorage.setItem("paranoia.theme", "${theme}"); localStorage.setItem("paranoia.prefs", JSON.stringify({ lang: "${lang}" }));`);
   await win.loadURL(url);
   await sleep(1200);
 }
@@ -54,17 +56,33 @@ async function open(win) {
   await sleep(800);
 }
 
-/** Goes to a function of moderate size (12 – 40 blocks), so the graph and pseudocode fit the window. */
+/** Goes to a function of moderate size (8 - 30 blocks) that other code calls, so the graph, the C view and the right column all have content. The row tooltip holds the counts in either language. */
 async function pickFunction(win) {
   await js(win, `
-    const sortBtn = document.querySelector('button[title="Change sort order"]');
-    for (let i = 0; i < 4 && sortBtn && !/xrefs/.test(sortBtn.textContent); i++) { sortBtn.click(); await new Promise(r => setTimeout(r, 150)); }
     const rows = [...document.querySelectorAll(".fn-row")];
-    const blocks = (r) => +((/(\\d+) blocks/.exec(r.title) || [])[1] || 0);
-    const good = rows.find((r) => blocks(r) >= 8 && blocks(r) <= 30) || rows.sort((a, b) => blocks(b) - blocks(a))[0];
+    const calls = (r) => +(((/посилань: (\\d+)/.exec(r.title) || /(\\d+) xrefs/.exec(r.title)) || [])[1] || 0);
+    const size = (r) => +(((/блоків: (\\d+)/.exec(r.title) || /(\\d+) blocks/.exec(r.title)) || [])[1] || 0);
+    const good = rows.find((r) => size(r) >= 8 && size(r) <= 30 && calls(r) > 0) || rows.find((r) => size(r) >= 8 && size(r) <= 30) || rows.sort((a, b) => size(b) - size(a))[0];
     good.click();
   `);
   await sleep(900);
+}
+
+/** Opens the settings menu in the header (the group with the first command is already expanded). */
+async function openSettingsMenu(win) {
+  await js(win, `document.querySelector(".settings-btn").click();`);
+  await sleep(500);
+}
+
+/** Opens the preferences dialog from the "settings" group of the settings menu. */
+async function openPreferences(win) {
+  await openSettingsMenu(win);
+  await js(win, `
+    document.querySelector('.sm-head[data-group="settings"]').click();
+    await new Promise((r) => setTimeout(r, 300));
+    document.querySelector('.sm-items [role="menuitem"]').click();
+  `);
+  await sleep(700);
 }
 
 async function shot(win, name) {
@@ -83,36 +101,39 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: 1440, height: 900, show: true, useContentSize: true, webPreferences: { backgroundThrottling: false } });
   win.webContents.debugger.attach("1.3");
   try {
+    // Welcome screen, light theme.
     await fresh(win, "light");
     await shot(win, "welcome-light.png");
 
+    // Dark theme, the main screens: Про файл, Код, Схема, Як на C, Байти.
     await fresh(win, "dark");
     await open(win);
-    await tab(win, "Overview");
+    await tab(win, "overview");
     await shot(win, "overview-dark.png");
     await pickFunction(win);
-    await tab(win, "Graph");
+    await tab(win, "disasm");
+    await shot(win, "listing-dark.png");
+    await tab(win, "graph");
     await shot(win, "graph-dark.png");
-    await tab(win, "Pseudocode");
+    await tab(win, "pseudo");
     await shot(win, "pseudocode-dark.png");
+    await tab(win, "hex");
+    await shot(win, "bytes-dark.png");
 
+    // The settings menu (every command of the old menu bar) and the preferences dialog (language, theme, sizes).
+    await tab(win, "disasm");
+    await openSettingsMenu(win);
+    await shot(win, "settings-menu-dark.png");
+    await key(win, "Escape");
+    await openPreferences(win);
+    await shot(win, "preferences-dark.png");
+
+    // One light shot of the code screen.
     await fresh(win, "light");
     await open(win);
     await pickFunction(win);
-    await tab(win, "Disassembly");
+    await tab(win, "disasm");
     await shot(win, "listing-light.png");
-
-    await fresh(win, "dark");
-    await open(win);
-    await js(win, `
-      const help = [...document.querySelectorAll('[role="menuitem"]')].find((m) => m.textContent.trim() === "Help");
-      help.click(); await new Promise(r => setTimeout(r, 300));
-      [...document.querySelectorAll("*")].find((e) => e.children.length === 0 && e.textContent.trim() === "About Terrako").click();
-      await new Promise(r => setTimeout(r, 400));
-      [...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.trim() === "Standards").click();
-    `);
-    await sleep(600);
-    await shot(win, "about-standards-dark.png");
   } catch (e) {
     log("error", e && e.stack);
     process.exitCode = 1;
