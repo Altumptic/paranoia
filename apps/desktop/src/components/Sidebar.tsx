@@ -84,7 +84,7 @@ export function Sidebar() {
             aria-selected={tab === m.id}
             aria-controls="side-panel"
             tabIndex={tab === m.id || (!isMain && m.id === "functions") ? 0 : -1}
-            className={`seg ${tab === m.id ? "on" : ""}`}
+            className={`side-seg ${tab === m.id ? "on" : ""}`}
             onClick={() => useStore.getState().set("sidebarTab", m.id)}
           >
             {t(m.label)}

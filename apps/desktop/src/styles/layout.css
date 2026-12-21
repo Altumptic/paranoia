@@ -655,7 +655,7 @@
   background: var(--bg-field);
   flex: none;
 }
-.seg {
+.side-seg {
   flex: 1;
   height: 30px;
   border: 0;
@@ -665,10 +665,10 @@
   font-size: var(--fs-md);
   cursor: pointer;
 }
-.seg:hover {
+.side-seg:hover {
   color: var(--text);
 }
-.seg.on {
+.side-seg.on {
   background: var(--bg-seg-active);
   color: var(--text);
   font-weight: 600;
@@ -2173,7 +2173,7 @@ html[data-motion="reduce"] *::after {
     .btn,
     .icon-btn,
     .tab,
-    .seg,
+    .side-seg,
     .brand,
     .crumb,
     .search-field,
