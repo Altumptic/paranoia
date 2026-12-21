@@ -37,6 +37,15 @@ struct Cli {
     /// A CMSIS-SVD file: names for the peripherals and registers a firmware image uses (shown in listings).
     #[arg(long, global = true)]
     svd: Option<PathBuf>,
+    /// Do not look for functions nothing points at.
+    #[arg(long, global = true)]
+    no_gap_scan: bool,
+    /// Do not name library functions with the built-in signature packs.
+    #[arg(long, global = true)]
+    no_signatures: bool,
+    /// Shortest string to list, 2 to 64 characters.
+    #[arg(long, global = true, default_value_t = 4)]
+    min_string: u32,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -56,6 +65,7 @@ struct RawArgs {
 
 static RAW: std::sync::OnceLock<RawArgs> = std::sync::OnceLock::new();
 static SVD: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+static OPTIONS: std::sync::OnceLock<paranoia_core::AnalysisOptions> = std::sync::OnceLock::new();
 
 #[derive(Subcommand)]
 enum Cmd {
@@ -244,6 +254,9 @@ enum MemoryCmd {
 
 fn open(path: &PathBuf) -> Result<Binary> {
     let mut bin = open_image(path)?;
+    if let Some(o) = OPTIONS.get() {
+        bin.set_analysis_options(*o);
+    }
     if let Some(svd) = SVD.get() {
         let r = bin
             .load_svd(&std::fs::read(svd).with_context(|| format!("reading {}", svd.display()))?)
@@ -332,6 +345,12 @@ fn main() -> Result<()> {
         let _ = SVD.set(s.clone());
     }
     let _ = RAW.set(RawArgs { arch: cli.arch.clone(), base: cli.base, entry: cli.entry, big_endian: cli.big_endian });
+    let _ = OPTIONS.set(paranoia_core::AnalysisOptions {
+        gap_scan: !cli.no_gap_scan,
+        library_signatures: !cli.no_signatures,
+        min_string_length: cli.min_string,
+        ..Default::default()
+    });
     match cli.cmd {
         Cmd::Guess { file } => {
             let bytes = std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?;

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { SHORTCUTS } from "../shortcuts";
 import { useStore } from "../store";
+import { useModal } from "./useModal";
 
 /** Help → Keyboard shortcuts: every shortcut, filterable. */
 export function ShortcutsDialog() {
@@ -24,12 +25,16 @@ export function ShortcutsDialog() {
     })).filter((g) => g.items.length > 0);
   }, [query]);
 
+  const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, open);
   if (!open) return null;
   const close = () => useStore.getState().set("shortcutsOpen", false);
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal shortcuts-dialog" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="modal-title">Keyboard shortcuts</div>
+      <div ref={ref} className="modal shortcuts-dialog" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" onMouseDown={(e) => e.stopPropagation()}>
+        <h2 className="modal-title" id="shortcuts-title">
+          Keyboard shortcuts
+        </h2>
         <input className="input" autoFocus placeholder="Filter: rename, F8, search…" aria-label="Filter shortcuts" value={query} onChange={(e) => setQuery(e.target.value)} />
         <div className="shortcuts-scroll">
           {groups.length === 0 && <p className="muted small">No shortcut matches "{query}".</p>}

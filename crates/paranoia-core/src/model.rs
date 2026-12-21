@@ -373,3 +373,38 @@ pub struct SearchHit {
     pub detail: String,
     pub address: u64,
 }
+
+/// What auto-analysis and the decompiler do. The defaults are what every front-end uses unless the
+/// user changes them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AnalysisOptions {
+    /// Look for functions nothing points at, in code the recursive descent did not reach.
+    pub gap_scan: bool,
+    /// Name runtime and library functions with the built-in signature packs.
+    pub library_signatures: bool,
+    /// Shortest run of printable characters listed as a string (2 to 64).
+    pub min_string_length: u32,
+    /// Split pseudocode variables by reaching definitions.
+    pub ssa_variables: bool,
+    /// Leave out assignments proved dead and note values proved constant.
+    pub ssa_facts: bool,
+}
+
+impl Default for AnalysisOptions {
+    fn default() -> Self {
+        AnalysisOptions { gap_scan: true, library_signatures: true, min_string_length: 4, ssa_variables: true, ssa_facts: true }
+    }
+}
+
+impl AnalysisOptions {
+    pub(crate) fn clamped(mut self) -> Self {
+        self.min_string_length = self.min_string_length.clamp(2, 64);
+        self
+    }
+
+    pub(crate) fn changes_analysis(&self, other: &Self) -> bool {
+        (self.gap_scan, self.library_signatures, self.min_string_length)
+            != (other.gap_scan, other.library_signatures, other.min_string_length)
+    }
+}

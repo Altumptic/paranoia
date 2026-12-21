@@ -2,10 +2,10 @@ cff-version: 1.2.0
 message: "If you use Paranoia in your work, please cite it as below."
 title: "Paranoia"
 type: software
-# Latest published release: pre-release v0.10.0-rc.1 (GitHub Releases, 2026-11-14).
+# Latest published release: v0.10.0 (GitHub Releases, 2026-12-20).
 # Update version and date-released when a newer release is cut.
-version: "0.10.0-rc.1"
-date-released: "2026-11-14"
+version: "0.10.0"
+date-released: "2026-12-20"
 license: Apache-2.0
 repository-code: "https://github.com/Altumptic/paranoia"
 url: "https://altumptic.com/products/paranoia"

@@ -34,6 +34,7 @@ When two things compete, they're done in this order:
 | MIPS | ✅ | 32/64-bit, both byte orders, delay slots. Not tested on a full binary yet |
 | PowerPC | ✅ | 32/64-bit, both byte orders, common AltiVec/VSX. No pseudocode |
 | Function discovery | ✅ | Entry, exports, symbols, `.pdata`, ELF `.eh_frame_hdr`, Mach-O `LC_FUNCTION_STARTS`, Go's function table. A stripped GNU `ls` goes from 18 functions to 446 with the unwind table (recorded in the CHANGELOG entry for function discovery from `.eh_frame_hdr`); a stripped Go program keeps all its functions and names |
+| Analysis options | 🟡 | Unreferenced-function search, built-in signatures, shortest string and the C view's SSA passes, in the app and (first three) on the command line. No per-function options yet, and no user list of non-returning functions |
 | Function memory | ✅ | Binary diff and a local knowledge base of named functions, with measured accuracy. Remembers the struct types its typed variables need. See [FUNCTION-MEMORY.md](FUNCTION-MEMORY.md) |
 | Switch tables | ✅ | Absolute, MSVC RVA and PIC relative tables |
 | Listing, graph, cross references | ✅ | |
@@ -97,7 +98,7 @@ Moved to the next releases: redaction of symbol and function names on request. S
 - [ ] A corpus of clang and Rust arm64 binaries on CI
 - [x] C·SSA recovers `else` (nested too), `while`, `do … while` and `for`, and writes a jump table as `switch (index)`, moving the blocks its cases name inside the `case`s when they form a run after the switch (27 of the 31 real switches measured; a case whose block is elsewhere keeps its `goto`, and fall-through still works); well-formedness (balanced braces, every `goto` has its label, no unused label) is checked on 3 393 real functions from three files (762 have an `else`), and all 31 functions whose jump table the line-based pseudocode finds get a `switch` in C·SSA too
 - [x] A comparison of x86-64 pseudocode with the processor itself ([VERIFICATION.md](VERIFICATION.md#x86-64)); C·SSA agrees on 99.6 % of 3 000 random functions
-- [ ] The line-based C view (now the second view) agrees with the processor on about a fifth of the same functions (it ignores operand widths and partial registers): port the width rules to it, or label it as such
+- [x] The line-based C view (now the second view) is labelled as less exact: it agrees with the processor on about a fifth of the random functions (it ignores operand widths and partial registers), and its tooltip says so and points to C·SSA
 - [ ] Widen what the comparison generates (`rol`, `adc`, string instructions, 8-bit shifts, calls, stack variables, jump tables) and fix what it finds
 - [x] C·SSA declares 32-bit variables `uint32_t` (step 1 of the plan below); further cast reduction needs signedness recovery (`int` vs `unsigned`)
 - [x] The QEMU comparison for AArch64 (64-bit and 32-bit forms; 60 000 random functions agree, see [VERIFICATION.md](VERIFICATION.md#aarch64))
@@ -109,7 +110,8 @@ Moved to the next releases: redaction of symbol and function names on request. S
 
 - [x] AppImage and `.deb` built by CI for x64 and ARM64 (since 0.9.0); Sigstore-signed checksums and attestations cover them
 - [x] Flatpak manifest (no network or home access by default) and a generator that fills it from a release's SHA256SUMS ([packaging/flatpak](../packaging/flatpak/README.md)); not yet built with `flatpak-builder` or submitted to Flathub
-- [ ] Build the Flatpak once on a machine with `flatpak-builder`, fix what it finds, and submit it to Flathub
+- [x] Build the Flatpak with `flatpak-builder`: CI does it from the newest final release (x86-64) and runs the engine in the sandbox
+- [ ] Open the window inside the sandbox on a Linux desktop, then submit to Flathub
 - [x] macOS `.dmg` and `.zip` for arm64 and x64, ad-hoc signed (since 0.9.0)
 - [ ] macOS notarisation. This needs a paid Apple Developer ID, so it waits until there is one. Signing and notarisation are already wired behind the secrets in [SIGNING.md](SIGNING.md)
 - [x] CLI builds for Linux and macOS (since 0.8.0)
@@ -145,7 +147,7 @@ The first published run names its own weaknesses ([BENCHMARK.md](BENCHMARK.md));
 
 - [x] Import the COFF symbol table that GNU ld leaves in PE images: GNU-linked Rust PE naming went from 5.6 % to 84.2 % (Ghidra 83.7 % on the same files)
 - [x] 32-bit PE function discovery: a scan for prologues and relocation targets takes `comctl32` from 380 to 1 913 functions (Ghidra 1 883) and agrees with Ghidra on five system DLLs at about 98 % both ways
-- [ ] A correctness metric for decompiled C (differential execution or round-trip recompilation), not just coverage
+- [x] A correctness metric for decompiled C: x86-64 C·SSA is executed against the processor on hand-made functions and on gcc's output (900 compiled functions, 0 mismatches, 13 % not comparable; [VERIFICATION.md](VERIFICATION.md#compiler-output-gcc)). Still open: other compilers (clang, MSVC) and other architectures
 - [ ] A larger, less PE-heavy corpus, later including a malware corpus published as hashes
 
 ### Later

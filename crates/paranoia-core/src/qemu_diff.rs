@@ -794,6 +794,18 @@ impl P {
                     let v: u64 = digits.parse().map_err(|_| format!("bad number {t}"))?;
                     return Ok(E::Num(literal(v, false)));
                 }
+                // `__umulh(a, b)` / `__mulh(a, b)`: the high half of a 64-bit product
+                if matches!(t.as_str(), "__umulh" | "__mulh") && self.eat("(") {
+                    let a = self.expr(1)?;
+                    if !self.eat(",") {
+                        return Err("a call needs two arguments".into());
+                    }
+                    let b = self.expr(1)?;
+                    if !self.eat(")") {
+                        return Err("missing )".into());
+                    }
+                    return Ok(E::Bin(t[2..].to_string(), Box::new(a), Box::new(b)));
+                }
                 if let Some(ty) = part_type(&t) {
                     if self.eat("(") {
                         let e = self.expr(1)?;
@@ -1168,7 +1180,7 @@ impl Memory {
         self.check(addr, size)?;
         Ok((0..size as u64).fold(0u64, |a, i| a | u64::from(*self.bytes.get(&(addr + i)).unwrap_or(&0)) << (8 * i)))
     }
-    fn write(&mut self, addr: u64, size: u8, v: u64) -> Result<(), String> {
+    pub(super) fn write(&mut self, addr: u64, size: u8, v: u64) -> Result<(), String> {
         self.check(addr, size)?;
         for i in 0..size as u64 {
             self.bytes.insert(addr + i, (v >> (8 * i)) as u8);
@@ -1180,7 +1192,18 @@ impl Memory {
 fn eval(e: &E, vars: &HashMap<String, V>, mem: &Memory) -> Result<V, String> {
     Ok(match e {
         E::Num(v) => *v,
-        E::Var(n) => *vars.get(n).ok_or_else(|| format!("read of {n} before it is set"))?,
+        E::Var(n) => match vars.get(n) {
+            Some(v) => *v,
+            // A scratch register's value on entry is undefined: a function that only uses part of it (`setae al`
+            // then a result of 8 bits) reads the rest without depending on it. It is 0 here; if the function did
+            // depend on it, the result would differ from the machine's.
+            None if ["rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"]
+                .contains(&n.as_str()) =>
+            {
+                V::new(0, 64, false)
+            }
+            None => return Err(format!("read of {n} before it is set")),
+        },
         E::Un(op, a) => {
             let a = eval(a, vars, mem)?;
             // integer promotion: narrower than int becomes int (everything here is at least 32 bits)
@@ -1231,6 +1254,14 @@ fn eval(e: &E, vars: &HashMap<String, V>, mem: &Memory) -> Result<V, String> {
             }
             let (x, y) = (eval(a, vars, mem)?, eval(b, vars, mem)?);
             let bool_v = |c: bool| V::int(i64::from(c));
+            // the high half of a 64-bit product (the operands are converted to 64 bits first)
+            if op == "umulh" {
+                return Ok(V::new(((u128::from(x.conv(64, true).v) * u128::from(y.conv(64, true).v)) >> 64) as u64, 64, true));
+            }
+            if op == "mulh" {
+                let (p, q) = (i128::from(x.conv(64, false).signed()), i128::from(y.conv(64, false).signed()));
+                return Ok(V::new(((p * q) >> 64) as u64, 64, false));
+            }
             if op == "<<" || op == ">>" {
                 // The result has the type of the left operand; a count of its width or more is undefined.
                 if y.v >= x.w as u64 {

@@ -66,6 +66,34 @@ fn note_type(types: &mut HashMap<String, Option<String>>, name: &str, ty: &str) 
         .or_insert_with(|| Some(ty.to_string()));
 }
 
+/// Whether some `ret` of the function returns a value of the accumulator that an instruction of the function wrote
+/// (directly, or through a merge of values one of which was written): not the caller's value on entry.
+fn returns_a_written_value(f: &SsaFunction) -> bool {
+    let mut written: HashSet<u32> = HashSet::new();
+    for b in &f.blocks {
+        for s in b.stmts.iter().filter(|s| !s.dead) {
+            if let Kind::Assign { def: 0, ver, .. } = &s.kind {
+                written.insert(*ver);
+            }
+        }
+    }
+    // a merge is written when one of its inputs is
+    loop {
+        let before = written.len();
+        for b in &f.blocks {
+            for p in b.phis.iter().filter(|p| p.var == 0 && !p.dead) {
+                if p.args.iter().any(|(_, v)| written.contains(v)) {
+                    written.insert(p.ver);
+                }
+            }
+        }
+        if written.len() == before {
+            break;
+        }
+    }
+    f.blocks.iter().any(|b| b.stmts.iter().any(|s| matches!(&s.kind, Kind::Return { val: Some(Expr::Use(0, v)) } if written.contains(v))))
+}
+
 /// The variable an expression's tokens name, when it is just one variable.
 fn lone_var(t: &[Token]) -> Option<&str> {
     match t {
@@ -255,6 +283,15 @@ impl Gen<'_> {
                 let saved = self.in32.replace(true);
                 self.operand(&super::low_bits_only((**a).clone()), out);
                 self.in32.set(saved);
+            }
+            // the high half of a 64 x 64 bit product, as a call: C has no operator for it
+            Expr::Bin(op @ ("umulh" | "mulh"), a, b) => {
+                out.push(tok(format!("__{op}"), TokenKind::Keyword));
+                out.push(tok("(", TokenKind::Punct));
+                self.operand_widened(a, true, out);
+                out.push(tok(", ", TokenKind::Punct));
+                self.operand_widened(b, true, out);
+                out.push(tok(")", TokenKind::Punct));
             }
             Expr::Bin(op, a, b) => {
                 if !top {
@@ -479,6 +516,7 @@ impl Gen<'_> {
             Expr::Const(c) => i32::try_from(*c).is_err() || *c == i64::from(i32::MIN),
             Expr::Load(..) => true,
             Expr::Bin("==" | "!=" | "<" | "<=" | ">" | ">=", ..) => false,
+            Expr::Bin("umulh" | "mulh", ..) => true,
             Expr::Bin(_, a, b) => self.wide_typed(a) || self.wide_typed(b),
             Expr::Un("(int)" | "(unsigned)", _) => false,
             Expr::Un(_, a) => self.wide_typed(a),
@@ -761,6 +799,10 @@ impl SsaFunction {
         let saved = callee_saved(f.isa);
         // 32-bit x86 passes arguments on the stack (pushes before the call); the other CPUs use registers.
         let stack_args = f.bits == 32 && f.isa == Isa::X86;
+        // A function returns a value when the accumulator at a `ret` holds something the function itself wrote (the
+        // caller's heuristic looks only at the last instructions of the block with the `ret`, and a value computed in
+        // a loop is written far from it).
+        let returns = o.returns || (f.isa == Isa::X86 && returns_a_written_value(f));
         // Stack pointer offsets.
         let mut rsp: HashMap<u32, i64> = HashMap::from([(0, 0)]);
         let mut changed = true;
@@ -1406,7 +1448,7 @@ impl SsaFunction {
                                             call.extend(g.e(e));
                                         }
                                         call.push(tok(")", TokenKind::Punct));
-                                        if o.returns {
+                                        if returns {
                                             let mut t = vec![tok("return", TokenKind::Keyword), tok(" ", TokenKind::Text)];
                                             t.extend(call);
                                             t.push(tok(";", TokenKind::Punct));
@@ -1429,7 +1471,7 @@ impl SsaFunction {
                     }
                     Kind::Return { val } => {
                         let mut t = vec![tok("return", TokenKind::Keyword)];
-                        if o.returns {
+                        if returns {
                             if let Some(v) = val {
                                 t.push(tok(" ", TokenKind::Text));
                                 t.extend(g.e(v));
@@ -1535,7 +1577,7 @@ impl SsaFunction {
         // Signature and declarations.
         let mut sig = vec![
             tok(
-                if !o.returns {
+                if !returns {
                     "void"
                 } else if f.bits == 32 {
                     "int"

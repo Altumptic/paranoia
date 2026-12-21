@@ -9,6 +9,8 @@ interface Span {
   kind: "func" | "code" | "data" | "bss" | "extern";
 }
 
+const KIND_NAME: Record<Span["kind"], string> = { func: "function", code: "code outside functions", data: "data", bss: "uninitialised data", extern: "imports" };
+
 /** IDA's navigation band: the whole image at a glance, coloured by what lives there. */
 export function NavBand() {
   const info = useStore((s) => s.info)!;
@@ -42,7 +44,14 @@ export function NavBand() {
       for (const { s, base } of segs) if (off >= base && off < base + s.vsize) return s.vaddr + Math.floor(off - base);
       return segs[0]?.s.vaddr ?? 0;
     };
-    return { spans, toPos, toVa };
+    // What the band shows at an address, in drawing order (later kinds paint over earlier ones).
+    const order: Span["kind"][] = ["bss", "data", "extern", "code", "func"];
+    const kindAt = (va: number): Span["kind"] | null => {
+      let best = -1;
+      for (const sp of spans) if (va >= sp.start && va < sp.end) best = Math.max(best, order.indexOf(sp.kind));
+      return best < 0 ? null : order[best];
+    };
+    return { spans, toPos, toVa, kindAt };
   }, [info, functions]);
 
   useEffect(() => {
@@ -56,8 +65,9 @@ export function NavBand() {
       c.height = h * dpr;
       const g = c.getContext("2d")!;
       g.scale(dpr, dpr);
+      // Code outside functions is amber (--warn), not red: it is unexplored code, not an error.
       const colors: Record<Span["kind"], string> = {
-        code: cssVar("--danger"),
+        code: cssVar("--warn"),
         func: cssVar("--info"),
         data: cssVar("--faint"),
         bss: cssVar("--bg-4"),
@@ -78,8 +88,12 @@ export function NavBand() {
       if (cursor != null) {
         const p = layout.toPos(cursor);
         if (p != null) {
-          g.fillStyle = cssVar("--warn");
-          g.fillRect(Math.round(p * w) - 1, 0, 3, h);
+          // The cursor: a --text bar in a 1 px --bg-0 frame, so it stands out from every span colour in every theme.
+          const x = Math.round(p * w);
+          g.fillStyle = cssVar("--bg-0");
+          g.fillRect(x - 2, 0, 5, h);
+          g.fillStyle = cssVar("--text");
+          g.fillRect(x - 1, 0, 3, h);
         }
       }
     };
@@ -94,8 +108,9 @@ export function NavBand() {
     return layout.toVa(Math.min(0.9999, Math.max(0, (e.clientX - r.left) / r.width)));
   };
 
+  const hoverKind = hover ? layout.kindAt(hover.va) : null;
   return (
-    <div className="navband" title="Navigation band — blue: functions, red: code outside functions, grey: data, violet: imports">
+    <div className="navband" title="Navigation band — blue: functions, amber: code outside functions, grey: data, violet: imports">
       <canvas
         ref={ref}
         onMouseMove={(e) => setHover({ x: e.clientX - e.currentTarget.getBoundingClientRect().left, va: at(e) })}
@@ -104,6 +119,8 @@ export function NavBand() {
       />
       {hover && (
         <div className="navband-tip mono" style={{ left: hover.x }}>
+          {/* The legend in words, so the meaning of a colour never rests on the colour. */}
+          {hoverKind && `${KIND_NAME[hoverKind]} · `}
           {fmtAddr(hover.va, info)}
         </div>
       )}

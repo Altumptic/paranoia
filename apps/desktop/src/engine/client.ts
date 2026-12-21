@@ -3,6 +3,7 @@
 //  * Native: the `paranoia-engine` process driven by the desktop shell, workspace store in redb.
 //  * WASM: the same engine compiled to WebAssembly in a Web Worker (browser build).
 
+import { isDefaultAnalysis, readAnalysisOptions, type AnalysisOptions } from "../analysisOptions";
 import type { AddressInfo, AnalysisStats, Annotations, BinaryInfo, CallGraph, Callee, Frame, FunctionGraph, FunctionSummary, Hit, InsnPatch, Instruction, ItemKind, NameEntry, PdbReport, Pseudocode, SearchHit, SearchKind, SigReport, StringEntry, StructDef, Symbol, TypeHit, TypeLibrary, Xref } from "./types";
 import type { WorkerRequest, WorkerResponse } from "./wasm.worker";
 
@@ -343,7 +344,10 @@ export class Session {
 
   static async open(src: OpenSource): Promise<Session> {
     const b = getBackend();
-    return new Session(b, await b.open(src));
+    const session = new Session(b, await b.open(src));
+    const options = readAnalysisOptions();
+    if (!isDefaultAnalysis(options)) await session.setAnalysisOptions(options);
+    return session;
   }
 
   private c<T>(method: string, args?: unknown) {
@@ -377,6 +381,8 @@ export class Session {
   searchAdvanced = (kind: SearchKind, query: string) => this.c<Hit[]>("searchAdvanced", { kind, query });
   makeFunction = (va: number) => this.c<null>("makeFunction", { va });
   reanalyze = () => this.c<AnalysisStats>("reanalyze");
+  /** Applies the options; the engine re-analyses only if one that matters to analysis changed. */
+  setAnalysisOptions = (options: AnalysisOptions) => this.c<AnalysisStats>("setAnalysisOptions", options);
   patch = (offset: number, hex: string) => this.c<null>("patch", { offset, hex });
   revertPatches = () => this.c<null>("revertPatches");
   patchedOffsets = () => this.c<number[]>("patchedOffsets");

@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { memory, type KnowledgeStats, type Recall } from "../engine/memory";
 import { useStore } from "../store";
+import { useModal } from "./useModal";
 
 const hex = (v: number) => `0x${v.toString(16)}`;
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -27,6 +29,8 @@ export function MemoryDialog() {
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [forgetting, setForgetting] = useState<string | null>(null);
   const close = () => useStore.getState().set("memoryOpen", false);
+  const ref = useRef<HTMLDivElement>(null);
+  useModal(ref, !!(open && session && info));
 
   const refresh = () =>
     memory
@@ -116,8 +120,10 @@ export function MemoryDialog() {
 
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div className="modal mem-modal" role="dialog" aria-modal="true" aria-label="Function memory" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="modal-title">Function memory</div>
+      <div ref={ref} className="modal mem-modal" role="dialog" aria-modal="true" aria-labelledby="mem-title" onMouseDown={(e) => e.stopPropagation()}>
+        <h2 className="modal-title" id="mem-title">
+          Function memory
+        </h2>
         <p className="muted small">
           Remembers the functions you name and recognises them in other files: new versions, other builds, related samples. It keeps names, comments and
           variable names with a fingerprint of the code, in a database on this computer. Nothing is sent anywhere.
@@ -221,7 +227,12 @@ export function MemoryDialog() {
         )}
 
         {note && <div className="muted small mem-note">{note}</div>}
-        {err && <div className="ai-warn">{err}</div>}
+        {err && (
+          <div className="ai-warn" role="alert">
+            <AlertTriangle size={14} aria-hidden="true" />
+            <span>{err}</span>
+          </div>
+        )}
 
         <div className="modal-actions">
           <span className="muted small">{recalls && recalls.length > 0 ? `${picked.size} of ${recalls.length} selected` : ""}</span>

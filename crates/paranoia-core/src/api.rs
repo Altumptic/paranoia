@@ -329,6 +329,11 @@ impl Session {
                 b.make_function(args::<Va>(args_v)?.va)?;
                 Ok(Value::Null)
             }
+            "analysisOptions" => to(b.analysis_options()),
+            "setAnalysisOptions" => {
+                b.set_analysis_options(args(args_v)?);
+                to(b.analyze())
+            }
             "reanalyze" => {
                 b.reanalyze();
                 to(b.analyze())

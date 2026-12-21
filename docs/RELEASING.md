@@ -20,7 +20,7 @@ Release numbers are never reused or moved. A bad release is superseded by the ne
 | Release candidate | `v0.10.0-rc.1`, `-rc.2`… | People who want to test it first. Marked pre-release, never "latest". Built and checked exactly like a release. |
 | `main` | none | Development. Builds are not published. CI keeps it green, but it has no release notes and no migration guarantees. |
 
-A candidate carries the version it will become: the files say `0.10.0` and the release candidate is only a tag. So a candidate's installer is called `Paranoia-Setup-0.10.0.exe`, the same as the final release's, and the two are different downloads from different releases. Check the release page, not the file name.
+A candidate says what it is everywhere: the files, `--version`, About, the file names and the tag all read `0.10.0-rc.2` (Strata 1.1, §1.4). The final release is built again from the same sources with the version set to `0.10.0`, so the two downloads never share a name.
 
 ## What is supported
 
@@ -36,9 +36,9 @@ Everything below is checked by `node scripts/release.mjs check` (CI runs it on e
 2. **Write the CHANGELOG.** Entries go under `## Unreleased` while you work, under *Added / Changed / Deprecated / Removed / Fixed / Security*. Say what the user sees, not what the code did. Put measured claims next to their measurement.
 3. **Bump.** `node scripts/release.mjs bump 0.10.0` sets the version in `Cargo.toml`, `Cargo.lock`, `apps/desktop/package.json` and its lockfile, and turns `Unreleased` into `## 0.10.0 — <today>`. Review `git diff`, run `cargo test --workspace` and `npm test` in `apps/desktop`, commit as `Release 0.10.0`, and push to `main`.
 4. **Check the release builds.** Run the *CI* workflow by hand on `main` (Actions → CI → Run workflow). It builds every CLI and desktop package, runs the launch and packaging smoke tests, and stops before publishing.
-5. **Release candidate.** Tag the commit `v0.10.0-rc.1` and push the tag. The publish job builds, checksums, signs and attests the files and creates a **pre-release** with notes generated from the CHANGELOG. Install it on each platform you can. A minor release gets at least one candidate; a patch release may skip it when the fix is small and covered by a test.
+5. **Release candidate.** Set the version (`node scripts/release.mjs bump 0.10.0-rc.1`), merge, then tag the commit `v0.10.0-rc.1` and push the tag. The publish job builds, checksums, signs and attests the files and creates a **pre-release** with notes generated from the CHANGELOG. Install it on each platform you can. A minor release gets at least one candidate; a patch release may skip it when the fix is small and covered by a test.
 6. **Fix and repeat** (`-rc.2`) if the candidate has problems. Fixes go to `main` first; the candidate tag is moved only by creating the next one.
-7. **Release.** When the candidate holds up, tag **the same commit** `v0.10.0` and push the tag. Same workflow, same checks; the release is marked latest.
+7. **Release.** When the candidate holds up, set the version to `0.10.0` (`bump 0.10.0`, a change of version and CHANGELOG date only), merge, tag `v0.10.0` and push the tag. Same workflow, same checks; the release is marked latest.
 8. **Flatpak (optional).** For a final release, `node scripts/flatpak-manifest.mjs --tag vX.Y.Z --sums SHA256SUMS --date YYYY-MM-DD` writes the Flatpak manifest from the verified checksums ([packaging/flatpak](../packaging/flatpak/README.md)).
 9. **Afterwards.** Download the release once and run the verification steps from the notes ([VERIFY.md](VERIFY.md)); update the *Unreleased* section so new work has a place; mention the release wherever it is announced.
 

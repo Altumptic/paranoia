@@ -77,7 +77,7 @@ fn version(d: &[u8], big: bool) -> Option<(u32, usize)> {
 
 /// Parses a table starting at `d[0]`. `is_code` says whether an address is in executable memory;
 /// the table is rejected unless every function starts in code and the starts are in order.
-pub fn parse(d: &[u8], big: bool, is_code: &dyn Fn(u64) -> bool) -> Option<Vec<GoFunc>> {
+pub fn parse(d: &[u8], big: bool, text_hint: u64, is_code: &dyn Fn(u64) -> bool) -> Option<Vec<GoFunc>> {
     let (magic, ptr) = version(d, big)?;
     let r = Reader { d, big, ptr };
     let nfunc = r.usize_ptr(8)?;
@@ -112,7 +112,12 @@ pub fn parse(d: &[u8], big: bool, is_code: &dyn Fn(u64) -> bool) -> Option<Vec<G
         }
         _ => {
             // nfunc, nfiles, textStart, funcnameOffset, cuOffset, filetabOffset, pctabOffset, pclnOffset.
-            let text = r.uptr(8 + 2 * ptr)?;
+            // Go 1.26 PE images leave `textStart` zero in the file (the loader fills it in), so fall back
+            // to where the code starts: `runtime.text` is the first function of the first code section.
+            let text = match r.uptr(8 + 2 * ptr)? {
+                0 => text_hint,
+                t => t,
+            };
             names = r.usize_ptr(8 + 3 * ptr)?;
             base = r.usize_ptr(8 + 7 * ptr)?;
             for i in 0..=nfunc {
@@ -151,10 +156,11 @@ pub fn find(
     sections: &[(usize, usize)],
     named: Option<(usize, usize)>,
     big: bool,
+    text_hint: u64,
     is_code: &dyn Fn(u64) -> bool,
 ) -> Option<Vec<GoFunc>> {
     if let Some((off, len)) = named {
-        if let Some(found) = data.get(off..off.saturating_add(len).min(data.len())).and_then(|d| parse(d, big, is_code)) {
+        if let Some(found) = data.get(off..off.saturating_add(len).min(data.len())).and_then(|d| parse(d, big, text_hint, is_code)) {
             return Some(found);
         }
     }
@@ -164,7 +170,7 @@ pub fn find(
         let mut at = 0;
         while at + 16 <= sec.len() {
             if sec[at + 4] == 0 && sec[at + 5] == 0 && sec[at] >= 0xf0 && version(&sec[at..], big).is_some() {
-                if let Some(found) = parse(&sec[at..], big, is_code) {
+                if let Some(found) = parse(&sec[at..], big, text_hint, is_code) {
                     return Some(found);
                 }
             }
@@ -211,9 +217,22 @@ mod tests {
     #[test]
     fn reads_a_go_120_table() {
         let code = |va: u64| (0x401000..0x402000).contains(&va);
-        let f = parse(&table(), false, &code).unwrap();
+        let f = parse(&table(), false, 0, &code).unwrap();
         assert_eq!(f[0], GoFunc { entry: 0x401000, end: 0x401040, name: "main.main".into() });
         assert_eq!(f[1], GoFunc { entry: 0x401040, end: 0x401090, name: "main.helper".into() });
+    }
+
+    #[test]
+    fn zero_text_start_falls_back_to_the_code_base() {
+        // Go 1.26 on PE: textStart is 0 in the file.
+        let mut d = table();
+        d[24..32].copy_from_slice(&0u64.to_le_bytes());
+        let code = |va: u64| (0x401000..0x402000).contains(&va);
+        let f = parse(&d, false, 0x401000, &code).unwrap();
+        assert_eq!(f[0].entry, 0x401000);
+        assert_eq!(f[1].name, "main.helper");
+        // Without a usable hint the entries land outside code and the table is refused.
+        assert!(parse(&d, false, 0, &code).is_none());
     }
 
     #[test]
@@ -221,14 +240,14 @@ mod tests {
         let mut data = vec![0u8; 64];
         data.extend(table());
         let code = |va: u64| (0x401000..0x402000).contains(&va);
-        let f = find(&data, &[(0, data.len())], None, false, &code).unwrap();
+        let f = find(&data, &[(0, data.len())], None, false, 0, &code).unwrap();
         assert_eq!(f.len(), 2);
     }
 
     #[test]
     fn rejects_tables_pointing_outside_code() {
         let nowhere = |_: u64| false;
-        assert!(parse(&table(), false, &nowhere).is_none());
+        assert!(parse(&table(), false, 0, &nowhere).is_none());
     }
 
     #[test]
@@ -236,11 +255,11 @@ mod tests {
         let code = |_: u64| true;
         let good = table();
         for cut in 0..good.len() {
-            let _ = parse(&good[..cut], false, &code);
+            let _ = parse(&good[..cut], false, 0, &code);
         }
         let mut huge = good.clone();
         huge[8..16].copy_from_slice(&u64::MAX.to_le_bytes());
-        assert!(parse(&huge, false, &code).is_none());
+        assert!(parse(&huge, false, 0, &code).is_none());
         let mut rng = 0x2545_f491_4f6c_dd1du64;
         for _ in 0..2000 {
             let mut d = good.clone();
@@ -251,7 +270,7 @@ mod tests {
                 let i = (rng as usize) % d.len();
                 d[i] = (rng >> 32) as u8;
             }
-            let _ = parse(&d, false, &code);
+            let _ = parse(&d, false, 0, &code);
         }
     }
 }

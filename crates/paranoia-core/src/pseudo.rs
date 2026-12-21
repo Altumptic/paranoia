@@ -1012,7 +1012,7 @@ impl Binary {
         out.push(PseudoLine { address: None, indent: 0, tokens: vec![Token { t: "}".into(), k: TokenKind::Punct }] });
         // The SSA IR's facts: assignments it proves dead go, and values it proves constant (through
         // joins too) are remembered to be noted on their lines at the end.
-        let facts = self.ssa_facts.then(|| {
+        let facts = self.options.ssa_facts.then(|| {
             crate::ssa::build(f_addr, &blocks, bits, ssa_volatile(bits, self.info.format), ssa_args(bits, self.info.format)).facts()
         });
         let mut const_notes: HashMap<u64, i64> = HashMap::new();
@@ -1056,7 +1056,7 @@ impl Binary {
                 }
             }
         }
-        crate::pseudo_types::type_variables_with(&mut out, &sig, self.ssa_vars);
+        crate::pseudo_types::type_variables_with(&mut out, &sig, self.options.ssa_variables);
         // Struct member access (IDA's `->field`): types set with `Y` in this function,
         // plus types inherited from callers (argument types) and callees (return types).
         let mut user = self.annotations.var_types.get(&f_addr).cloned().unwrap_or_default();

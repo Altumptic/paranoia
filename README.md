@@ -7,7 +7,7 @@
 
 Offline reverse engineering of PE, ELF and Mach-O programs and firmware images, for malware analysts, incident responders and security engineers who cannot upload their samples to a cloud service.
 
-An [Altumptic](https://altumptic.com/products/paranoia) project · [how it compares with Ghidra, IDA and Binary Ninja](https://altumptic.com/research/paranoia-ghidra-ida-binary-ninja-radare2-compared) · [Product Security Baseline](https://altumptic.com/standards)
+An [Altumptic](https://altumptic.com/products/paranoia) project · [how it compares with Ghidra, IDA and Binary Ninja](https://altumptic.com/research/paranoia-ghidra-ida-binary-ninja-radare2-compared) · [Strata, the security standard](https://altumptic.com/standards)
 
 [![CI](https://github.com/Altumptic/paranoia/actions/workflows/ci.yml/badge.svg)](https://github.com/Altumptic/paranoia/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Altumptic/paranoia?label=release)](https://github.com/Altumptic/paranoia/releases/latest)
@@ -158,6 +158,7 @@ Details: [docs/SECURITY-DESIGN.md](docs/SECURITY-DESIGN.md). To report a vulnera
 ```bash
 paranoia info sample.exe
 paranoia functions sample.exe
+paranoia functions fw.exe --no-gap-scan    # analysis options: also --no-signatures, --min-string 8
 paranoia disasm sample.exe --at main -n 40
 paranoia pseudo sample.exe main
 paranoia xrefs sample.exe CreateFileW

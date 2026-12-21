@@ -1271,3 +1271,22 @@ fn c_ssa_structure_is_well_formed_on_real_code() {
         "C·SSA: {n} functions well formed, {with_else} with an else, {with_switch} with a switch ({line_switch} have one in the line-based pseudocode), {inline_case} with a case body inlined"
     );
 }
+
+/// Analysis options change what analysis finds, and going back to the defaults restores it.
+#[test]
+fn analysis_options_apply_and_revert() {
+    let exe = std::env::current_exe().expect("test binary");
+    let mut bin = paranoia_core::Binary::load("self", std::fs::read(exe).expect("read")).expect("load");
+    let full = bin.analyze();
+    let mut options = bin.analysis_options();
+    options.gap_scan = false;
+    options.min_string_length = 12;
+    bin.set_analysis_options(options);
+    let narrow = bin.analyze();
+    assert!(narrow.functions <= full.functions);
+    assert!(narrow.strings < full.strings, "{} strings of 12+, {} of 4+", narrow.strings, full.strings);
+    assert!(bin.strings().iter().all(|s| s.value.chars().count() >= 12));
+    bin.set_analysis_options(paranoia_core::AnalysisOptions::default());
+    let again = bin.analyze();
+    assert_eq!((again.functions, again.strings), (full.functions, full.strings));
+}
