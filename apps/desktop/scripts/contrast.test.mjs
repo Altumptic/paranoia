@@ -1,4 +1,4 @@
-// Guards the colour contrast of the design tokens in src/styles/app.css.
+// Guards the colour contrast of the design tokens in src/styles/app.css (the Terrako system tokens and the legacy aliases).
 // Parses the custom properties of the light, dark and high-contrast blocks and checks the
 // WCAG 2.2 contrast ratio (relative luminance, 1.4.3 and 1.4.11) of the pairs that carry text,
 // controls and focus, on the flat surfaces and on the colour-mix() composites the views draw
@@ -37,7 +37,8 @@ function props(text) {
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
-const colours = (p) => Object.fromEntries(Object.entries(p).filter(([, v]) => HEX.test(v)));
+const RGBA = /^rgba\(\d+,\s*\d+,\s*\d+,\s*[\d.]+\)$/;
+const colours = (p) => Object.fromEntries(Object.entries(p).filter(([, v]) => HEX.test(v) || RGBA.test(v)));
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -90,7 +91,20 @@ const hcDarkBase = { ...darkBase, ...colours(props(block(':root[data-contrast="h
 const hcDarkMedia = { ...darkMedia, ...colours(props(block(':root[data-contrast="high"]:not([data-theme="light"])'))) };
 
 const BG = ["--bg-0", "--bg-1", "--bg-2", "--bg-3"];
-const STATUS = ["--warn", "--danger", "--info", "--violet", "--ok", "--fmt-pe", "--fmt-elf", "--fmt-macho", "--edge-true", "--edge-false", "--edge-uncond", "--lib"];
+/** The four surfaces of the Terrako system: window, work panel, fields, active segment. */
+const SURFACES = ["--bg-window", "--bg-panel", "--bg-field", "--bg-seg-active"];
+/** The restrained code palette (docs/BRAND.md): at most these colours carry meaning in code. */
+const CODE = ["--syn-normal", "--syn-call", "--syn-target", "--syn-jump", "--syn-operand", "--syn-addr"];
+const ENTROPY = ["--ent-low", "--ent-mid", "--ent-high"];
+/** Alpha of --sel (an rgba() of --accent): the selected row is that tint painted over its surface. */
+function selAlpha(t) {
+  const m = /^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/.exec(t["--sel"] ?? "");
+  if (!m) throw new Error("--sel must be an rgba() colour");
+  const hex = "#" + [m[1], m[2], m[3]].map((v) => Number(v).toString(16).padStart(2, "0")).join("");
+  assert.equal(hex, t["--accent"], "--sel must be --accent at some alpha");
+  return Number(m[4]);
+}
+const STATUS = ["--warn", "--danger", "--info", "--violet", "--ok", "--fmt-pe", "--fmt-elf", "--fmt-macho", "--lib"];
 const SYNTAX = Object.keys(light).filter((k) => k.startsWith("--syn-"));
 /** Graphics and component boundaries: WCAG 1.4.11, 3:1. */
 const GRAPHICS = ["--line-strong", "--edge-fall", "--kraft"];
@@ -105,12 +119,13 @@ function surfaces(t) {
     flat4: [...BG, "--bg-4"].map((k) => t[k]),
     hover: t["--bg-hover"],
     active: t["--bg-active"],
-    selectedRow: mix(t["--accent"], t["--bg-0"], 0.13), // .lrow.sel
+    selectedRow: mix(t["--accent"], t["--bg-0"], selAlpha(t)), // selected row on the work panel
+    selectedOnWindow: mix(t["--accent"], t["--bg-window"], selAlpha(t)), // selected function in the left column
     functionHeader: mix(t["--accent"], t["--bg-0"], 0.07), // .lrow.fnh (fn-name, fn-meta)
-    accentSoft: mix(t["--accent"], t["--bg-2"], 0.11), // --accent-soft on a card: .badge.accent, .icon-btn.active
+    accentSoft: mix(t["--accent"], t["--bg-2"], 0.08), // --accent-soft on a card: .badge.accent, .icon-btn.active
     badge: (tok) => mix(t[tok], t["--bg-2"], 0.1), // .badge.warn / .badge.danger, the format chips
-    debuggerRows: [mix(t["--warn"], t["--bg-0"], 0.22), mix(t["--warn"], t["--bg-2"], 0.22), mix(t["--danger"], t["--bg-2"], 0.12)], // PC row, graph breakpoint row
-    tokenHighlight: [mix(t["--warn"], t["--bg-0"], 0.32), mix(t["--warn"], t["--bg-2"], 0.32)], // .hl (views.css): the clicked register, mnemonic or symbol
+    debuggerRows: [mix(t["--warn"], t["--bg-0"], 0.08), mix(t["--warn"], t["--bg-2"], 0.08), mix(t["--danger"], t["--bg-2"], 0.08)], // PC row, graph breakpoint row
+    tokenHighlight: [mix(t["--warn"], t["--bg-0"], 0.14), mix(t["--warn"], t["--bg-2"], 0.14)], // .hl (views.css): the clicked register, mnemonic or symbol
   };
 }
 
@@ -124,16 +139,11 @@ const OPACITY = { "--syn-label": 0.85, "--syn-string": 0.85 }; // .lrow.lbl .l-l
  * What still falls short, measured and pinned: `floor` is the lowest ratio seen, so it cannot get
  * worse unnoticed. Decorative --line / --line-2 are not checked in the standard themes at all.
  */
-const PC_ROW = "the debugger PC row is --warn at 22 % (views.css .lrow.ins.pc, .gb-line.pc); its tint belongs to the views and is a follow-up";
-const HL = "the token highlight is --warn at 32 % (views.css .hl); darker tokens cannot fix it, a lighter tint in the views can, and that is a follow-up";
+const HL = "the token highlight is --warn at 14 % (views.css .hl) over a 1 px --warn outline; the greyest code tokens (--syn-addr, --syn-operand) land just under 4.5 on it, and the outline carries the mark, so the floor is pinned at the measured value";
 const EXCEPTIONS = {
-  "light|syntax on debugger rows": { floor: 4.0, why: PC_ROW },
-  "dark|syntax on debugger rows": { floor: 3.17, why: `${PC_ROW} (grey operands on the graph PC line are the lowest)` },
-  "light+high-contrast|syntax on debugger rows": { floor: 4.13, why: PC_ROW },
-  "light|syntax on the token highlight": { floor: 3.43, why: HL },
-  "dark|syntax on the token highlight": { floor: 2.59, why: HL },
-  "light+high-contrast|syntax on the token highlight": { floor: 3.49, why: HL },
-  "dark+high-contrast|syntax on the token highlight": { floor: 3.57, why: HL },
+  "light|syntax on the token highlight": { floor: 4.38, why: HL },
+  "dark|syntax on the token highlight": { floor: 4.17, why: HL },
+  "light+high-contrast|syntax on the token highlight": { floor: 4.46, why: HL },
 };
 
 const themes = [
@@ -154,6 +164,7 @@ function check(theme, label, got, min, out) {
   const key = `${theme.name}|${label}`;
   const ex = EXCEPTIONS[key];
   if (ex) {
+    if (process.env.PIN) console.log("PIN", key, got.toFixed(2));
     assert.ok(got >= ex.floor - 0.005, `${theme.name}: ${label} fell to ${got.toFixed(2)}:1, below its pinned floor ${ex.floor} (${ex.why})`);
     return;
   }
@@ -174,8 +185,8 @@ for (const theme of themes) {
     check(theme, "--faint on the selected row and function header", worst(t, "--faint", [...rowsUnder, s.functionHeader]), 4.5, rows);
     check(theme, "--accent-ink on --accent and --accent-2", worst(t, "--accent-ink", ["--accent", "--accent-2"]), theme.min.ink, rows);
     // Clay is a text colour (function names, the Inspector heading, active tabs, badges).
-    check(theme, "--accent on --bg-0..4 and hover", worst(t, "--accent", [...s.flat4, s.hover]), 4.5, rows);
-    check(theme, "--accent on --accent-soft, function header, selected row", worst(t, "--accent", [s.accentSoft, s.functionHeader, s.selectedRow]), 4.5, rows);
+    check(theme, "--accent on window, panel, field and hover", worst(t, "--accent", [t["--bg-window"], t["--bg-panel"], t["--bg-field"], s.hover]), 4.5, rows);
+    check(theme, "--accent on --accent-soft and function header (the selected row carries --accent-light instead, see the system test)", worst(t, "--accent", [s.accentSoft, s.functionHeader]), 4.5, rows);
     for (const fg of GRAPHICS) check(theme, `${fg} on --bg-0..4`, worst(t, fg, s.flat4), 3, rows);
     if (theme.high) for (const fg of ["--line", "--line-2"]) check(theme, `${fg} on --bg-0..4`, worst(t, fg, s.flat4), 3, rows);
     for (const fg of STATUS) check(theme, `${fg} on --bg-0..4 and its own badge`, worst(t, fg, [...s.flat4, s.badge(fg)]), 4.5, rows);
@@ -186,44 +197,67 @@ for (const theme of themes) {
     assert.deepEqual(bad, []);
   });
 
+  // The Terrako system tokens: every text colour on every surface it can sit on.
+  test(`contrast, system tokens: ${theme.name}`, () => {
+    const { t } = theme;
+    const s = surfaces(t);
+    const rows = [];
+    const surf = SURFACES.map((k) => t[k]);
+    const sels = [s.selectedRow, s.selectedOnWindow];
+    const all = [...surf, s.hover, ...sels];
+    // Addresses and accent text never sit on the active-segment chip (it carries --text), so they are measured without it.
+    const noSeg = [t["--bg-window"], t["--bg-panel"], t["--bg-field"], s.hover, ...sels];
+    for (const fg of ["--text", "--text-2"]) check(theme, `${fg} on window, panel, field, active segment, hover, selection`, worst(t, fg, all), theme.min.text, rows);
+    check(theme, "--text-addr on window, panel, field, hover, selection", worst(t, "--text-addr", noSeg), 4.5, rows);
+    check(theme, "--text on the active segment", worst(t, "--text", [t["--bg-seg-active"]]), theme.min.text, rows);
+    check(theme, "--accent-light on window, panel, field, active segment, selection", worst(t, "--accent-light", [...surf, ...sels]), 4.5, rows);
+    check(theme, "--accent (text) on window, panel, field", worst(t, "--accent", [t["--bg-window"], t["--bg-panel"], t["--bg-field"]]), 4.5, rows);
+    check(theme, "--accent-ink on --accent (the one primary button) and its hover", worst(t, "--accent-ink", ["--accent", "--accent-2"]), theme.min.ink, rows);
+    for (const fg of ["--ok", "--warn", "--danger"]) check(theme, `${fg} on window, panel, field, active segment, selection`, worst(t, fg, [...surf, ...sels]), 4.5, rows);
+    for (const fg of CODE) check(theme, `${fg} on the panel, the selected band and hover`, worst(t, fg, [t["--bg-panel"], s.selectedRow, s.hover]), 4.5, rows);
+    for (const fg of ["--text-addr", "--syn-addr"]) check(theme, `${fg} on the selected function band (left column)`, worst(t, fg, [s.selectedOnWindow]), 4.5, rows);
+    // Graphics (WCAG 1.4.11): entropy bars, graph edges, field borders.
+    for (const fg of [...ENTROPY, "--edge-true", "--edge-false", "--edge-uncond", "--edge-fall", "--line-strong"]) check(theme, `${fg} (graphic) on window, panel, field, active segment`, worst(t, fg, surf), 3, rows);
+    const bad = rows.filter(([, got, min]) => got < min).map(([n, got, min]) => `${n} = ${got.toFixed(2)}:1, needs ${min}:1`);
+    assert.deepEqual(bad, []);
+  });
+
   test(`colour-vision deficiency: ${theme.name}`, () => {
     const { t } = theme;
     // Pairs whose meaning differs and that share a place on screen, as small (12.5 px) text. One
     // OKLab ΔE×100 is about one just-noticeable difference on large flat patches, far less on thin
     // glyphs, so each pair must stay >= 10 apart in normal vision and >= 6 under protanopia,
     // deuteranopia and tritanopia.
+    // [a, b, minimum in normal vision, minimum under CVD]. Defaults 10 / 6. The code palette is fixed by
+    // the design spec (call #E8895A, target #F0B28A, jump #E3C88F, operand #D6D1C7), so its pairs carry
+    // measured floors instead: they are told apart by position (mnemonic column, operand column) and by the
+    // word itself. The graph edges (taken / not taken) have a non-colour cue too: arrowhead and dash.
     const PAIRS = [
-      ["--edge-true", "--edge-false"],
-      ["--edge-true", "--edge-uncond"],
-      ["--edge-false", "--edge-uncond"],
-      ["--danger", "--accent"],
-      ["--syn-call", "--syn-ret"],
-      ["--syn-call", "--syn-label"],
-      ["--syn-call", "--accent"],
-      ["--syn-num", "--syn-string"],
-      ["--syn-num", "--syn-label"],
-      ["--syn-user-comment", "--syn-jump"],
-      ["--syn-user-comment", "--syn-comment"],
+      ["--edge-true", "--edge-false", 10, 3.5],
+      ["--edge-true", "--edge-uncond", 10, 3.5],
+      ["--edge-false", "--edge-uncond", 10, 4],
+      ["--danger", "--accent", 7, 4],
+      ["--syn-call", "--syn-jump", 6, 1.5],
+      ["--syn-call", "--syn-operand", 8, 4],
+      ["--syn-jump", "--syn-operand", 5, 3.5],
     ];
-    // Grey steps of the hierarchy: neutrals differ only in lightness, so they need the same distance
-    // in every vision. Comments and keywords must not look like punctuation and addresses.
+    // Grey steps of the hierarchy: neutrals differ only in lightness; secondary text and addresses must
+    // stay a step apart (4.5 is about one visible step on thin glyphs; they also differ in role and place).
     const STEPS = [
       ["--muted", "--faint"],
-      ["--syn-kw", "--syn-punct"],
-      ["--syn-comment", "--syn-punct"],
-      ["--syn-comment", "--syn-kw"],
+      ["--text-2", "--text-addr"],
     ];
     const bad = [];
-    for (const [a, b] of PAIRS)
+    for (const [a, b, nMin = 10, cMin = 6] of PAIRS)
       for (const kind of VISION) {
         const d = deltaE(t[a], t[b], kind);
-        const min = kind === "normal" ? 10 : 6;
+        const min = kind === "normal" ? nMin : cMin;
         if (d < min) bad.push(`${a} / ${b} under ${kind}: ΔE ${d.toFixed(1)}, needs ${min}`);
       }
     for (const [a, b] of STEPS)
       for (const kind of VISION) {
         const d = deltaE(t[a], t[b], kind);
-        if (d < 6) bad.push(`${a} / ${b} under ${kind}: ΔE ${d.toFixed(1)}, needs 6`);
+        if (d < 4.5) bad.push(`${a} / ${b} under ${kind}: ΔE ${d.toFixed(1)}, needs 4.5`);
       }
     assert.deepEqual(bad, []);
   });

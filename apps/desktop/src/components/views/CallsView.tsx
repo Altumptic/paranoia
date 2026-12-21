@@ -3,9 +3,10 @@ import { Maximize } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { CallGraph } from "../../engine/types";
+import { useT } from "../../i18n";
 import { useStore } from "../../store";
 
-const NODE_H = 34;
+const NODE_H = 36;
 
 /** Call graph around the current function (IDA's proximity view). */
 export function CallsView() {
@@ -13,6 +14,7 @@ export function CallsView() {
   const cursor = useStore((s) => s.cursor);
   const revision = useStore((s) => s.revision);
   const st = useStore.getState;
+  const t = useT();
   const [graph, setGraph] = useState<CallGraph | null>(null);
   const [depth, setDepth] = useState({ up: 1, down: 2 });
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
@@ -33,7 +35,7 @@ export function CallsView() {
     const d = new dagre.graphlib.Graph();
     d.setGraph({ rankdir: "TB", nodesep: 22, ranksep: 46, marginx: 30, marginy: 30 });
     d.setDefaultEdgeLabel(() => ({}));
-    for (const n of graph.nodes) d.setNode(String(n.address), { width: Math.min(320, Math.max(110, n.name.length * 7.4 + 28)), height: NODE_H });
+    for (const n of graph.nodes) d.setNode(String(n.address), { width: Math.min(340, Math.max(120, n.name.length * 8.2 + 36)), height: NODE_H });
     for (const [a, b] of graph.edges) d.setEdge(String(a), String(b));
     dagre.layout(d);
     const nodes = graph.nodes.map((n) => {
@@ -98,7 +100,7 @@ export function CallsView() {
               key={n.address}
               className={`cnode mono cn-${n.kind}`}
               style={{ left: n.x, top: n.y, width: n.w, height: n.h }}
-              title={`${n.name}\nDouble-click to open`}
+              title={`${n.name}\n${t("view.calls.open")}`}
               onClick={() => st().setCursor(n.address)}
               onDoubleClick={() => (n.kind === "import" ? st().goto(n.address, { tab: "disasm" }) : st().goto(n.address, { tab: "calls" }))}
             >
@@ -109,23 +111,23 @@ export function CallsView() {
       )}
       <div className="graph-hud">
         <div className="graph-title mono">
-          {graph?.nodes.find((n) => n.kind === "root")?.name ?? "Call graph"}
-          <span className="muted"> · {graph?.nodes.length ?? 0} functions</span>
+          {graph?.nodes.find((n) => n.kind === "root")?.name ?? t("view.calls.title")}
+          <span className="muted"> · {t("view.calls.count", { count: graph?.nodes.length ?? 0 })}</span>
         </div>
         <div className="graph-tools">
-          <span className="muted small">Callers</span>
-          <select className="mini-select" aria-label="Caller depth" value={depth.up} onChange={(e) => setDepth({ ...depth, up: Number(e.target.value) })}>
+          <span className="muted small">{t("view.calls.callers")}</span>
+          <select className="mini-select" aria-label={t("view.calls.callerDepth")} value={depth.up} onChange={(e) => setDepth({ ...depth, up: Number(e.target.value) })}>
             {[0, 1, 2, 3].map((n) => (
               <option key={n}>{n}</option>
             ))}
           </select>
-          <span className="muted small">Callees</span>
-          <select className="mini-select" aria-label="Callee depth" value={depth.down} onChange={(e) => setDepth({ ...depth, down: Number(e.target.value) })}>
+          <span className="muted small">{t("view.calls.callees")}</span>
+          <select className="mini-select" aria-label={t("view.calls.calleeDepth")} value={depth.down} onChange={(e) => setDepth({ ...depth, down: Number(e.target.value) })}>
             {[0, 1, 2, 3].map((n) => (
               <option key={n}>{n}</option>
             ))}
           </select>
-          <button className="icon-btn" onClick={fit} title="Fit">
+          <button className="icon-btn" onClick={fit} title={t("view.graph.fit")}>
             <Maximize size={14} />
           </button>
         </div>

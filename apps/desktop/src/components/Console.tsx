@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { desktop } from "../engine/client";
 import { PY_EXAMPLES } from "../pyexamples";
 import { EXAMPLES, runScript, stopScript } from "../scripting";
+import { useT } from "../i18n";
 import { useStore } from "../store";
 
 type Lang = "js" | "py";
+const JS_NAME = "JavaScript";
 const KEY = { js: "paranoia.script", py: "paranoia.script.py" } as const;
 const LANG_KEY = "paranoia.script.lang";
 
@@ -38,6 +40,7 @@ function fmt(v: unknown): string {
 
 /** Output log + script console: JavaScript in the app, Python in the user's interpreter (desktop). */
 export function Console() {
+  const t = useT();
   const open = useStore((s) => s.consoleOpen);
   const log = useStore((s) => s.log);
   const [lang, setLang] = useState<Lang>(() => (desktop && load(LANG_KEY, "js") === "py" ? "py" : "js"));
@@ -66,7 +69,7 @@ export function Console() {
         st.afterEdit(false);
       } else if (ev === "exit") {
         const p = payload as { code: number | null };
-        st.print(p.code === 0 ? `done in ${Math.round(performance.now() - t0.current)} ms` : `Python exited with code ${p.code}`, p.code === 0 ? "info" : "error");
+        st.print(p.code === 0 ? t("dlg.console.done", { ms: Math.round(performance.now() - t0.current) }) : t("dlg.console.pyExit", { code: String(p.code) }), p.code === 0 ? "info" : "error");
         setBusy(false);
       }
     });
@@ -114,7 +117,7 @@ export function Console() {
     try {
       const r = await runScript(code, (...a: unknown[]) => st().print(a.map(fmt).join(" ")));
       if (r !== undefined) st().print(fmt(r));
-      st().print(`done in ${Math.round(performance.now() - t0.current)} ms`, "info");
+      st().print(t("dlg.console.done", { ms: Math.round(performance.now() - t0.current) }), "info");
     } catch (e) {
       st().print(e instanceof Error ? `${e.name}: ${e.message}` : String(e), "error");
     } finally {
@@ -125,18 +128,18 @@ export function Console() {
   const hint =
     lang === "py"
       ? python === null
-        ? "Python 3 not found — install it or set PARANOIA_PYTHON"
-        : `Python ${python ?? ""} · paranoia module + idc / idautils · Ctrl+Enter to run`
-      : "JavaScript with the pn API · Ctrl+Enter to run";
+        ? t("dlg.console.noPython")
+        : t("dlg.console.pyHint", { version: python ?? "" })
+      : t("dlg.console.jsHint");
 
   return (
     <section className="console">
       <div className="console-bar">
-        <span className="side-title">Console</span>
+        <span className="side-title">{t("dlg.console.title")}</span>
         {desktop && (
           <div className="seg">
             <button className={`seg-btn ${lang === "js" ? "on" : ""}`} aria-pressed={lang === "js"} onClick={() => switchLang("js")}>
-              JavaScript
+              {JS_NAME}
             </button>
             <button className={`seg-btn ${lang === "py" ? "on" : ""}`} aria-pressed={lang === "py"} onClick={() => switchLang("py")}>
               Python
@@ -147,7 +150,7 @@ export function Console() {
         <span className="flex1" />
         <div className="menu-anchor">
           <button className="btn sm ghost" onClick={() => setExamples(!examples)}>
-            <BookOpen size={13} /> Examples
+            <BookOpen size={13} /> {t("dlg.console.examples")}
           </button>
           {examples && (
             <div className="menu" style={{ bottom: 34, top: "auto" }}>
@@ -160,22 +163,22 @@ export function Console() {
                     setExamples(false);
                   }}
                 >
-                  <span>{e.title}</span>
+                  <span>{t(e.titleKey)}</span>
                 </button>
               ))}
             </div>
           )}
         </div>
-        <button className="icon-btn" title="Clear output" onClick={() => st().set("log", [])}>
+        <button className="icon-btn" title={t("dlg.console.clear")} onClick={() => st().set("log", [])}>
           <Eraser size={14} />
         </button>
-        <button className="icon-btn" title="Close (Ctrl+`)" onClick={() => st().set("consoleOpen", false)}>
+        <button className="icon-btn" title={t("dlg.console.close")} onClick={() => st().set("consoleOpen", false)}>
           <X size={14} />
         </button>
       </div>
       <div className="console-body">
         <div className="console-out mono selectable" ref={out}>
-          {log.length === 0 && <div className="muted">Output from scripts and the engine appears here.</div>}
+          {log.length === 0 && <div className="muted">{t("dlg.console.empty")}</div>}
           {log.map((l, i) => (
             <div key={i} className={`log-${l.kind}`}>
               {l.text}
@@ -186,7 +189,7 @@ export function Console() {
           <textarea
             className="mono"
             value={code}
-            aria-label="Script console input"
+            aria-label={t("dlg.console.input")}
             spellCheck={false}
             onChange={(e) => setCode(e.target.value)}
             onKeyDown={(e) => {
@@ -196,11 +199,11 @@ export function Console() {
               }
               if (e.key === "Tab") {
                 e.preventDefault();
-                const t = e.currentTarget;
-                const p = t.selectionStart;
+                const ta = e.currentTarget;
+                const p = ta.selectionStart;
                 const indent = lang === "py" ? "    " : "  ";
-                setCode(code.slice(0, p) + indent + code.slice(t.selectionEnd));
-                requestAnimationFrame(() => t.setSelectionRange(p + indent.length, p + indent.length));
+                setCode(code.slice(0, p) + indent + code.slice(ta.selectionEnd));
+                requestAnimationFrame(() => ta.setSelectionRange(p + indent.length, p + indent.length));
               }
             }}
           />
@@ -215,11 +218,11 @@ export function Console() {
                 }
               }}
             >
-              <Square size={12} /> Stop
+              <Square size={12} /> {t("dlg.stop")}
             </button>
           ) : (
             <button className="btn primary sm run-btn" onClick={run} disabled={busy || (lang === "py" && python === null)}>
-              <Play size={13} /> Run
+              <Play size={13} /> {t("dlg.console.run")}
             </button>
           )}
         </div>

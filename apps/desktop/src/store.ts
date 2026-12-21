@@ -5,6 +5,7 @@ import type { DebugSnapshot } from "./debug";
 import { desktop, getBackend, Session, type OpenSource, type PluginInfo, type RecentFile } from "./engine/client";
 import { memory, type DiffReport } from "./engine/memory";
 import { pickFile } from "./files";
+import { t } from "./i18n";
 import { runScript } from "./scripting";
 import type { AnalysisStats, Annotations, BinaryInfo, FunctionSummary, InsnPatch, Instruction, SearchKind } from "./engine/types";
 
@@ -247,8 +248,7 @@ export const useStore = create<State>((set, get) => ({
         revision: get().revision + 1,
       });
       get().print(
-        `${info.file_name}: ${info.format.toUpperCase()} ${info.arch} — ${stats.functions} functions, ${stats.instructions} instructions, ${stats.strings} strings` +
-          (stats.millis ? ` in ${stats.millis} ms` : ""),
+        t(stats.millis ? "print.openedMs" : "print.opened", { file: info.file_name, format: info.format.toUpperCase(), arch: info.arch, functions: stats.functions, instructions: stats.instructions, strings: stats.strings, ms: stats.millis ?? 0 }),
         "info",
       );
       set({ undoDepth: await session.history() });
@@ -275,7 +275,7 @@ export const useStore = create<State>((set, get) => ({
         set({ rawOpen: { path: src.path, name } });
         return;
       }
-      get().toast(`Could not open ${name}: ${message}`, "error");
+      get().toast(t("toast.openFail", { name, message }), "error");
     }
   },
 
@@ -283,7 +283,7 @@ export const useStore = create<State>((set, get) => ({
     const { session, functions, annotations } = get();
     const f = functions.filter((x) => x.address <= va).sort((a, b) => b.address - a.address)[0];
     if (!session || !f || va >= f.address + Math.max(f.size, 1)) {
-      get().toast("Put the cursor inside a function first", "error");
+      get().toast(t("toast.cursorInFn"), "error");
       return;
     }
     let initial = annotations.protos?.[String(f.address)] ?? "";
@@ -299,7 +299,7 @@ export const useStore = create<State>((set, get) => ({
     const src = await pickFile();
     if (!src) return;
     if (src.kind !== "path") {
-      get().toast("Firmware and raw images are opened by the desktop app.", "error");
+      get().toast(t("toast.rawDesktop"), "error");
       return;
     }
     set({ rawOpen: { path: src.path, name: src.path.split(/[\\/]/).pop() ?? src.path } });
@@ -378,7 +378,7 @@ export const useStore = create<State>((set, get) => ({
       if (op === "undefine") reanalyzed = await session.undefine(va);
       else if (op === "code") await session.makeCode(va);
       else if (op === "string") await session.makeString(va);
-      else get().toast(`Defined ${await session.cycleData(va)}`, "info");
+      else get().toast(t("toast.defined", { what: await session.cycleData(va) }), "info");
       await get().afterEdit(reanalyzed);
     } catch (e) {
       get().toast(e instanceof Error ? e.message : String(e), "error");
@@ -391,7 +391,7 @@ export const useStore = create<State>((set, get) => ({
     try {
       await session.patchInstruction(va, op);
       await get().afterEdit(false);
-      get().toast(op === "nop" ? "Instruction replaced with NOPs" : op === "invert" ? "Condition inverted" : "Jump made unconditional", "success");
+      get().toast(t(op === "nop" ? "toast.patch.nop" : op === "invert" ? "toast.patch.invert" : "toast.patch.uncond"), "success");
     } catch (e) {
       get().toast(e instanceof Error ? e.message : String(e), "error");
     }
@@ -401,18 +401,18 @@ export const useStore = create<State>((set, get) => ({
     const { session } = get();
     if (!session) return;
     const r = await session.undo();
-    if (r == null) return get().toast("Nothing to undo");
+    if (r == null) return get().toast(t("toast.nothingUndo"));
     await get().afterEdit(r);
-    get().toast("Undone", "info");
+    get().toast(t("toast.undone"), "info");
   },
 
   async redo() {
     const { session } = get();
     if (!session) return;
     const r = await session.redo();
-    if (r == null) return get().toast("Nothing to redo");
+    if (r == null) return get().toast(t("toast.nothingRedo"));
     await get().afterEdit(r);
-    get().toast("Redone", "info");
+    get().toast(t("toast.redone"), "info");
   },
 
   async afterEdit(reanalyzed) {
@@ -469,7 +469,7 @@ export const useStore = create<State>((set, get) => ({
     if (!desktop || !session) return;
     const s = await desktop.ai.get();
     if (!s.endpoint) {
-      get().toast("The assistant is off — set it up first", "info");
+      get().toast(t("toast.aiOff"), "info");
       set({ aiSettingsOpen: true });
       return;
     }
@@ -479,7 +479,7 @@ export const useStore = create<State>((set, get) => ({
       .sort((a, b) => b.xrefs - a.xrefs || b.instructions - a.instructions)
       .slice(0, 100);
     if (candidates.length === 0) {
-      get().toast("Every function already has a name, or is too small to ask about", "info");
+      get().toast(t("toast.noNameCandidates"), "info");
       return;
     }
     set({
@@ -559,7 +559,7 @@ export const useStore = create<State>((set, get) => ({
     if (!session || !b) return;
     const items = b.items.filter((it) => it.picked && it.status === "done" && /^[A-Za-z_.$@?][\w.$@?:<>~-]*$/.test(it.suggestion)).map((it) => ({ va: it.va, text: it.suggestion }));
     if (items.length === 0) {
-      get().toast("Nothing is selected", "info");
+      get().toast(t("toast.nothingSelected"), "info");
       return;
     }
     const { memory } = await import("./engine/memory");
@@ -567,7 +567,7 @@ export const useStore = create<State>((set, get) => ({
     set({ batchName: null });
     await get().afterEdit(false);
     set({ functions: await session.functions() });
-    get().toast(`Renamed ${n} function${n === 1 ? "" : "s"}. Ctrl+Z undoes it.`, "success");
+    get().toast(t("toast.renamed", { count: n }), "success");
   },
 
   async compareWith() {
@@ -592,7 +592,7 @@ export const useStore = create<State>((set, get) => ({
     } catch (e) {
       set({ loading: null });
       other?.close().catch(() => {});
-      get().toast(`Compare failed: ${e instanceof Error ? e.message : String(e)}`, "error");
+      get().toast(t("toast.compareFail", { message: e instanceof Error ? e.message : String(e) }), "error");
     }
   },
 
@@ -610,10 +610,10 @@ export const useStore = create<State>((set, get) => ({
     const title = titles[task];
     try {
       const f = await session.functionAt(cursor);
-      if (!f) return get().toast("Put the cursor inside a function first", "error");
+      if (!f) return get().toast(t("toast.cursorInFn"), "error");
       const s = await desktop.ai.get();
       if (!s.endpoint) {
-        get().toast("The assistant is off — set it up first", "info");
+        get().toast(t("toast.aiOff"), "info");
         set({ aiSettingsOpen: true });
         return;
       }
@@ -672,7 +672,7 @@ export const useStore = create<State>((set, get) => ({
       }
       const out = await runScript(r.code, (...a: unknown[]) => get().print(a.map((v) => (typeof v === "string" ? v : JSON.stringify(v))).join(" ")));
       if (out !== undefined) get().print(typeof out === "string" ? out : JSON.stringify(out));
-      get().print(`done in ${Math.round(performance.now() - t0)} ms`, "info");
+      get().print(t("print.done", { ms: Math.round(performance.now() - t0) }), "info");
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (!/cancelled/i.test(msg)) get().print(`${title}: ${msg}`, "error");
@@ -691,7 +691,7 @@ export const useStore = create<State>((set, get) => ({
       for (const p of list) {
         try {
           const r = await desktop.plugins.hook(p.id, event, data);
-          get().print(`› ${r.name}: on ${event}`, "info");
+          get().print(t("print.hookOn", { name: r.name, event }), "info");
           if (r.language === "py") await desktop.python.run(r.code, session.handle, get().cursor ?? 0);
           else {
             const out = await runScript(r.code, (...a: unknown[]) => get().print(a.map((v) => (typeof v === "string" ? v : JSON.stringify(v))).join(" ")));
@@ -702,7 +702,7 @@ export const useStore = create<State>((set, get) => ({
           const n = (hookFails.get(p.id) ?? 0) + 1;
           hookFails.set(p.id, n);
           const msg = (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
-          get().print(`${p.name}, on ${event}: ${msg}${n >= 3 ? " (switched off until the app restarts)" : ""}`, "error");
+          get().print(t(n >= 3 ? "print.hookFailOff" : "print.hookFail", { name: p.name, event, message: msg }), "error");
         }
       }
     } finally {
@@ -722,7 +722,7 @@ export const useStore = create<State>((set, get) => ({
       await session.makeFunction(va);
       const [functions, stats] = await Promise.all([session.functions(), session.stats()]);
       set({ functions, stats, annotations: await persist(session, info), revision: get().revision + 1 });
-      get().toast(`Function created at ${hex(va)}`, "success");
+      get().toast(t("toast.fnCreated", { address: hex(va) }), "success");
     } catch (e) {
       get().toast(e instanceof Error ? e.message : String(e), "error");
     }
@@ -773,7 +773,7 @@ export const useStore = create<State>((set, get) => ({
     if (!session || !info) return;
     await session.revertPatches();
     set({ annotations: await persist(session, info), revision: get().revision + 1 });
-    get().toast("All patches reverted", "success");
+    get().toast(t("toast.patchesReverted"), "success");
   },
 
   async loadPdb(src) {
@@ -814,7 +814,7 @@ export const useStore = create<State>((set, get) => ({
       set({ functions, stats, loading: null, revision: get().revision + 1 });
       const text = `PDB ${r.guid}: ${r.names} names, ${r.functions} functions, ${r.types} types${r.matched ? "" : " (GUID mismatch)"}`;
       get().print(text, "info");
-      get().toast(`Loaded symbols: ${r.names} names${r.types ? `, ${r.types} types` : ""}`, "success");
+      get().toast(r.types ? t("toast.symbolsLoadedTypes", { names: r.names, types: r.types }) : t("toast.symbolsLoaded", { names: r.names }), "success");
     } catch (e) {
       set({ loading: null });
       get().toast(e instanceof Error ? e.message : String(e), "error");
@@ -843,8 +843,8 @@ export const useStore = create<State>((set, get) => ({
         r = await session.loadSvdBytes(await file.arrayBuffer());
       }
       set({ revision: get().revision + 1 });
-      get().print(`SVD ${r.device}: ${r.peripherals} peripherals, ${r.registers} registers`, "info");
-      get().toast(`Loaded ${r.peripherals} peripherals and ${r.registers} registers`, "success");
+      get().print(t("print.svd", { device: r.device, peripherals: r.peripherals, registers: r.registers }), "info");
+      get().toast(t("toast.svdLoaded", { peripherals: r.peripherals, registers: r.registers }), "success");
     } catch (e) {
       get().toast(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(e), "error");
     }
@@ -864,8 +864,16 @@ export const useStore = create<State>((set, get) => ({
     try {
       const r = /\.sig$/i.test(file.name) ? await session.applySig(await file.arrayBuffer()) : await session.applyPat(await file.text());
       await get().afterEdit(false);
-      get().print(`Signatures${r.library ? ` (${r.library})` : ""}: ${r.matched} of ${r.signatures} matched${r.names.length ? " — " + r.names.slice(0, 12).map((n) => n[1]).join(", ") + (r.names.length > 12 ? ", …" : "") : ""}`, "info");
-      get().toast(r.matched ? `Recognised ${r.matched} library function${r.matched === 1 ? "" : "s"}` : "No function matched these signatures", r.matched ? "success" : "info");
+      get().print(
+        t("print.sigs", {
+          library: r.library ? ` (${r.library})` : "",
+          matched: r.matched,
+          total: r.signatures,
+          names: r.names.length ? " — " + r.names.slice(0, 12).map((n) => n[1]).join(", ") + (r.names.length > 12 ? ", …" : "") : "",
+        }),
+        "info",
+      );
+      get().toast(r.matched ? t("toast.sigRecognised", { count: r.matched }) : t("toast.sigNone"), r.matched ? "success" : "info");
     } catch (e) {
       get().toast(e instanceof Error ? e.message : String(e), "error");
     }
@@ -877,7 +885,7 @@ export const useStore = create<State>((set, get) => ({
     const text = await session.makePat(false);
     const count = text.split("\n").filter((l) => l && l !== "---").length;
     if (!count) {
-      get().toast("No named functions to make signatures from — load symbols first", "info");
+      get().toast(t("toast.noSigSource"), "info");
       return;
     }
     await saveText(`${info.file_name}.pat`, text, [{ name: "FLAIR pattern file", extensions: ["pat"] }]);
@@ -914,7 +922,7 @@ export const useStore = create<State>((set, get) => ({
     if (!session || !info) return;
     const todo = functions.filter((f) => !f.is_import_thunk && f.size > 0);
     if (todo.length === 0) return;
-    get().toast(`Writing pseudocode for ${todo.length} functions…`, "info");
+    get().toast(t("toast.pseudoWriting", { count: todo.length }), "info");
     const parts = [`// Pseudocode of ${info.file_name}, written by Terrako ${__APP_VERSION__}.`, "// Lifted pseudocode: verify against the listing.", ""];
     let failed = 0;
     for (let i = 0; i < todo.length; i++) {
@@ -944,7 +952,7 @@ export const useStore = create<State>((set, get) => ({
       const path = await desktop.saveDialog(name, [{ name: "All files", extensions: ["*"] }]);
       if (!path) return;
       await session.exportPatched(path);
-      get().toast(`Saved ${path}`, "success");
+      get().toast(t("toast.saved", { path }), "success");
     } else {
       const bytes = await session.exportPatched(null);
       if (bytes) download(name, new Blob([bytes as BlobPart]));
@@ -992,7 +1000,7 @@ async function saveText(name: string, text: string, filters: { name: string; ext
     const path = await desktop.saveDialog(name, filters);
     if (!path) return;
     await desktop.writeText(path, text);
-    useStore.getState().toast(`Saved ${path}`, "success");
+    useStore.getState().toast(t("toast.saved", { path }), "success");
   } else {
     download(name, new Blob([text], { type: "text/plain" }));
   }

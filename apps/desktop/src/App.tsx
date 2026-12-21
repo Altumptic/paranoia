@@ -20,6 +20,7 @@ import { Workspace } from "./components/Workspace";
 import { desktop } from "./engine/client";
 import { debug } from "./debug";
 import { fromFile, pickFile } from "./files";
+import { t, useT } from "./i18n";
 import { useStore } from "./store";
 
 /** The plugin command bound to this key press, if any: `[plugin id, command id]`. */
@@ -33,6 +34,7 @@ function pluginHotkey(e: KeyboardEvent, list: { id: string; commands: { id: stri
 }
 
 export function App() {
+  const tr = useT();
   const session = useStore((s) => s.session);
   const loading = useStore((s) => s.loading);
   const [dragging, setDragging] = useState(false);
@@ -45,7 +47,7 @@ export function App() {
     const offRestart = desktop.onEngineRestarted(() => {
       // Sessions lived in the engine process; return to the start screen cleanly.
       useStore.setState({ session: null, info: null, stats: null, functions: [], cursor: null, loading: null });
-      useStore.getState().toast("The analysis engine restarted after an internal error. Please reopen the file.", "error");
+      useStore.getState().toast(t("app.engineRestarted"), "error");
     });
     return () => {
       offOpen();
@@ -180,7 +182,7 @@ export function App() {
       {session ? <Workspace /> : <Welcome />}
       {loading && (
         <div className="loading-veil">
-          <div className="loading-card" role="status" aria-live="polite">
+          <div className="loading-card" role="status" aria-live="polite" aria-label={tr("common.loading")}>
             <div className="loading-orbit">
               <div className="spinner big" />
             </div>
@@ -193,8 +195,8 @@ export function App() {
         <div className="drop-veil">
           <div className="drop-card">
             <div className="drop-ring" />
-            <div>Drop to analyze</div>
-            <small>PE · ELF · Mach-O — processed locally, never uploaded</small>
+            <div>{tr("app.drop")}</div>
+            <small>{tr("app.drop.sub")}</small>
           </div>
         </div>
       )}

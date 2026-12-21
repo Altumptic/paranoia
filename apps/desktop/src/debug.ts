@@ -1,6 +1,7 @@
 // Debugger client: talks to the native engine's `debug` op and keeps the UI in sync.
 
 import { desktop } from "./engine/client";
+import { t } from "./i18n";
 import { useStore } from "./store";
 
 export interface DebugSnapshot {
@@ -18,7 +19,7 @@ export interface DebugSnapshot {
 
 async function dbg<T>(method: string, args?: Record<string, unknown>): Promise<T> {
   const s = useStore.getState().session;
-  if (!desktop || !s) throw new Error("The debugger is available in the desktop app");
+  if (!desktop || !s) throw new Error(t("dbg.desktopOnly"));
   return (await desktop.engine({ op: "debug", method, handle: s.handle, args: args ?? null })) as T;
 }
 
@@ -34,7 +35,7 @@ function startPolling() {
       const prev = st.debug;
       useStore.setState({ debug: snap });
       if (snap.state === "paused" && (prev?.state !== "paused" || prev?.pc_runtime !== snap.pc_runtime)) {
-        st.print(`⏸ ${snap.reason} at ${snap.pc != null ? "0x" + snap.pc.toString(16).toUpperCase() : "0x" + snap.pc_runtime.toString(16).toUpperCase() + " (outside the image)"}`, "info");
+        st.print(snap.pc != null ? t("dbg.pausedAt", { reason: snap.reason, addr: "0x" + snap.pc.toString(16).toUpperCase() }) : t("dbg.pausedOutside", { reason: snap.reason, addr: "0x" + snap.pc_runtime.toString(16).toUpperCase() }), "info");
         if (snap.pc != null) st.goto(snap.pc, { tab: st.centerTab === "graph" ? "graph" : "disasm" });
       }
       if (snap.state === "exited" || snap.state === "idle") {
@@ -79,8 +80,8 @@ export const debug = {
     // The confirmation is a native dialog shown by the main process before the program starts.
     try {
       await dbg("start", { breakpoints: [...st.breakpoints], break_on_entry: true });
-      useStore.setState({ debug: { state: "running", reason: "Starting…", pc: null, pc_runtime: 0, base: 0, regs: [], stack: [], breakpoints: [], log: [], exit_code: null }, debugOpen: true });
-      st.print(`▶ Debugging ${st.info?.file_name}`, "info");
+      useStore.setState({ debug: { state: "running", reason: t("dbg.starting"), pc: null, pc_runtime: 0, base: 0, regs: [], stack: [], breakpoints: [], log: [], exit_code: null }, debugOpen: true });
+      st.print(t("dbg.debugging", { name: st.info?.file_name ?? "" }), "info");
       startPolling();
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -93,8 +94,8 @@ export const debug = {
     const st = useStore.getState();
     try {
       await dbg("connect", { host, port, ...(base != null ? { base } : {}), breakpoints: [...st.breakpoints], break_on_entry: true });
-      useStore.setState({ debug: { state: "running", reason: "Connecting…", pc: null, pc_runtime: 0, base: 0, regs: [], stack: [], breakpoints: [], log: [], exit_code: null }, debugOpen: true });
-      st.print(`▶ Connected to the GDB server at ${host}:${port}`, "info");
+      useStore.setState({ debug: { state: "running", reason: t("dbg.connecting"), pc: null, pc_runtime: 0, base: 0, regs: [], stack: [], breakpoints: [], log: [], exit_code: null }, debugOpen: true });
+      st.print(t("dbg.connected", { host, port: String(port) }), "info");
       startPolling();
     } catch (e) {
       const msg = (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");

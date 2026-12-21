@@ -7,6 +7,7 @@ import "@fontsource-variable/source-serif-4";
 import "./styles/app.css";
 import "./styles/layout.css";
 import "./styles/views.css";
+import "./styles/dialogs.css";
 
 import { App } from "./App";
 import { desktop, isDesktop } from "./engine/client";

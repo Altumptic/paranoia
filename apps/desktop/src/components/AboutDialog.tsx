@@ -2,19 +2,21 @@ import { useEffect, useRef, useState } from "react";
 
 import { CREDITS, DESCRIPTION, LINKS, NAME_NOTE, REPORT_EMAIL, STANDARDS } from "../about";
 import { desktop } from "../engine/client";
+import { useT, type Key } from "../i18n";
 import { useStore } from "../store";
 import { AppIcon } from "./Logo";
 import { useModal } from "./useModal";
 
 type Tab = "about" | "standards" | "credits";
-const TABS: { id: Tab; label: string }[] = [
-  { id: "about", label: "About" },
-  { id: "standards", label: "Standards" },
-  { id: "credits", label: "Credits" },
+const TABS: { id: Tab; label: Key }[] = [
+  { id: "about", label: "about.tab.about" },
+  { id: "standards", label: "about.tab.standards" },
+  { id: "credits", label: "about.tab.credits" },
 ];
 
 /** Help → About: what the program is, what runs where, the standards it is measured against, and who made what. */
 export function AboutDialog() {
+  const t = useT();
   const open = useStore((s) => s.aboutOpen);
   const [electron, setElectron] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("about");
@@ -42,16 +44,16 @@ export function AboutDialog() {
   );
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div ref={ref} className="modal about" role="dialog" aria-modal="true" aria-label="About Terrako" onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={ref} className="modal about" role="dialog" aria-modal="true" aria-label={t("m.about")} onMouseDown={(e) => e.stopPropagation()}>
         <AppIcon size={72} />
         <h2 className="about-name">
           Terrako
         </h2>
-        <div className="about-version mono">Version {__APP_VERSION__} · Early release</div>
-        <div className="about-tabs" role="tablist">
-          {TABS.map((t) => (
-            <button key={t.id} role="tab" aria-selected={tab === t.id} className={`about-tab${tab === t.id ? " on" : ""}`} onClick={() => setTab(t.id)}>
-              {t.label}
+        <div className="about-version mono">{t("about.version", { version: __APP_VERSION__ })} · {t("about.early")}</div>
+        <div className="about-tabs" role="tablist" aria-label={t("about.tabs")}>
+          {TABS.map((tb) => (
+            <button key={tb.id} role="tab" aria-selected={tab === tb.id} className={`about-tab${tab === tb.id ? " on" : ""}`} onClick={() => setTab(tb.id)}>
+              {t(tb.label)}
             </button>
           ))}
         </div>
@@ -60,40 +62,42 @@ export function AboutDialog() {
             <p className="about-text">{DESCRIPTION}</p>
             <p className="about-text muted small">{NAME_NOTE}</p>
             <dl className="about-kv">
-              <dt>Engine</dt>
-              <dd>{desktop ? "native (Rust)" : "WebAssembly in this browser"}</dd>
+              <dt>{t("about.engine")}</dt>
+              <dd>{desktop ? t("about.engine.native") : t("about.engine.wasm")}</dd>
               {electron && (
                 <>
-                  <dt>Electron</dt>
+                  <dt>
+                    <code>Electron</code>
+                  </dt>
                   <dd className="mono">{electron}</dd>
                 </>
               )}
-              <dt>Network</dt>
-              <dd>none by default, no telemetry. Only when you ask: Help → Check for updates (GitHub) and the AI assistant (the server you set)</dd>
-              <dt>Licence</dt>
+              <dt>{t("about.network")}</dt>
+              <dd>{t("about.network.text")}</dd>
+              <dt>{t("about.licence")}</dt>
               <dd>Apache-2.0</dd>
-              <dt>Documentation</dt>
+              <dt>{t("about.docs")}</dt>
               <dd>
-                {link(LINKS.docs, "docs")} · {link(LINKS.architecture, "architecture")} · {link(LINKS.verification, "how it is verified")}
+                {link(LINKS.docs, t("about.link.docs"))} · {link(LINKS.architecture, t("about.link.architecture"))} · {link(LINKS.verification, t("about.link.verification"))}
               </dd>
-              <dt>Reports</dt>
+              <dt>{t("about.reports")}</dt>
               <dd>
-                Vulnerabilities, corrections, fake copies: <span className="mono">{REPORT_EMAIL}</span> ({link(LINKS.security, "policy and PGP key")}). Bugs: {link(LINKS.issues, "GitHub issues")}. No usage data is collected, so there is nothing else to send.
+                {t("about.reports.text1")} <span className="mono">{REPORT_EMAIL}</span> ({link(LINKS.security, t("about.link.policy"))}). {t("about.reports.text2")} {link(LINKS.issues, "GitHub Issues")}. {t("about.reports.text3")}
               </dd>
-              <dt>Privacy</dt>
+              <dt>{t("about.privacy")}</dt>
               <dd>
-                {link(LINKS.privacy, "what is stored and what is not")} · {link(LINKS.verify, "verify a download")}
+                {link(LINKS.privacy, t("about.link.privacy"))} · {link(LINKS.verify, t("about.link.verify"))}
               </dd>
-              <dt>Project</dt>
+              <dt>{t("about.project")}</dt>
               <dd>
-                {link(LINKS.repo, "github.com/Altumptic/Terrako")} · {link(LINKS.changelog, "changes")} · {link(LINKS.roadmap, "roadmap")}
+                {link(LINKS.repo, "github.com/Altumptic/Terrako")} · {link(LINKS.changelog, t("about.link.changes"))} · {link(LINKS.roadmap, t("about.link.roadmap"))}
               </dd>
             </dl>
           </div>
         )}
         {tab === "standards" && (
           <div className="about-pane">
-            <p className="muted small">A self-assessment, not a certification. Details: {link(LINKS.standards, "STANDARDS.md")}, {link(LINKS.psb, "PSB.md")} and the {link(LINKS.altumptic, "Altumptic standard")}.</p>
+            <p className="muted small">{t("about.standards.note")} {link(LINKS.standards, "STANDARDS.md")}, {link(LINKS.psb, "PSB.md")}, {link(LINKS.altumptic, t("about.link.altumptic"))}.</p>
             <ul className="about-list">
               {STANDARDS.map((s) => (
                 <li key={s.name}>
@@ -121,9 +125,9 @@ export function AboutDialog() {
           </div>
         )}
         <div className="modal-actions">
-          <span className="muted small">Esc to close</span>
+          <span className="muted small">{t("about.escClose")}</span>
           <button className="btn sm primary" onClick={close}>
-            OK
+            {t("common.ok")}
           </button>
         </div>
       </div>

@@ -1,225 +1,220 @@
-import {
-  ArrowLeft,
-  ArrowRight,
-  Binary,
-  Bookmark,
-  Box,
-  FileText,
-  Network,
-  Bug,
-  Shapes,
-  Tags,
-  Terminal,
-  Braces,
-  Code2,
-  FileOutput,
-  GitBranch,
-  Import,
-  LayoutDashboard,
-  PanelLeft,
-  PanelRight,
-  Quote,
-  Search,
-} from "lucide-react";
-import { Group, Panel, Separator, useDefaultLayout, type LayoutStorage } from "react-resizable-panels";
+import { ArrowLeft, ArrowRight, Search } from "lucide-react";
+import { useRef } from "react";
 
-import { isDesktop } from "../engine/client";
-import { archLabel, fmtAddr, formatLabel, useStore, type CenterTab, type SidebarTab } from "../store";
+import { useT, type Key } from "../i18n";
+import { withKeys } from "../shortcuts";
+import { archLabel, fmtAddr, formatLabel, useStore, type CenterTab } from "../store";
+import { useFacts, type Facts } from "../useFacts";
+import { Console } from "./Console";
+import { DebugPanel } from "./DebugPanel";
 import { Inspector } from "./Inspector";
-import { Mark } from "./Logo";
+import { AppIcon } from "./Logo";
+import { SettingsMenu } from "./MenuBar";
+import { NavBand } from "./NavBand";
+import { useAboutSentence } from "./overview/AboutHeading";
 import { Sidebar } from "./Sidebar";
-import { StatusBar } from "./StatusBar";
-import { ThemeToggle } from "./ThemeToggle";
+import { CallsView } from "./views/CallsView";
 import { DisassemblyView } from "./views/DisassemblyView";
 import { GraphView } from "./views/GraphView";
 import { HexView } from "./views/HexView";
-import { PseudocodeView } from "./views/PseudocodeView";
-import { CallsView } from "./views/CallsView";
-import { NavBand } from "./NavBand";
-import { Console } from "./Console";
-import { DebugPanel } from "./DebugPanel";
-import { MenuBar } from "./MenuBar";
 import { OverviewView } from "./views/OverviewView";
+import { PseudocodeView } from "./views/PseudocodeView";
 
-const SIDEBAR: { id: SidebarTab; icon: typeof Box; label: string }[] = [
-  { id: "functions", icon: Braces, label: "Functions" },
-  { id: "names", icon: Tags, label: "Names" },
-  { id: "imports", icon: Import, label: "Imports" },
-  { id: "exports", icon: FileOutput, label: "Exports" },
-  { id: "strings", icon: Quote, label: "Strings" },
-  { id: "sections", icon: Box, label: "Sections" },
-  { id: "symbols", icon: Code2, label: "Symbols" },
-  { id: "types", icon: Shapes, label: "Local types" },
-  { id: "bookmarks", icon: Bookmark, label: "Bookmarks" },
+const TABS: { id: CenterTab; label: Key; key: string }[] = [
+  { id: "overview", label: "tab.about", key: "1" },
+  { id: "disasm", label: "tab.code", key: "2" },
+  { id: "graph", label: "tab.graph", key: "3" },
+  { id: "pseudo", label: "tab.pseudo", key: "4" },
+  { id: "calls", label: "tab.calls", key: "5" },
+  { id: "hex", label: "tab.bytes", key: "6" },
 ];
-
-const TABS: { id: CenterTab; icon: typeof Box; label: string; key: string }[] = [
-  { id: "overview", icon: LayoutDashboard, label: "Overview", key: "1" },
-  { id: "disasm", icon: Code2, label: "Disassembly", key: "2" },
-  { id: "graph", icon: GitBranch, label: "Graph", key: "3" },
-  { id: "pseudo", icon: FileText, label: "Pseudocode", key: "4" },
-  { id: "calls", icon: Network, label: "Calls", key: "5" },
-  { id: "hex", icon: Binary, label: "Hex", key: "6" },
-];
-
-/** Panel sizes are remembered per combination of visible panels. Storage can be unavailable
- *  (private windows, blocked site data), in which case the layout just isn't remembered. */
-const layoutStorage: LayoutStorage = {
-  getItem: (key) => {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  setItem: (key, value) => {
-    try {
-      localStorage.setItem(key, value);
-    } catch {
-      /* not remembered */
-    }
-  },
-};
 
 export function Workspace() {
-  const info = useStore((s) => s.info)!;
-  const st = useStore();
-  const layout = useDefaultLayout({
-    id: "paranoia.layout",
-    panelIds: [...(st.sidebarOpen ? ["sidebar"] : []), "center", ...(st.inspectorOpen ? ["inspector"] : [])],
-    storage: layoutStorage,
-  });
-
+  const facts = useFacts();
+  const sidebarOpen = useStore((s) => s.sidebarOpen);
+  const inspectorOpen = useStore((s) => s.inspectorOpen);
   return (
     <div className="workspace">
-      <header className="topbar">
-        <button className="mark-btn" onClick={() => st.set("centerTab", "overview")} title="Terrako — overview" aria-label="Terrako overview">
-          <Mark size={20} />
-        </button>
-        <MenuBar />
-
-        <div className="topbar-center">
-          <button className="icon-btn" disabled={st.historyIndex <= 0} onClick={st.back} title="Back (Esc / Alt+←)">
-            <ArrowLeft size={15} />
-          </button>
-          <button className="icon-btn" disabled={st.historyIndex >= st.history.length - 1} onClick={st.forward} title="Forward (Alt+→)">
-            <ArrowRight size={15} />
-          </button>
-          <button className="command-center" onClick={() => st.set("paletteOpen", true)} title={`${st.path ?? info.file_name}
-Go to address, function or string (Ctrl K)`}>
-            <Search size={13} />
-            <span className={`fmt fmt-${info.format}`}>{formatLabel(info.format)}</span>
-            <span className="cc-name">{info.file_name}</span>
-            <span className="cc-arch">
-              {archLabel(info.arch)} · {info.bits}-bit
-            </span>
-            <span className="kbd">Ctrl K</span>
-          </button>
-        </div>
-
-        <div className="topbar-right">
-          {isDesktop && (
-            <button className={`icon-btn ${st.debugOpen ? "active" : ""}`} aria-pressed={st.debugOpen} aria-label="Debugger" onClick={() => st.set("debugOpen", !st.debugOpen)} title="Debugger (F9 to start)">
-              <Bug size={15} />
-            </button>
-          )}
-          <button className={`icon-btn ${st.consoleOpen ? "active" : ""}`} aria-pressed={st.consoleOpen} aria-label="Console" onClick={() => st.set("consoleOpen", !st.consoleOpen)} title="Console (Ctrl+`)">
-            <Terminal size={15} />
-          </button>
-          <ThemeToggle />
-          <span className="tb-divider" />
-          <button className={`icon-btn ${st.sidebarOpen ? "active" : ""}`} aria-pressed={st.sidebarOpen} aria-label="Sidebar" onClick={() => st.set("sidebarOpen", !st.sidebarOpen)} title="Toggle sidebar (Ctrl+B)">
-            <PanelLeft size={15} />
-          </button>
-          <button
-            className={`icon-btn ${st.inspectorOpen ? "active" : ""}`}
-            aria-pressed={st.inspectorOpen}
-            aria-label="Inspector"
-            onClick={() => st.set("inspectorOpen", !st.inspectorOpen)}
-            title="Toggle inspector (Ctrl+J)"
-          >
-            <PanelRight size={15} />
-          </button>
-        </div>
-      </header>
-
-      <div className="workspace-body">
-        <nav className="activity">
-          {SIDEBAR.map((t) => (
-            <button
-              key={t.id}
-              className={`activity-btn ${st.sidebarOpen && st.sidebarTab === t.id ? "active" : ""}`}
-              aria-pressed={st.sidebarOpen && st.sidebarTab === t.id}
-              aria-label={t.label}
-              title={t.label}
-              onClick={() => {
-                if (st.sidebarOpen && st.sidebarTab === t.id) st.set("sidebarOpen", false);
-                else {
-                  st.set("sidebarTab", t.id);
-                  st.set("sidebarOpen", true);
-                }
-              }}
-            >
-              <t.icon size={18} />
-            </button>
-          ))}
-        </nav>
-
-        <Group orientation="horizontal" defaultLayout={layout.defaultLayout} onLayoutChanged={layout.onLayoutChanged} className="panels">
-          {st.sidebarOpen && (
-            <>
-              <Panel id="sidebar" defaultSize="22%" minSize="14%" maxSize="45%" className="panel">
-                <Sidebar />
-              </Panel>
-              <Separator className="resize-h" />
-            </>
-          )}
-          <Panel id="center" minSize="30%" className="panel center">
-            <div className="tabs" role="tablist" aria-label="Views">
-              {TABS.map((t) => (
-                <button
-                  key={t.id}
-                  role="tab"
-                  aria-selected={st.centerTab === t.id}
-                  aria-label={t.label}
-                  className={`tab ${st.centerTab === t.id ? "active" : ""}`}
-                  onClick={() => st.set("centerTab", t.id)}
-                  title={`${t.label} (${t.key})`}
-                >
-                  <t.icon size={14} aria-hidden="true" />
-                  <span className="tab-label">{t.label}</span>
-                </button>
-              ))}
-              <div className="tabs-spacer" />
-              {st.cursor != null && (
-                <span className="tab-cursor mono" title="Current address">
-                  {fmtAddr(st.cursor, info)}
-                </span>
-              )}
-            </div>
-            <NavBand />
-            <div className="view">
-              {st.centerTab === "overview" && <OverviewView />}
-              {st.centerTab === "disasm" && <DisassemblyView />}
-              {st.centerTab === "graph" && <GraphView />}
-              {st.centerTab === "pseudo" && <PseudocodeView />}
-              {st.centerTab === "calls" && <CallsView />}
-              {st.centerTab === "hex" && <HexView />}
-            </div>
-          </Panel>
-          {st.inspectorOpen && (
-            <>
-              <Separator className="resize-h" />
-              <Panel id="inspector" defaultSize="22%" minSize="14%" maxSize="40%" className="panel">
-                <Inspector />
-              </Panel>
-            </>
-          )}
-        </Group>
+      <Header facts={facts} />
+      <div className={`shell ${sidebarOpen ? "" : "no-side"} ${inspectorOpen ? "" : "no-insp"}`}>
+        {sidebarOpen && <Sidebar />}
+        <Stage facts={facts} />
+        {inspectorOpen && <Inspector facts={facts} />}
       </div>
       <DebugPanel />
       <Console />
-      <StatusBar native={isDesktop} />
     </div>
+  );
+}
+
+function Header({ facts }: { facts: Facts }) {
+  const t = useT();
+  const info = useStore((s) => s.info)!;
+  const tab = useStore((s) => s.centerTab);
+  const historyIndex = useStore((s) => s.historyIndex);
+  const historyLength = useStore((s) => s.history.length);
+  const st = useStore.getState;
+
+  const section = facts.addr?.section ?? null;
+  const fnName = facts.fn?.name ?? facts.addr?.name ?? null;
+  const secInfo = section ? info.sections.find((s) => s.name === section || `${s.segment},${s.name}` === section) : undefined;
+
+  return (
+    <header className="topbar">
+      <div className="brand-slot">
+        <button className="brand" onClick={() => st().set("centerTab", "overview")} title={t("header.home")} aria-label={t("header.home")}>
+          <AppIcon size={28} className="brand-mark" />
+          <span className="brand-name">{t("app.name")}</span>
+        </button>
+      </div>
+
+      <div className="crumb-slot">
+        <button className="icon-btn" disabled={historyIndex <= 0} onClick={st().back} title={withKeys(t("header.back"), "Alt+←")} aria-label={t("header.back")}>
+          <ArrowLeft size={15} aria-hidden="true" />
+        </button>
+        <button className="icon-btn" disabled={historyIndex >= historyLength - 1} onClick={st().forward} title={withKeys(t("header.forward"), "Alt+→")} aria-label={t("header.forward")}>
+          <ArrowRight size={15} aria-hidden="true" />
+        </button>
+        <nav aria-label={t("header.breadcrumbs")} className="crumbs-nav">
+          <ol className="crumbs">
+            <li>
+              <button className="crumb" aria-current={tab === "overview" ? "location" : undefined} onClick={() => st().set("centerTab", "overview")}>
+                {info.file_name}
+              </button>
+            </li>
+            {tab !== "overview" && section && (
+              <li>
+                <span className="crumb-sep" aria-hidden="true">
+                  /
+                </span>
+                <button
+                  className="crumb mono-crumb"
+                  disabled={!secInfo?.vaddr}
+                  onClick={() => secInfo?.vaddr && st().goto(secInfo.vaddr, { tab: secInfo.perms.x ? "disasm" : "hex" })}
+                >
+                  {section}
+                </button>
+              </li>
+            )}
+            {tab !== "overview" && fnName && (
+              <li>
+                <span className="crumb-sep" aria-hidden="true">
+                  /
+                </span>
+                <button className="crumb" aria-current="location" onClick={() => facts.fn && st().goto(facts.fn.address)}>
+                  {fnName}
+                </button>
+              </li>
+            )}
+          </ol>
+        </nav>
+      </div>
+
+      <div className="topbar-right">
+        <button className="search-field" onClick={() => st().set("paletteOpen", true)} aria-label={t("header.search.label")} title={`${info.file_name} · ${formatLabel(info.format)} · ${archLabel(info.arch)}`}>
+          <Search size={15} aria-hidden="true" />
+          <span className="search-text">{t("header.search.placeholder")}</span>
+          <span className="kbd">{t("header.search.hint")}</span>
+        </button>
+        <SettingsMenu />
+      </div>
+    </header>
+  );
+}
+
+function Stage({ facts }: { facts: Facts }) {
+  const t = useT();
+  const info = useStore((s) => s.info)!;
+  const tab = useStore((s) => s.centerTab);
+  const cursor = useStore((s) => s.cursor);
+  const list = useRef<HTMLDivElement>(null);
+  const st = useStore.getState;
+
+  // The calls tab is not one of the five main views: it appears while it is open, and stays reachable with 5 and from the menu.
+  const tabs = TABS.filter((x) => x.id !== "calls" || tab === "calls");
+  const { fn, addr } = facts;
+
+  const onTabKey = (e: React.KeyboardEvent) => {
+    const i = tabs.findIndex((x) => x.id === tab);
+    let n = -1;
+    if (e.key === "ArrowRight") n = (i + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") n = (i - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") n = 0;
+    else if (e.key === "End") n = tabs.length - 1;
+    if (n < 0) return;
+    e.preventDefault();
+    st().set("centerTab", tabs[n].id);
+    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('[role="tab"][tabindex="0"]')?.focus());
+  };
+
+  const overview = tab === "overview";
+  const aboutSentence = useAboutSentence();
+  const title = overview ? info.file_name : (fn?.name ?? addr?.name ?? (cursor != null ? fmtAddr(cursor, info) : ""));
+  let sub: string;
+  if (overview) {
+    sub = aboutSentence;
+  } else if (fn) {
+    const calls = fn.xrefs === 0 ? t("fn.calledBy.none") : t("fn.calledBy", { count: fn.xrefs });
+    sub = t("fn.summary", { size: t("fn.size", { count: fn.size }), calls });
+  } else {
+    sub = addr?.executable ? t("fn.outside.code") : t("fn.outside.data");
+  }
+
+  const rename = () => {
+    if (cursor == null) return;
+    const va = fn ? fn.address : cursor;
+    st().set("dialog", { kind: "rename", va, initial: (fn ? fn.name : addr?.name) ?? "" });
+  };
+
+  return (
+    <main className="stage" aria-label={title}>
+      <div className="stage-head">
+        <div className="stage-titles">
+          <h1 className="stage-title">{title}</h1>
+          <p className="stage-sub">{sub}</p>
+        </div>
+        {!overview && (
+          <button className="btn" onClick={rename} disabled={cursor == null} title={withKeys(t("fn.rename"), "N")}>
+            {t("fn.rename")}
+          </button>
+        )}
+      </div>
+
+      <div className="tabbar">
+        <div className="tabs" role="tablist" aria-label={t("tab.label")} ref={list} onKeyDown={onTabKey}>
+          {tabs.map((x) => (
+            <button
+              key={x.id}
+              id={`tab-${x.id}`}
+              role="tab"
+              aria-selected={tab === x.id}
+              aria-controls="stage-panel"
+              tabIndex={tab === x.id ? 0 : -1}
+              className={`tab ${tab === x.id ? "active" : ""}`}
+              onClick={() => st().set("centerTab", x.id)}
+              title={withKeys(t(x.label), x.key)}
+            >
+              {t(x.label)}
+            </button>
+          ))}
+        </div>
+        {cursor != null && !overview && (
+          <span className="tab-cursor mono" title={t("header.cursor")}>
+            {fmtAddr(cursor, info)}
+          </span>
+        )}
+      </div>
+
+      <div className="view" id="stage-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+        {tab === "overview" && <OverviewView heading={false} />}
+        {tab === "disasm" && <DisassemblyView />}
+        {tab === "graph" && <GraphView />}
+        {tab === "pseudo" && <PseudocodeView />}
+        {tab === "calls" && <CallsView />}
+        {tab === "hex" && <HexView />}
+      </div>
+      {/* The address-space map belongs to the byte view; the other screens stay quiet. */}
+      {tab === "hex" && <NavBand />}
+    </main>
   );
 }
