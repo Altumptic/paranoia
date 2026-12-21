@@ -78,7 +78,8 @@ async function openSettingsMenu(win) {
 async function openPreferences(win) {
   await openSettingsMenu(win);
   await js(win, `
-    document.querySelector('.sm-head[data-group="settings"]').click();
+    const head = document.querySelector('.sm-head[data-group="settings"]');
+    if (head.getAttribute("aria-expanded") !== "true") head.click(); // a click on an open group would close it
     await new Promise((r) => setTimeout(r, 300));
     document.querySelector('.sm-items [role="menuitem"]').click();
   `);

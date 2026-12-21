@@ -8,7 +8,7 @@
 // but the remote-debugging port is still served). Checks, in order:
 //   - the window opens and the desktop bridge is there;
 //   - the app's version is the package version and the engine is the one shipped in the package;
-//   - the file given on the command line is analysed: three panels, a function list with entries;
+//   - the file given on the command line is analysed: the list column, the work panel and a function list with rows;
 //   - no uncaught exception or console error on the way.
 // Then it asks the app to close (Browser.close) and waits for it to exit.
 //
@@ -134,15 +134,15 @@ async function main() {
   let state;
   while (Date.now() < deadline) {
     state = await ev(`(() => {
-      const panels = [...document.querySelectorAll('[data-panel]')];
-      const m = document.body.innerText.match(/FUNCTIONS\\s+(\\d[\\d\\s,.]*)/);
-      return { panels: panels.length, hasFile: document.body.innerText.includes(${JSON.stringify(name)}), functions: m ? Number(m[1].replace(/\\D/g, "")) : 0 };
+      // Class names, not labels: the interface language is a preference. The right column is left out, it hides on narrow windows.
+      const panels = document.querySelectorAll('aside.side, main.stage').length;
+      return { panels, hasFile: document.body.innerText.includes(${JSON.stringify(name)}), functions: document.querySelectorAll('.fn-row').length };
     })()`);
-    if (state.panels >= 3 && state.hasFile && state.functions > 0) break;
+    if (state.panels >= 2 && state.hasFile && state.functions > 0) break;
     await sleep(1000);
   }
   console.log(`smoke: panels ${state?.panels}, file shown ${state?.hasFile}, functions ${state?.functions}`);
-  if (!state || state.panels < 3) fail(`expected 3 panels, found ${state?.panels}`);
+  if (!state || state.panels < 2) fail(`expected the list column and the work panel, found ${state?.panels} of 2`);
   if (!state?.hasFile) fail(`the window never showed ${name}`);
   if (!state || state.functions < 1) fail("the function list stayed empty");
 
