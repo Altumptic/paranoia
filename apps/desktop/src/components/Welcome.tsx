@@ -70,8 +70,8 @@ export function Welcome() {
 
       <main className="welcome-inner">
         <section className="hero">
-          <AppIcon size={88} className="hero-whale" />
-          <h1>Paranoia</h1>
+          <AppIcon size={88} className="hero-mark" />
+          <h1>Terrako</h1>
           <p className="tagline">
             {greeting()} What are we taking apart today?
           </p>
@@ -184,7 +184,7 @@ export function Welcome() {
         </section>
 
         <footer className="welcome-foot">
-          <span>Paranoia v{__APP_VERSION__}</span>
+          <span>Terrako v{__APP_VERSION__}</span>
           <span className="dot" aria-hidden="true" />
           <span>Open source · Apache-2.0</span>
           <span className="dot" aria-hidden="true" />

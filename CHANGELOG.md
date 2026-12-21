@@ -4,6 +4,10 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+### Changed
+- On 21 December 2026 the product was renamed Terrako (formerly Paranoia; [note ALT-164](https://altumptic.com/research/phobia-wallet-lemonsees-paranoia-renamed-noro-glinko-terrako)). The product has a new mark: a sun rising over layers of earth, in terracotta orange. The name, the documentation and the text in the app change; the interface colours do not.
+- Unchanged for now: the `paranoia` command and crate names, the release file names (`Paranoia-<version>-*`, `paranoia-cli-*`), the application id, the configuration and data folders, the environment variables and the plugin interfaces. [docs/RENAME.md](docs/RENAME.md) lists them.
+
 ## 0.10.0 — 2026-12-20
 
 ### Added

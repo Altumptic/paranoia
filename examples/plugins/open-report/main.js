@@ -1,4 +1,4 @@
-// Hooks run without a click, so Paranoia only runs them for a version you chose to "Always run":
+// Hooks run without a click, so Terrako only runs them for a version you chose to "Always run":
 // run the command once from the Plugins menu (or Ctrl+Alt+R) and pick that option.
 // A hook function receives `event`: { name: "open", file, sha256, format, arch } or { name: "rename", address, new_name }.
 

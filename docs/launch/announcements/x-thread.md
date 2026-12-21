@@ -4,7 +4,7 @@ Draft, not posted.
 
 Re-check before posting: character limits for the account type, the release link, the numbers against [docs/VERIFICATION.md](../../VERIFICATION.md), the x86 sentence against `docs/VERIFICATION.md` and the `CHANGELOG.md` of the tagged commit (C·SSA has been the default x86 view on main since #64; check that the release you link contains it). Note that a link card may fetch the repository's preview image; the social preview is an owner action in [checklist.md](../checklist.md).
 
-1/ Paranoia: open-source reverse engineering for PE, ELF, Mach-O. Runs on your machine, no telemetry, sample files are not uploaded. The optional AI assistant is off by default; if on, it sends decompiled text to the server you choose. Early release. github.com/Altumptic/paranoia
+1/ Terrako: open-source reverse engineering for PE, ELF, Mach-O. Runs on your machine, no telemetry, sample files are not uploaded. The optional AI assistant is off by default; if on, it sends decompiled text to the server you choose. Early release. github.com/Altumptic/Terrako
 
 2/ Decompiler output can look right and compute something else. So we run it: random functions go to QEMU (Thumb-2, AArch64) or the real CPU (x86-64), and the generated C is executed and compared.
 

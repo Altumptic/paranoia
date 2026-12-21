@@ -1,4 +1,4 @@
-# Flatpak manifest for Paranoia, repackaging the .deb that CI builds, signs and attests for each release.
+# Flatpak manifest for Terrako, repackaging the .deb that CI builds, signs and attests for each release.
 # `scripts/flatpak-manifest.mjs` fills in the version, URLs and SHA-256 sums from a release's SHA256SUMS;
 # do not edit the generated file by hand. See packaging/flatpak/README.md.
 app-id: app.paranoia.Paranoia

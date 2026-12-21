@@ -1,6 +1,6 @@
 # Security design
 
-Paranoia exists to open files that may be hostile. This page says what it trusts, what it protects against, what it doesn't, and where the known gaps are. It follows the [Altumptic Product Security Baseline](PSB.md), class PSB-C (local-first tools).
+Terrako exists to open files that may be hostile. This page says what it trusts, what it protects against, what it doesn't, and where the known gaps are. It follows the [Altumptic Product Security Baseline](PSB.md), class PSB-C (local-first tools).
 
 There has been no independent audit (`AUDIT:NONE`). Everything here is our own design and testing.
 
@@ -64,13 +64,13 @@ Use a virtual machine for these:
 
 - Running malware. The debugger starts the analysed program for real, with your permissions. You get a warning every time.
 - Your own scripts. Python scripts have full access to your files and network. The JavaScript console is contained in a worker but can still change annotations and patches.
-- A compromised machine or account. Another program running as you can read and change Paranoia's data.
+- A compromised machine or account. Another program running as you can read and change Terrako's data.
 - Anti-analysis tricks. Packed or obfuscated code can mislead the disassembler, the decompiler and the signatures.
 - Other local users of the same account seeing what you analyse.
 
 ## Hashes and crypto
 
-Paranoia doesn't encrypt anything and has no accounts or keys of its own.
+Terrako doesn't encrypt anything and has no accounts or keys of its own.
 
 | Use | Algorithm | Notes |
 | --- | --- | --- |
@@ -85,7 +85,7 @@ The app and the engine make no network connections by themselves: no telemetry, 
 
 ### Remote debugging
 
-`Debug → Connect to GDB server…` makes the engine open a TCP connection, the only socket it ever opens. The page cannot start it on its own: the main process validates the request (`policy.gdbTarget`: a host name or IP made of letters, digits, `.`, `_` and `-`, a port, a load address, breakpoint addresses), shows a native confirmation with the host and port (a stronger one, saying the traffic is not encrypted, when the server is not on this computer), and only then forwards a cleaned request. The engine connects to that address and sends debugger packets (registers, memory reads, breakpoints, continue and step) and nothing else. The connection is closed when you stop debugging or close the file. A GDB server is trusted: it decides what runs and what Paranoia shows. Packet parsing is safe Rust, with size limits (replies are capped, a description over 4 MiB is refused) and checksums verified. See [REMOTE-DEBUGGING.md](REMOTE-DEBUGGING.md).
+`Debug → Connect to GDB server…` makes the engine open a TCP connection, the only socket it ever opens. The page cannot start it on its own: the main process validates the request (`policy.gdbTarget`: a host name or IP made of letters, digits, `.`, `_` and `-`, a port, a load address, breakpoint addresses), shows a native confirmation with the host and port (a stronger one, saying the traffic is not encrypted, when the server is not on this computer), and only then forwards a cleaned request. The engine connects to that address and sends debugger packets (registers, memory reads, breakpoints, continue and step) and nothing else. The connection is closed when you stop debugging or close the file. A GDB server is trusted: it decides what runs and what Terrako shows. Packet parsing is safe Rust, with size limits (replies are capped, a description over 4 MiB is refused) and checksums verified. See [REMOTE-DEBUGGING.md](REMOTE-DEBUGGING.md).
 
 ### Update check
 
@@ -124,7 +124,7 @@ Everything stays on your machine. The data folder is `%APPDATA%\Paranoia` on Win
 | MCP ledger: each answer given to an agent, with hashes | the file given to `--ledger` | A record of what an agent saw | You delete it |
 | Python run files | a fresh `%TEMP%\paranoia-py-*` folder | Running the script | Deleted when it ends |
 
-To remove everything, close Paranoia and delete `%APPDATA%\Paranoia`. Analysed files are never copied.
+To remove everything, close Terrako and delete `%APPDATA%\Paranoia`. Analysed files are never copied.
 
 ## OS permissions
 

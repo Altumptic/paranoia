@@ -2,7 +2,7 @@
 
 ## Privacy
 
-Paranoia is local-first: it works on your computer and has no account, no telemetry and no analytics.
+Terrako is local-first: it works on your computer and has no account, no telemetry and no analytics.
 
 | What | Where it is | Notes |
 | --- | --- | --- |

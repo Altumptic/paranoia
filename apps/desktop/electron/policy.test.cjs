@@ -19,7 +19,7 @@ test("only the app's own page is trusted", () => {
 });
 
 test("external links are limited to a few https hosts", () => {
-  assert.ok(policy.externalAllowed("https://github.com/Altumptic/paranoia"));
+  assert.ok(policy.externalAllowed("https://github.com/Altumptic/Terrako"));
   assert.ok(policy.externalAllowed("https://altumptic.com/security"));
   for (const u of [
     "http://github.com/",

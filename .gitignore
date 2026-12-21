@@ -19,3 +19,6 @@ apps/desktop/src/engine/paranoia.wasm
 .DS_Store
 Thumbs.db
 *.log
+
+# Incoming brand files (not part of the repository)
+/brand-incoming/

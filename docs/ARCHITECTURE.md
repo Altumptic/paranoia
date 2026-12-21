@@ -1,6 +1,6 @@
 # Architecture
 
-Paranoia is one analysis engine written in Rust, plus a few programs that drive it.
+Terrako is one analysis engine written in Rust, plus a few programs that drive it.
 
 ```
 apps/desktop (React UI, Electron)

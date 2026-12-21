@@ -38,14 +38,14 @@
     "vite": "^8.4.4",
     "zustand": "^5.1.0"
   },
-  "description": "Paranoia — open-source reverse engineering platform",
-  "author": "Paranoia contributors",
-  "homepage": "https://github.com/Altumptic/paranoia",
+  "description": "Terrako — open-source reverse engineering platform",
+  "author": "Terrako contributors",
+  "homepage": "https://github.com/Altumptic/Terrako",
   "main": "electron/main.cjs",
   "build": {
     "appId": "app.paranoia.desktop",
     "productName": "Paranoia",
-    "copyright": "Copyright © 2026 Paranoia contributors",
+    "copyright": "Copyright © 2026 Terrako contributors",
     "directories": {
       "output": "out",
       "buildResources": "build"
@@ -97,8 +97,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Paranoia",
-      "uninstallDisplayName": "Paranoia",
+      "shortcutName": "Terrako",
+      "uninstallDisplayName": "Terrako",
       "artifactName": "Paranoia-Setup-${version}.${ext}"
     },
     "portable": {
@@ -112,7 +112,7 @@
       "icon": "build/icon.png",
       "category": "Development",
       "executableName": "paranoia",
-      "maintainer": "Paranoia contributors <altumptic@gmail.com>",
+      "maintainer": "Terrako contributors <altumptic@gmail.com>",
       "synopsis": "Local-first reverse-engineering tool for PE, ELF and Mach-O",
       "artifactName": "Paranoia-${version}-linux-${arch}.${ext}",
       "extraResources": [

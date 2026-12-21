@@ -6,7 +6,7 @@ Re-check before use: that the `gh api` calls below still work with the account u
 
 ## Principle
 
-Measure from the outside only. Paranoia makes no network connection on its own and that is a product promise ([PSB.md](../PSB.md) P2, [PRIVACY.md](../PRIVACY.md)). Nothing in this plan adds telemetry, analytics, tracking pixels, update pings or a counter to the product, the app, the CLI, the MCP server, the README or any site we control. The update check stays one request to GitHub's release list that is not tied to the user.
+Measure from the outside only. Terrako makes no network connection on its own and that is a product promise ([PSB.md](../PSB.md) P2, [PRIVACY.md](../PRIVACY.md)). Nothing in this plan adds telemetry, analytics, tracking pixels, update pings or a counter to the product, the app, the CLI, the MCP server, the README or any site we control. The update check stays one request to GitHub's release list that is not tied to the user.
 
 ## What to count
 
@@ -14,13 +14,13 @@ Collected by hand, weekly, into a file outside the repository (a spreadsheet the
 
 | Number | How | Notes |
 | --- | --- | --- |
-| Stars | `gh api repos/Altumptic/paranoia --jq .stargazers_count` | A vanity number; track it, do not chase it |
+| Stars | `gh api repos/Altumptic/Terrako --jq .stargazers_count` | A vanity number; track it, do not chase it |
 | Forks, watchers | same call, `.forks_count`, `.subscribers_count` | |
-| Views and unique visitors | `gh api repos/Altumptic/paranoia/traffic/views` | Last 14 days only: record every week or it is lost. Needs push access |
-| Clones | `gh api repos/Altumptic/paranoia/traffic/clones` | CI and bots clone too |
-| Referrers | `gh api repos/Altumptic/paranoia/traffic/popular/referrers` | Tells which post worked |
-| Popular paths | `gh api repos/Altumptic/paranoia/traffic/popular/paths` | Do people read VERIFICATION.md or only the README? |
-| Release download counts | `gh api repos/Altumptic/paranoia/releases --jq '.[] | {tag: .tag_name, assets: [.assets[] | {name, download_count}]}'` | Counts include our own checks and mirrors. Per-asset numbers show the platform split |
+| Views and unique visitors | `gh api repos/Altumptic/Terrako/traffic/views` | Last 14 days only: record every week or it is lost. Needs push access |
+| Clones | `gh api repos/Altumptic/Terrako/traffic/clones` | CI and bots clone too |
+| Referrers | `gh api repos/Altumptic/Terrako/traffic/popular/referrers` | Tells which post worked |
+| Popular paths | `gh api repos/Altumptic/Terrako/traffic/popular/paths` | Do people read VERIFICATION.md or only the README? |
+| Release download counts | `gh api repos/Altumptic/Terrako/releases --jq '.[] | {tag: .tag_name, assets: [.assets[] | {name, download_count}]}'` | Counts include our own checks and mirrors. Per-asset numbers show the platform split |
 | Issues and pull requests from outside | `gh issue list`, `gh pr list` by author | Count real reports, not bot pull requests |
 | Time to first response on an issue | by hand | Target in [../../SECURITY.md](../../SECURITY.md) for security reports; set one for others |
 | Package-manager install counts | whatever the manager publishes, only once a package exists | None exist today. Do not promise one |

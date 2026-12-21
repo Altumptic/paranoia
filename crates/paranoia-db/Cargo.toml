@@ -1,6 +1,6 @@
 [package]
 name = "paranoia-db"
-description = "Local stores for Paranoia (workspace annotations, recent files, function knowledge base), backed by redb"
+description = "Local stores for Terrako (workspace annotations, recent files, function knowledge base), backed by redb"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -22,7 +22,7 @@ const META: TableDefinition<'_, &str, u64> = TableDefinition::new("meta");
 const MAX_RECENT: usize = 30;
 
 /// The layout of the stored records. A file without a number is format 1 (every file written before the number
-/// existed has that layout); a file with a higher number was written by a newer Paranoia and is refused rather
+/// existed has that layout); a file with a higher number was written by a newer Terrako and is refused rather
 /// than read wrongly or rewritten. The number is raised, and a migration written, when a layout changes.
 pub const FORMAT: u64 = 1;
 const FORMAT_KEY: &str = "format";
@@ -32,7 +32,7 @@ fn check_format(meta: &mut redb::Table<'_, &str, u64>, what: &str) -> Result<()>
     let stored = meta.get(FORMAT_KEY)?.map(|v| v.value());
     match stored {
         Some(found) if found > FORMAT => Err(Error::Db(format!(
-            "this {what} was written by a newer Paranoia (format {found}); this version reads format {FORMAT} and older. Update Paranoia; the file was not changed"
+            "this {what} was written by a newer Terrako (format {found}); this version reads format {FORMAT} and older. Update Terrako; the file was not changed"
         ))),
         Some(_) => Ok(()),
         None => {
@@ -188,7 +188,7 @@ mod tests {
             tx.commit().unwrap();
         }
         let e = Store::open(&path).err().expect("refused").to_string();
-        assert!(e.contains("newer Paranoia"), "{e}");
+        assert!(e.contains("newer Terrako"), "{e}");
         let db = Database::create(&path).unwrap();
         let tx = db.begin_read().unwrap();
         assert_eq!(tx.open_table(META).unwrap().get(FORMAT_KEY).unwrap().unwrap().value(), FORMAT + 1);

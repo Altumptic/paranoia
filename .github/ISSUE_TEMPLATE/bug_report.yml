@@ -5,12 +5,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        For a security problem, don't use this form. Follow [SECURITY.md](https://github.com/Altumptic/paranoia/blob/main/SECURITY.md).
-        Please don't attach live malware, credentials, keys or customer data. The file's SHA-256 is enough for a crash on a specific sample. See [SUPPORT.md](https://github.com/Altumptic/paranoia/blob/main/SUPPORT.md).
+        For a security problem, don't use this form. Follow [SECURITY.md](https://github.com/Altumptic/Terrako/blob/main/SECURITY.md).
+        The program is called Terrako (formerly Paranoia); the command-line tool is still `paranoia`.
+        Please don't attach live malware, credentials, keys or customer data. The file's SHA-256 is enough for a crash on a specific sample. See [SUPPORT.md](https://github.com/Altumptic/Terrako/blob/main/SUPPORT.md).
   - type: input
     id: version
     attributes:
-      label: Paranoia version
+      label: Terrako version
       description: Help → About, or the output of `paranoia --version`
       placeholder: 0.10.0 (3a8081dc76dd)
     validations:

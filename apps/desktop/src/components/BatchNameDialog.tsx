@@ -46,7 +46,7 @@ export function BatchNameDialog() {
         {b.phase === "setup" && (
           <>
             <p className="muted small">
-              {b.items.length} functions still have automatic names. Paranoia will send the decompiled code of the most-referenced ones, one request each, to {where}
+              {b.items.length} functions still have automatic names. Terrako will send the decompiled code of the most-referenced ones, one request each, to {where}
               {b.local ? "" : " (you will be asked to approve the batch)"}, and show the suggestions for you to review. Nothing is renamed until you apply it.
             </p>
             <label className="ai-field">

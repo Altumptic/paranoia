@@ -1,6 +1,14 @@
 # Brand
 
-The Paranoia mark is a whale traced from the original drawing (`assets/brand/whale.jpg`) into a single vector path (`apps/desktop/src/brand/whale.ts`).
+## Name
+
+**Terrako** (formerly Paranoia), from the Latin *terra*, earth, and terracotta. It is said with the stress on the second syllable, te-RRA-ko.
+
+## Mark
+
+The mark is a sun rising over layers of earth. The arcs are strata, the circle is the dawn, and a horizon line sits under it. The colour is terracotta orange.
+
+The canonical file is `assets/brand/terrako-mark.svg`, used exactly as supplied. **Gradient exception:** the mark and the app icon built from it contain one linear gradient (terracotta, light to deep) behind the layers. That is the only gradient in the brand; the rule below, flat colour only, applies to the interface itself and does not change.
 
 ## Brand constants
 
@@ -8,8 +16,8 @@ These are fixed and do not change with the theme. They are used by the mark, the
 
 | Name | Hex | Use |
 | --- | --- | --- |
-| Clay | `#D97757` | The whale, the app icon tile; the root of every accent below |
-| Ivory | `#FAF9F5` | Light background, the whale on the app icon |
+| Clay | `#D97757` | The terracotta of the brand; the root of every accent below. The interface tokens do not change |
+| Ivory | `#FAF9F5` | Light background |
 | Graphite | `#1F1E1D` | Dark background, text on light |
 | Kraft | `#D4A27F` | Secondary warm tone; the section map on dark (light uses a deeper `#a87957` for 3:1) |
 
@@ -17,15 +25,14 @@ Typography: **Source Serif 4** for headings and the wordmark, **Inter** for UI, 
 
 Assets:
 
-- `assets/brand/app-icon.svg`: the app icon (clay tile, ivory whale, swell line). PNG and ICO versions are in `apps/desktop/build/`
-- `assets/brand/paranoia-mark.svg`, `paranoia-mark-ivory.svg`: the whale on its own
-- `assets/brand/lockup-light.png`, `lockup-dark.png`: whale and wordmark
+- `assets/brand/terrako-mark.svg`: the mark, which is also the app icon (a rounded tile with the gradient above)
+- `assets/brand/lockup-light.png`, `lockup-dark.png`: mark and wordmark, for light and dark pages
 
-Regenerate the SVGs with `node scripts/brand.mjs`.
+The product's identifiers (the `paranoia` command, release file names, configuration folders) are not part of the visual brand and have not been renamed; see [RENAME.md](RENAME.md).
 
 ## Rules
 
-- Flat colour only: no gradients, glows, shadows or blur. Layers are separated by 1 px borders; a focused field gets a 2 px accent ring (the accent border plus a 1 px accent outline inside it), so focus changes width and not only hue; the only soft-edged marks allowed are the 2 px accent or warning bars on the edge of a selected row.
+- Flat colour only in the interface (the mark is the one exception, above): no gradients, glows, shadows or blur. Layers are separated by 1 px borders; a focused field gets a 2 px accent ring (the accent border plus a 1 px accent outline inside it), so focus changes width and not only hue; the only soft-edged marks allowed are the 2 px accent or warning bars on the edge of a selected row.
 - Text, including placeholder text, line numbers, metadata and syntax colours, reaches **4.5:1** on the surfaces the test measures: `--bg-0`..`--bg-3`, the hover row and the selected row (Clay at 13 % over `--bg-0`). The debugger PC row and the token highlight do not yet (see [What still falls short](#what-still-falls-short)). Status colours also reach 4.5:1 on `--bg-4` and on their own 10 % badge. In high contrast, `--text`, `--text-2`, `--muted` and `--faint` reach **7:1**.
 - Component boundaries and meaningful graphics reach **3:1** (WCAG 1.4.11): `--line-strong` is the field and control outline, `--edge-fall` the fall-through graph edge, `--kraft` the section-map segment. `--line` and `--line-2` are decorative separators and are the only tokens below these thresholds in the standard themes.
 - **No opacity on text.** A quieter tone is a token that already reaches 4.5:1, never `opacity` on a token. Two older rules in views.css still do it (`.lrow.lbl .l-label` and `.cmt-str`, 85 %); the test measures `--syn-label` and `--syn-string` through that opacity, and the tokens are set so the colour that reaches the screen still reaches 4.5:1. Removing the opacity is a views follow-up.

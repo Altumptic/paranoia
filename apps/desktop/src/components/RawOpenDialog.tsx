@@ -94,7 +94,7 @@ export function RawOpenDialog() {
         </h2>
         <p className="muted small">
           <span className="mono">{target.name}</span> has no PE, ELF or Mach-O header{guess?.container ? `; it is an ${guess.container} file` : ""}. A file like this cannot say which CPU it is for or
-          {hasAddresses ? "" : " where it is loaded"}, so tell Paranoia.
+          {hasAddresses ? "" : " where it is loaded"}, so tell Terrako.
         </p>
         <label className="ai-field">
           <span>Architecture</span>

@@ -1,14 +1,14 @@
-Full list of changes: [CHANGELOG.md](https://github.com/Altumptic/paranoia/blob/{{tag}}/CHANGELOG.md). Known limits: [README](https://github.com/Altumptic/paranoia/blob/{{tag}}/README.md#limits).
+Full list of changes: [CHANGELOG.md](https://github.com/Altumptic/Terrako/blob/{{tag}}/CHANGELOG.md). Known limits: [README](https://github.com/Altumptic/Terrako/blob/{{tag}}/README.md#limits).
 
 ## Release information
 
 | | |
 | --- | --- |
 | Channel | Early (0.y.z): only the latest release is supported |
-| PSB | PSB-C 1.1 (labels in [docs/PSB.md](https://github.com/Altumptic/paranoia/blob/{{tag}}/docs/PSB.md)) |
+| PSB | PSB-C 1.1 (labels in [docs/PSB.md](https://github.com/Altumptic/Terrako/blob/{{tag}}/docs/PSB.md)) |
 | Version check | `paranoia --version` prints the version and the commit it was built from |
 | Stored formats | workspace and knowledge-base files carry a format number; a file from a newer version is refused, never rewritten |
-| Security | [SECURITY.md](https://github.com/Altumptic/paranoia/blob/{{tag}}/SECURITY.md) (supported versions, reporting) |
+| Security | [SECURITY.md](https://github.com/Altumptic/Terrako/blob/{{tag}}/SECURITY.md) (supported versions, reporting) |
 
 ## Downloads
 
@@ -40,4 +40,4 @@ cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
 gh attestation verify paranoia-cli-{{tag}}-linux-x64.tar.gz --repo Altumptic/paranoia
 ```
 
-More in [VERIFY.md](https://github.com/Altumptic/paranoia/blob/{{tag}}/docs/VERIFY.md).
+More in [VERIFY.md](https://github.com/Altumptic/Terrako/blob/{{tag}}/docs/VERIFY.md).

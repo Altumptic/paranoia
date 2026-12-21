@@ -1,4 +1,4 @@
-"""Paranoia scripting API for Python.
+"""Terrako scripting API for Python.
 
 Scripts run in your own CPython with full access to its libraries. The module talks to
 the analysis engine through the app, one JSON message per line. The common IDAPython
@@ -36,7 +36,7 @@ def _rpc(msg):
     out.flush()
     line = sys.stdin.readline()
     if not line:
-        raise RuntimeError("Paranoia closed the scripting connection")
+        raise RuntimeError("Terrako closed the scripting connection")
     reply = json.loads(line)
     if not reply.get("ok"):
         raise RuntimeError(reply.get("error") or "engine error")

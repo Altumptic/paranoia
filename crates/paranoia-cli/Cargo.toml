@@ -1,6 +1,6 @@
 [package]
 name = "paranoia-cli"
-description = "Command-line front-end for the Paranoia reverse-engineering engine"
+description = "Command-line front-end for the Terrako reverse-engineering engine"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

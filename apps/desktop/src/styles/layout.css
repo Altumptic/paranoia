@@ -51,7 +51,7 @@
   text-align: center;
   margin: 18px 0 28px;
 }
-.hero-whale {
+.hero-mark {
   margin-bottom: 22px;
 }
 .hero h1 {
@@ -457,7 +457,7 @@
   position: relative;
   z-index: 20;
 }
-/* The quiet grey whale: no colour, no wordmark — like the small icon in an editor's title bar. */
+/* The small mark button: no wordmark — like the small icon in an editor's title bar. */
 .mark-btn {
   display: grid;
   place-items: center;

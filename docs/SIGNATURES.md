@@ -1,6 +1,6 @@
 # Ready-made signatures
 
-Paranoia ships signature packs for the standard libraries that programs link into
+Terrako ships signature packs for the standard libraries that programs link into
 every binary, so a fresh file gets `__scrt_common_main_seh`, `std::thread::spawn`
 or `malloc` from the start instead of `sub_140001234`. The packs are FLIRT-style
 `.pat` files (the same format `paranoia sigapply` and the built-in matcher use)
@@ -17,7 +17,7 @@ Total: 848 257 bytes. `sigs/manifest.json` records the exact versions, sources,
 SHA-256 sums, signature counts and the measurements below for every pack.
 
 Go is deliberately absent: Go binaries carry the runtime's function table
-(`pclntab`), which survives stripping, so Paranoia already names every Go function
+(`pclntab`), which survives stripping, so Terrako already names every Go function
 without a pack (see [Go](#go-no-signature-pack-needed)).
 
 ## How the packs are used
@@ -145,7 +145,7 @@ with an explicit "re-pin" message instead of silently changing the signatures.
 ### Go: no signature pack needed
 
 Go embeds the runtime's function table (`.gopclntab`/`__gopclntab`) in every
-binary, including stripped ones, and Paranoia's loader reads it directly
+binary, including stripped ones, and Terrako's loader reads it directly
 (`loader::gopclntab`, names and entry/end bounds). Measured with Go 1.23.4 on a
 `-ldflags="-s -w"` build:
 
@@ -167,7 +167,7 @@ record. The check is part of `scripts/build-sigpack.mjs go` and runs in CI.
   This is the main reason MSVC CRT recall is about half of the library functions
   present in a `/MT` binary.
 * **Ambiguity is dropped, not guessed.** If two different names match the same
-  bytes, Paranoia leaves the function unnamed. This keeps the wrong-name rate at
+  bytes, Terrako leaves the function unnamed. This keeps the wrong-name rate at
   0.1–0.8 % instead of trading it for a few more names.
 * **Identical-code folding.** When the linker folds two functions with different
   names into one address, the surviving function can receive a twin's name; the

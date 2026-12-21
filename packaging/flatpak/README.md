@@ -1,6 +1,6 @@
 # Flatpak
 
-`app.paranoia.Paranoia` repackages the `.deb` that CI builds, signs and attests for each release (x86-64 and ARM64) in a Flatpak sandbox, on `org.freedesktop.Platform` with the Electron base app. It does not build Paranoia from source in Flatpak: the engine is built by the release workflow, and the Flatpak uses exactly the file whose checksum is in the signed `SHA256SUMS`.
+`app.paranoia.Paranoia` repackages the `.deb` that CI builds, signs and attests for each release (x86-64 and ARM64) in a Flatpak sandbox, on `org.freedesktop.Platform` with the Electron base app. It does not build Terrako from source in Flatpak: the engine is built by the release workflow, and the Flatpak uses exactly the file whose checksum is in the signed `SHA256SUMS`.
 
 ## Making the manifest for a release
 

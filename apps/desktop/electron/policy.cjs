@@ -110,7 +110,7 @@ function gdbDetail(t) {
   const where = t.loopback ? "on this computer" : "NOT on this computer: it is another machine on your network or the internet";
   return (
     `Server: ${t.host}:${t.port} (${where})\n\n` +
-    "The server decides what runs and what Paranoia can see of it. Paranoia sends only debugger packets to this one address. " +
+    "The server decides what runs and what Terrako can see of it. Terrako sends only debugger packets to this one address. " +
     (t.loopback ? "" : "Traffic to a remote server is not encrypted. ") +
     "Connect only to a server you started or trust."
   );

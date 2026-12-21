@@ -1,4 +1,4 @@
-/* Paranoia design tokens + base styles. The only file that may hold colour values (scripts/colors.test.mjs).
+/* Terrako design tokens + base styles. The only file that may hold colour values (scripts/colors.test.mjs).
 
    Light "ivory" theme is the base; "warm graphite" dark follows the OS unless the user picks a theme
    (html[data-theme]). Every text token, syntax colour and status colour reaches 4.5:1 on bg-0..bg-3, the

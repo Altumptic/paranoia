@@ -1,5 +1,7 @@
 # Benchmark: the Paranoia decompiler against Ghidra
 
+> Measured and written under the name Paranoia (releases up to 0.10.0). The product is now called Terrako; its command is still `paranoia`.
+
 This is a reproducible measurement of Paranoia's x86/x86-64 decompiler on real
 binaries, compared side by side with Ghidra on the same files, the same machine
 and the same metrics. It exists to answer a concrete question: **do the

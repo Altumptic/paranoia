@@ -4,7 +4,7 @@
 
 ## Getting it
 
-Download it from [Releases](https://github.com/Altumptic/paranoia/releases/latest): `paranoia-cli-vX.Y.Z-windows-x64.exe` (rename it to `paranoia.exe` if you like), or `paranoia-cli-vX.Y.Z-<linux|macos>-<arch>.tar.gz` for Linux (x64, ARM64) and macOS (ARM64, x64) from v0.8.0 on. You can also build it with `cargo install --path crates/paranoia-cli`.
+Download it from [Releases](https://github.com/Altumptic/Terrako/releases/latest): `paranoia-cli-vX.Y.Z-windows-x64.exe` (rename it to `paranoia.exe` if you like), or `paranoia-cli-vX.Y.Z-<linux|macos>-<arch>.tar.gz` for Linux (x64, ARM64) and macOS (ARM64, x64) from v0.8.0 on. You can also build it with `cargo install --path crates/paranoia-cli`.
 
 ## Connecting a client
 
@@ -152,7 +152,7 @@ This prints what each tool returned and for which files, and exits with status 2
 - `open_binary` resolves the path, including symlinks, and refuses anything outside `--root`. Files over 1 GiB are refused.
 - Write tools only exist with `--allow-writes`. They never change the analysed file, and only touch the app's workspace with `--workspace`.
 - Strings and names come from whoever made the file. A string like "ignore previous instructions" is just data, and the server tells the client so, but whether the model listens is up to the model. Keep write tools off for untrusted files and check what the agent suggests. `--redact-strings` keeps the strings away from the model entirely, and `--redact-ips` the addresses written out in the output.
-- Paranoia itself sends nothing anywhere. Your MCP client sends the tool results to its model, so with a hosted model the pseudocode and strings the agent reads leave your machine. Use a local model if nothing may leave.
+- Terrako itself sends nothing anywhere. Your MCP client sends the tool results to its model, so with a hosted model the pseudocode and strings the agent reads leave your machine. Use a local model if nothing may leave.
 - If something panics while answering, the agent gets an error and the server keeps running.
 
 ## Limits

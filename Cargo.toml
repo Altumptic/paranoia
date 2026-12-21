@@ -6,7 +6,7 @@ members = ["crates/*"]
 version = "0.10.0"
 edition = "2021"
 license = "Apache-2.0"
-repository = "https://github.com/Altumptic/paranoia"
+repository = "https://github.com/Altumptic/Terrako"
 authors = ["Paranoia contributors"]
 rust-version = "1.88"
 

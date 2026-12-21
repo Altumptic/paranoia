@@ -1,6 +1,6 @@
 //! # paranoia-core
 //!
-//! The analysis engine behind Paranoia: loads PE, ELF and Mach-O images,
+//! The analysis engine behind Terrako: loads PE, ELF and Mach-O images,
 //! disassembles x86, x86-64 and AArch64, discovers functions and basic
 //! blocks, and builds cross references. It has no I/O, no threads and no
 //! C dependencies, so the same code runs in the desktop app, the CLI and

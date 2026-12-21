@@ -2,11 +2,11 @@ Draft, not posted.
 
 Re-check before posting: every number against [docs/VERIFICATION.md](../../VERIFICATION.md) and [docs/BENCHMARK.md](../../BENCHMARK.md) at the tagged commit; that the release you write about contains C·SSA as the default x86 view (it is the default on main since #64; the section on x86 must match the VERIFICATION.md at the tagged commit); the repository links. Use no remote fonts, images from other hosts or embedded scripts when publishing.
 
-# How Paranoia checks its decompiler against a processor
+# How Terrako checks its decompiler against a processor
 
 A decompiler turns machine code into C. The C reads well, and that is the problem: readable output can still compute something other than the code it came from. Reviewing it by eye does not tell you how often that happens. So we run it.
 
-Paranoia is a local-first reverse-engineering tool for PE, ELF and Mach-O. This post describes how we compare its pseudocode with real processor behaviour, what the comparison found, and where it stops being informative. The numbers come from `docs/VERIFICATION.md` in the repository, and the commands to reproduce them are there too.
+Terrako is a local-first reverse-engineering tool for PE, ELF and Mach-O. This post describes how we compare its pseudocode with real processor behaviour, what the comparison found, and where it stops being informative. The numbers come from `docs/VERIFICATION.md` in the repository, and the commands to reproduce them are there too.
 
 ## The idea
 
@@ -16,7 +16,7 @@ The method, for Thumb-2 first:
 
 1. A generator writes random functions: arithmetic and shifts, loads and stores of every size, `if` and `if`/`else` on every condition after a compare, counting loops, a stack frame, and the 32-bit instruction forms.
 2. They are assembled into one image with a small driver and run on QEMU's Cortex-M model, ten input sets per function, with edge values among them. The driver prints each result.
-3. The same image is opened as a raw Thumb image and analysed. The text of each function's pseudocode is then parsed and executed by a small interpreter for the subset of C that Paranoia writes. The interpreter follows C's rules for integers, so an `int` shifts arithmetically and a literal such as `0xffffffcc` is unsigned.
+3. The same image is opened as a raw Thumb image and analysed. The text of each function's pseudocode is then parsed and executed by a small interpreter for the subset of C that Terrako writes. The interpreter follows C's rules for integers, so an `int` shifts arithmetically and a literal such as `0xffffffcc` is unsigned.
 4. The results must be identical: the machine's `r0` against the C function's return value, with memory the function wrote feeding later loads.
 
 The same steps run for AArch64 on QEMU's `virt` machine, in both the 64-bit and the 32-bit register forms.
@@ -66,7 +66,7 @@ So the practical advice in the README stays: read x86 pseudocode next to the lis
 
 ## Against another decompiler
 
-A separate document, `docs/BENCHMARK.md`, compares Paranoia with Ghidra 12.2 on 13 binaries on one machine: Go, Rust and system DLLs. Raw results are committed, binaries are identified by SHA-256, and failures are listed next to successes. In that run Paranoia produced non-empty C for every sampled function (0 failures) and Ghidra failed on 21 of about 3 400. The call-name recall and precision were 95.0 % and 93.5 % for Paranoia, against 96.6 % and 92.0 % for Ghidra. Ghidra's call recall is higher.
+A separate document, `docs/BENCHMARK.md`, compares Terrako with Ghidra 12.2 on 13 binaries on one machine: Go, Rust and system DLLs. Raw results are committed, binaries are identified by SHA-256, and failures are listed next to successes. In that run Terrako produced non-empty C for every sampled function (0 failures) and Ghidra failed on 21 of about 3 400. The call-name recall and precision were 95.0 % and 93.5 % for Terrako, against 96.6 % and 92.0 % for Ghidra. Ghidra's call recall is higher.
 
 Be careful with the coverage figure: it means "produced non-empty C", not "the C is right". The benchmark says so itself, and it says the corpus is small, that the sample is a low-address prefix of each binary, and that name matching is liberal. Its own summary is that the data supports a narrower claim than "as good as IDA or Ghidra". The processor comparison above is the other half: it is the only place where correctness is tested, and only on small random functions.
 
@@ -76,7 +76,7 @@ A tool for people who cannot upload their samples, and who therefore cannot ask 
 
 ## Try it, and tell us where it is wrong
 
-Paranoia is Apache-2.0 and runs on your machine; it makes no network connection unless you start the update check, the optional assistant or a GDB connection. There has been no independent audit, the Windows builds are not Authenticode-signed and the macOS builds are not notarised. Checksums are signed and files carry build attestations; `docs/VERIFY.md` has the commands. If you find a function where the C and the processor disagree, a sample hash, the address and what you expected are all we need.
+Terrako is Apache-2.0 and runs on your machine; it makes no network connection unless you start the update check, the optional assistant or a GDB connection. There has been no independent audit, the Windows builds are not Authenticode-signed and the macOS builds are not notarised. Checksums are signed and files carry build attestations; `docs/VERIFY.md` has the commands. If you find a function where the C and the processor disagree, a sample hash, the address and what you expected are all we need.
 
 ## Sources
 

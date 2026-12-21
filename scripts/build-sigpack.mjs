@@ -150,7 +150,7 @@ function paranoiaJson(cmdArgs) {
 }
 
 // ---------------------------------------------------------------------------
-// `.pat` handling: read/merge packs and reproduce paranoia's matcher for the
+// `.pat` handling: read/merge packs and reproduce Terrako's matcher for the
 // "wrong name or the twin of a byte-identical function" measurement.
 // ---------------------------------------------------------------------------
 
@@ -303,7 +303,7 @@ function imageBytes(file) {
 // a PDB library flag (MSVC) and/or a name the pack itself carries. User code
 // with unrelated names is not part of the recall denominator.
 // Rust's legacy mangling escapes symbols whose source name is not a plain
-// identifier; Paranoia's demangler shows those escapes for `.llvm.*`-suffixed
+// identifier; Terrako's demangler shows those escapes for `.llvm.*`-suffixed
 // local symbols. Two renderings of the same symbol therefore compare unequal
 // even though the signature is right, so measurement normalises both sides.
 function normalizeRustSymbol(name) {

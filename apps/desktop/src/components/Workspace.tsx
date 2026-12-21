@@ -93,7 +93,7 @@ export function Workspace() {
   return (
     <div className="workspace">
       <header className="topbar">
-        <button className="mark-btn" onClick={() => st.set("centerTab", "overview")} title="Paranoia — overview" aria-label="Paranoia overview">
+        <button className="mark-btn" onClick={() => st.set("centerTab", "overview")} title="Terrako — overview" aria-label="Terrako overview">
           <Mark size={20} />
         </button>
         <MenuBar />

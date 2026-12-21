@@ -1,6 +1,6 @@
 [package]
 name = "paranoia-engine"
-description = "Native analysis engine process for the Paranoia desktop app (JSON-RPC over stdio)"
+description = "Native analysis engine process for the Terrako desktop app (JSON-RPC over stdio)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Paranoia
+Name=Terrako
 GenericName=Reverse-engineering tool
 Comment=Local-first disassembler and decompiler for PE, ELF, Mach-O and firmware
 Exec=paranoia %f

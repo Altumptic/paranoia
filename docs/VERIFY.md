@@ -15,6 +15,10 @@ Releases up to v0.5.0 predate this and have none of these files. v0.5.1 has a si
 
 The release workflow also builds the desktop app for Linux and macOS. Those packages are new in this pipeline: no tagged release had been built with them when the jobs were added, so the first tagged release after that change is the first one to contain them. The same checksums, Sigstore signature and attestations apply to them as to the Windows builds.
 
+## The product was renamed
+
+Terrako was called Paranoia until 21 December 2026. Every build up to that date (including v0.10.0 and v0.10.0-rc.2) is verified exactly as shown below, with `--repo Altumptic/paranoia` and the identity regexp `^https://github\.com/Altumptic/paranoia/\.github/workflows/ci\.yml@refs/tags/v`. The release files keep their `Paranoia-` names. This page documents a different verification for the new name only after a release has been built and verified under it.
+
 ## What is in a release
 
 | File | Platform |
