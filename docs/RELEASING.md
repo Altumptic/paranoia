@@ -1,10 +1,10 @@
 # Releasing
 
-How a Paranoia release is made, what the version numbers promise, and how long a version is supported.
+How a Terrako release is made, what the version numbers promise, and how long a version is supported.
 
 ## Versions
 
-Paranoia uses [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
+Terrako uses [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
 - Before 1.0, a **minor** version (`0.10`, `0.11`) may change behaviour, file formats and command-line flags; the CHANGELOG says what and how to migrate. Knowledge bases and workspaces from older versions are loaded by newer ones; if that ever has to break, the release says so first.
 - A **patch** version (`0.10.1`) contains only fixes: crashes and hangs on input, wrong results, security problems, packaging bugs. No new features, no behaviour changes beyond the fix.
@@ -43,6 +43,10 @@ Everything below is checked by `node scripts/release.mjs check` (CI runs it on e
 9. **Afterwards.** Download the release once and run the verification steps from the notes ([VERIFY.md](VERIFY.md)); update the *Unreleased* section so new work has a place; mention the release wherever it is announced.
 
 If a published release turns out to be broken: do not delete or retag it. Mark it in the CHANGELOG and on its page ("Superseded by 0.10.1: …"), fix on `main`, and release the next patch.
+
+## Renaming
+
+The product is now called Terrako (formerly Paranoia). Builds up to 21 December 2026 verify with `--repo Altumptic/paranoia` and the existing identity regexp (see [VERIFY.md](VERIFY.md)). The new name is documented here and in VERIFY.md only after a release has been built and verified under it. Which identifiers still carry the old name is in [RENAME.md](RENAME.md). The title of a GitHub release is `Terrako <tag>` (set in `.github/workflows/ci.yml`), while its files keep the names `Paranoia-<version>-*` and `paranoia-cli-*`.
 
 ## Why the files are checked
 

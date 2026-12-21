@@ -1,6 +1,6 @@
 [package]
 name = "paranoia-core"
-description = "Binary analysis engine for Paranoia: PE/ELF/Mach-O loading, disassembly, CFG and xrefs"
+description = "Binary analysis engine for Terrako: PE/ELF/Mach-O loading, disassembly, CFG and xrefs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

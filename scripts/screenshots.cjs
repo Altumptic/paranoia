@@ -107,7 +107,7 @@ app.whenReady().then(async () => {
     await js(win, `
       const help = [...document.querySelectorAll('[role="menuitem"]')].find((m) => m.textContent.trim() === "Help");
       help.click(); await new Promise(r => setTimeout(r, 300));
-      [...document.querySelectorAll("*")].find((e) => e.children.length === 0 && e.textContent.trim() === "About Paranoia").click();
+      [...document.querySelectorAll("*")].find((e) => e.children.length === 0 && e.textContent.trim() === "About Terrako").click();
       await new Promise(r => setTimeout(r, 400));
       [...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.trim() === "Standards").click();
     `);

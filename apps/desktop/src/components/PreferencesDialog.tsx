@@ -117,7 +117,7 @@ export function PreferencesDialog() {
             ))}
           </div>
         </div>
-        <p className="muted small">Saved on this computer only. High contrast starts on when the system asks for more contrast; Reset returns to that. Colours and typefaces otherwise follow the Paranoia brand.</p>
+        <p className="muted small">Saved on this computer only. High contrast starts on when the system asks for more contrast; Reset returns to that. Colours and typefaces otherwise follow the Terrako brand.</p>
         <div className="modal-actions">
           <button className="btn sm" onClick={() => { change(DEFAULTS); tune(DEFAULT_ANALYSIS); }}>
             Reset

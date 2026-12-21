@@ -5,11 +5,11 @@ body:
   - type: markdown
     attributes:
       value: |
-        The x86 pseudocode is known not to agree with the processor in every case ([docs/VERIFICATION.md](https://github.com/Altumptic/paranoia/blob/main/docs/VERIFICATION.md)). A precise report helps most. Please don't attach live malware or secrets; a SHA-256 and an address are enough. For a security problem, follow [SECURITY.md](https://github.com/Altumptic/paranoia/blob/main/SECURITY.md).
+        The x86 pseudocode is known not to agree with the processor in every case ([docs/VERIFICATION.md](https://github.com/Altumptic/Terrako/blob/main/docs/VERIFICATION.md)). A precise report helps most. Please don't attach live malware or secrets; a SHA-256 and an address are enough. For a security problem, follow [SECURITY.md](https://github.com/Altumptic/Terrako/blob/main/SECURITY.md).
   - type: input
     id: version
     attributes:
-      label: Paranoia version
+      label: Terrako version
       description: Help → About, or `paranoia --version`
     validations:
       required: true
@@ -58,7 +58,7 @@ body:
   - type: textarea
     id: actual
     attributes:
-      label: What Paranoia shows
+      label: What Terrako shows
       description: The pseudocode lines, copied as text.
       render: c
     validations:

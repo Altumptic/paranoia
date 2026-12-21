@@ -1,14 +1,14 @@
 cff-version: 1.2.0
-message: "If you use Paranoia in your work, please cite it as below."
-title: "Paranoia"
+message: "If you use Terrako in your work, please cite it as below."
+title: "Terrako"
 type: software
 # Latest published release: v0.10.0 (GitHub Releases, 2026-12-20).
 # Update version and date-released when a newer release is cut.
 version: "0.10.0"
 date-released: "2026-12-20"
 license: Apache-2.0
-repository-code: "https://github.com/Altumptic/paranoia"
-url: "https://altumptic.com/products/paranoia"
+repository-code: "https://github.com/Altumptic/Terrako"
+url: "https://altumptic.com/products/terrako"
 abstract: "A local-first reverse-engineering tool: disassembler, decompiler, debugger and scripting for PE, ELF and Mach-O binaries, with a Rust engine, a desktop app, a command-line tool and an MCP server."
 keywords:
   - reverse engineering

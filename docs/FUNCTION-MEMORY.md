@@ -5,7 +5,7 @@ Function memory recognises the same function in different files: a new version o
 - **Compare two files.** Which functions are identical, which changed and how much, which were added or removed. This is what BinDiff and Diaphora do; use it to find what a patch fixed or what a new malware version added.
 - **Remember functions.** Functions you named in one file are recognised in the next one, and their names, comments and variable names come with them — along with the local struct and enum types their pseudocode needs, so a typed variable still renders as `PKT *p`, not `int`. IDA's Lumina does this with a shared server. Here the database is a file on your computer, and nothing is sent anywhere.
 
-Both work on x86, x64, AArch64 and the other architectures Paranoia disassembles.
+Both work on x86, x64, AArch64 and the other architectures Terrako disassembles.
 
 ## Using it
 

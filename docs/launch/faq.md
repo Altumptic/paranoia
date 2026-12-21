@@ -6,7 +6,7 @@ Re-check before posting: each answer against the files in its Sources list at th
 
 ## Is it as good as IDA or Ghidra?
 
-No claim like that is made. The only comparison is a published benchmark against Ghidra 12.2 on 13 binaries (Go, Rust, system DLLs) on one machine. In it, coverage, naming and call-name agreement are in the same range, Ghidra is ahead on Go call recall and Rust call precision, and the benchmark says itself that the data supports a narrower claim than "as good as IDA or Ghidra". Coverage there means non-empty output, not correct output. There is no IDA comparison with measured numbers. Paranoia uses keys and scripting names IDA users know, so the move is easier; that is familiarity, not equivalence. See [docs/BENCHMARK.md](../BENCHMARK.md).
+No claim like that is made. The only comparison is a published benchmark against Ghidra 12.2 on 13 binaries (Go, Rust, system DLLs) on one machine. In it, coverage, naming and call-name agreement are in the same range, Ghidra is ahead on Go call recall and Rust call precision, and the benchmark says itself that the data supports a narrower claim than "as good as IDA or Ghidra". Coverage there means non-empty output, not correct output. There is no IDA comparison with measured numbers. Terrako uses keys and scripting names IDA users know, so the move is easier; that is familiarity, not equivalence. See [docs/BENCHMARK.md](../BENCHMARK.md).
 
 ## Can I trust the pseudocode?
 
@@ -26,7 +26,7 @@ Authenticode signing needs a certificate or a signing service and has not been s
 
 ## What does AUDIT:NONE mean?
 
-No independent security audit of Paranoia has been done, and no audit is claimed. The label is there so nobody reads the other labels (signed checksums, attestations, SBOM, no telemetry) as an audit. See [docs/PSB.md](../PSB.md) and [docs/STANDARDS.md](../STANDARDS.md). The standards page is the project's own self-assessment, not a certification.
+No independent security audit of Terrako has been done, and no audit is claimed. The label is there so nobody reads the other labels (signed checksums, attestations, SBOM, no telemetry) as an audit. See [docs/PSB.md](../PSB.md) and [docs/STANDARDS.md](../STANDARDS.md). The standards page is the project's own self-assessment, not a certification.
 
 ## What leaves my machine?
 

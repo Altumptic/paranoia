@@ -1,4 +1,4 @@
-// JavaScript console: the Paranoia counterpart of IDC. Each run gets a fresh, dedicated
+// JavaScript console: the Terrako counterpart of IDC. Each run gets a fresh, dedicated
 // worker (src/script-worker.ts) with no DOM and no desktop bridge; the `pn` API there
 // reaches the engine through `call()` requests that this module forwards for the open
 // file. The page itself never evaluates script text, so its CSP can forbid `eval`.

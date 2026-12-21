@@ -6,19 +6,19 @@ Re-check before posting: the version number, the platform list at the release yo
 
 ## One-liner
 
-Paranoia is a local-first reverse-engineering tool for PE, ELF and Mach-O that does not upload your sample file. The optional AI assistant is off until you choose a server, and sends decompiled text only to that server.
+Terrako is a local-first reverse-engineering tool for PE, ELF and Mach-O that does not upload your sample file. The optional AI assistant is off until you choose a server, and sends decompiled text only to that server.
 
 ## 30 words
 
-Paranoia is an open-source reverse-engineering tool for PE, ELF and Mach-O. It runs on your machine, has no telemetry, and publishes how often its pseudocode disagrees with a real processor.
+Terrako is an open-source reverse-engineering tool for PE, ELF and Mach-O. It runs on your machine, has no telemetry, and publishes how often its pseudocode disagrees with a real processor.
 
 ## 100 words
 
-Paranoia is an Apache-2.0 reverse-engineering tool for PE, ELF and Mach-O, made for people who cannot upload samples. It disassembles, draws control-flow graphs, decompiles, debugs and scripts, and it remembers the functions you name so the next related file starts with your names. It runs on your machine with no telemetry. Its pseudocode is checked against QEMU and a real CPU, and the failures are published: on a hostile random x86-64 test the older view agrees with the processor on about a fifth of functions. It is an early release, has no independent audit, and the Windows builds are not signed.
+Terrako is an Apache-2.0 reverse-engineering tool for PE, ELF and Mach-O, made for people who cannot upload samples. It disassembles, draws control-flow graphs, decompiles, debugs and scripts, and it remembers the functions you name so the next related file starts with your names. It runs on your machine with no telemetry. Its pseudocode is checked against QEMU and a real CPU, and the failures are published: on a hostile random x86-64 test the older view agrees with the processor on about a fifth of functions. It is an early release, has no independent audit, and the Windows builds are not signed.
 
 ## Tweet-length (under 280 characters)
 
-Paranoia: open-source, local-first reverse engineering for PE, ELF, Mach-O. No telemetry; samples are not uploaded (optional AI assistant: off by default, sends decompiled text to a server you pick). Early release, no audit. github.com/Altumptic/paranoia
+Terrako: open-source, local-first reverse engineering for PE, ELF, Mach-O. No telemetry; samples are not uploaded (optional AI assistant: off by default, sends decompiled text to a server you pick). Early release, no audit. github.com/Altumptic/Terrako
 
 ## Vocabulary
 

@@ -18,7 +18,7 @@ What they share: samples carry customer data or case confidentiality, so a cloud
 
 Decompiler output looks plausible even when it computes something else, and tools rarely show how often that happens. Names and comments a team puts into one sample are lost on the next sample of the same family. Uploading a sample to get help is often not permitted.
 
-## What Paranoia is
+## What Terrako is
 
 A local-first reverse-engineering tool for PE, ELF and Mach-O, with a Rust engine shared by a desktop app, a command-line tool and an MCP server. Apache-2.0. Early release channel (0.y.z): only the latest release is supported. Source: [README.md](../../README.md), [SECURITY.md](../../SECURITY.md).
 
@@ -28,7 +28,7 @@ A local-first reverse-engineering tool for PE, ELF and Mach-O, with a Rust engin
 2. **Pseudocode checked against a CPU or QEMU.** Generated C for Thumb-2 and AArch64 is executed by an interpreter and compared with QEMU: 40 000 and 60 000 random functions agree. On x86-64 the same idea runs against the real CPU and the result is weaker: the line-based view agrees on 19 % of 3 000 random functions, the C-SSA view on 99.6 %. The x86 comparison does not run in CI. Evidence: [docs/VERIFICATION.md](../VERIFICATION.md). The functions are random leaf functions of limited instruction sets, not compiled programs.
 3. **Function memory.** Names, comments, variable names and struct types you set in one file are recognised in other files, from a database on your own computer; two files can be compared function by function. Evidence: [docs/FUNCTION-MEMORY.md](../FUNCTION-MEMORY.md). The matching method is described there; no accuracy figure for it is used in this kit.
 
-Supporting measured fact, usable with its limits: a published benchmark against Ghidra 12.2 on 13 binaries, with raw results committed and failures listed, where Paranoia's coverage, naming and call-name agreement are in the same range as Ghidra's and Ghidra is ahead on Go call recall and Rust call precision ([docs/BENCHMARK.md](../BENCHMARK.md)). Coverage there means non-empty output, not correct output.
+Supporting measured fact, usable with its limits: a published benchmark against Ghidra 12.2 on 13 binaries, with raw results committed and failures listed, where Terrako's coverage, naming and call-name agreement are in the same range as Ghidra's and Ghidra is ahead on Go call recall and Rust call precision ([docs/BENCHMARK.md](../BENCHMARK.md)). Coverage there means non-empty output, not correct output.
 
 ## What we do not claim
 

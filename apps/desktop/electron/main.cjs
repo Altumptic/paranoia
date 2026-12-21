@@ -1,4 +1,4 @@
-// Paranoia desktop shell. The window is a sandboxed renderer; everything
+// Terrako desktop shell. The window is a sandboxed renderer; everything
 // privileged (files, the native engine) goes through the narrow bridge in
 // preload.cjs.
 
@@ -52,7 +52,7 @@ function engineExe() {
 
 /** @type {BrowserWindow | null} */
 let win = null;
-/** A path passed on the command line ("Open with Paranoia") before the window was ready. */
+/** A path passed on the command line ("Open with Terrako") before the window was ready. */
 let pendingOpen = null;
 
 const engine = new EngineProcess(engineExe(), ["--store", path.join(app.getPath("userData"), "workspace.redb")], (reason) => {
@@ -74,7 +74,7 @@ function createWindow() {
     minHeight: 640,
     show: false,
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#1f1e1d" : "#f5f4ee",
-    title: "Paranoia",
+    title: "Terrako",
     icon: path.join(ROOT, "build", "icon.png"),
     titleBarStyle: "hidden",
     titleBarOverlay: nativeTheme.shouldUseDarkColors ? { color: "#1f1e1d", symbolColor: "#c3c1b8", height: 38 } : { color: "#f5f4ee", symbolColor: "#4d4c48", height: 38 },
@@ -250,7 +250,7 @@ handle("python:run", async (_e, code, session, cursor) => {
       type: "question",
       title: "Run Python script",
       message: "Run this script with your Python interpreter?",
-      detail: `Python scripts are ordinary programs: they run with your user's permissions and can read files and use the network. Paranoia asks once per session.\n\nInterpreter: ${st.exe ?? "not found"}`,
+      detail: `Python scripts are ordinary programs: they run with your user's permissions and can read files and use the network. Terrako asks once per session.\n\nInterpreter: ${st.exe ?? "not found"}`,
       buttons: ["Cancel", "Run"],
       defaultId: 1,
       cancelId: 0,
@@ -459,7 +459,7 @@ Every request is recorded in the disclosure ledger. You can cancel the batch at 
       message: `Send this function to ${ep.host}?`,
       detail:
         `${Math.min(req.code.length, ai.MAX_CODE_CHARS)} characters of decompiled code for “${String(req.name ?? "").slice(0, 80)}” will leave this computer. ` +
-        `${ai.redactionSummary(redactStrings, redactIps)}\n\nParanoia asks once per session for each host.`,
+        `${ai.redactionSummary(redactStrings, redactIps)}\n\nTerrako asks once per session for each host.`,
       buttons: ["Cancel", "Send"],
       defaultId: 0,
       cancelId: 0,

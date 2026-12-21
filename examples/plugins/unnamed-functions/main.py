@@ -1,5 +1,5 @@
 # Python plugins run in your own interpreter with the `paranoia` module and the IDAPython-style
-# names (idc, idautils, ...). Paranoia asks before the first run of each version.
+# names (idc, idautils, ...). Terrako asks before the first run of each version.
 import idautils, idc
 
 

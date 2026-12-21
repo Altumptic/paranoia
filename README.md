@@ -2,15 +2,15 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/brand/lockup-dark.png" />
-  <img src="assets/brand/lockup-light.png" width="420" alt="Paranoia" />
+  <img src="assets/brand/lockup-light.png" width="420" alt="Terrako" />
 </picture>
 
 Offline reverse engineering of PE, ELF and Mach-O programs and firmware images, for malware analysts, incident responders and security engineers who cannot upload their samples to a cloud service.
 
-An [Altumptic](https://altumptic.com/products/paranoia) project · [how it compares with Ghidra, IDA and Binary Ninja](https://altumptic.com/research/paranoia-ghidra-ida-binary-ninja-radare2-compared) · [Strata, the security standard](https://altumptic.com/standards)
+An [Altumptic](https://altumptic.com/products/terrako) project · [analysis documentation](https://altumptic.com/docs/terrako-analysis) · [how it compares with Ghidra, IDA and Binary Ninja](https://altumptic.com/research/paranoia-ghidra-ida-binary-ninja-radare2-compared) · [Strata, the security standard](https://altumptic.com/standards)
 
-[![CI](https://github.com/Altumptic/paranoia/actions/workflows/ci.yml/badge.svg)](https://github.com/Altumptic/paranoia/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Altumptic/paranoia?label=release)](https://github.com/Altumptic/paranoia/releases/latest)
+[![CI](https://github.com/Altumptic/Terrako/actions/workflows/ci.yml/badge.svg)](https://github.com/Altumptic/Terrako/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Altumptic/Terrako?label=release)](https://github.com/Altumptic/Terrako/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Channel](https://img.shields.io/badge/channel-early%200.y.z-orange)](SECURITY.md#supported-versions)
 
@@ -18,9 +18,11 @@ An [Altumptic](https://altumptic.com/products/paranoia) project · [how it compa
 
 </div>
 
-Paranoia does disassembly, control-flow graphs, decompilation, debugging and scripting, with keys and scripting names that IDA users will recognise. It remembers the functions you name and recognises them in the next file you open, and it compares two versions of a program function by function. It runs entirely on your machine: no account, no telemetry, no background network traffic. The engine is written in Rust and the same engine is used by the desktop app, the command-line tool, an MCP server for AI agents and a WebAssembly build (`crates/paranoia-wasm`, not released as a separate product).
+Terrako (formerly Paranoia) does disassembly, control-flow graphs, decompilation, debugging and scripting, with keys and scripting names that IDA users will recognise. It remembers the functions you name and recognises them in the next file you open, and it compares two versions of a program function by function. It runs entirely on your machine: no account, no telemetry, no background network traffic. The engine is written in Rust and the same engine is used by the desktop app, the command-line tool, an MCP server for AI agents and a WebAssembly build (`crates/paranoia-wasm`, not released as a separate product).
 
-**Get started:** download the file for your system from [Releases](https://github.com/Altumptic/paranoia/releases/latest), check it against `SHA256SUMS` ([how](#check-a-download)), then run it. Platform notes are in [Install](#install).
+**The name.** From the Latin *terra*, earth, and terracotta. Said with the stress on the second syllable (te-RRA-ko). The mark is a sun rising over layers of earth: the arcs are strata, the circle is the dawn, and a horizon line sits under it. The command-line tool, the release file names and the configuration folders still carry the old name for now; see [docs/RENAME.md](docs/RENAME.md). The rename was announced on 21 December 2026 in [note ALT-164](https://altumptic.com/research/phobia-wallet-lemonsees-paranoia-renamed-noro-glinko-terrako). Releases built before that date are verified with `--repo Altumptic/paranoia` ([how](#check-a-download)).
+
+**Get started:** download the file for your system from [Releases](https://github.com/Altumptic/Terrako/releases/latest), check it against `SHA256SUMS` ([how](#check-a-download)), then run it. Platform notes are in [Install](#install).
 
 ## Who it is for
 
@@ -38,7 +40,7 @@ Paranoia does disassembly, control-flow graphs, decompilation, debugging and scr
 </p>
 <p align="center">
   <img src="docs/screenshots/welcome-light.png" alt="Welcome screen" width="49%" />
-  <img src="docs/screenshots/about-standards-dark.png" alt="About: the standards Paranoia is measured against" width="49%" />
+  <img src="docs/screenshots/about-standards-dark.png" alt="About: the standards Terrako is measured against" width="49%" />
 </p>
 <p align="center"><sub>Screenshots of the current build, taken by <code>scripts/screenshots.cjs</code> (gzip as the sample).</sub></p>
 
@@ -73,7 +75,7 @@ The [roadmap](docs/ROADMAP.md) has the full list.
 
 ## Install
 
-**Step 1:** download the file for your system from [Releases](https://github.com/Altumptic/paranoia/releases/latest) (a release marked pre-release is a candidate; the one marked Latest is the stable build). **Step 2:** check it against the signed checksums before running it ([Check a download](#check-a-download)). Every platform is covered by `SHA256SUMS`, its Sigstore signature and the GitHub attestations, even where the OS vendor signature is still missing.
+**Step 1:** download the file for your system from [Releases](https://github.com/Altumptic/Terrako/releases/latest) (a release marked pre-release is a candidate; the one marked Latest is the stable build). **Step 2:** check it against the signed checksums before running it ([Check a download](#check-a-download)). Every platform is covered by `SHA256SUMS`, its Sigstore signature and the GitHub attestations, even where the OS vendor signature is still missing.
 
 ### Windows
 

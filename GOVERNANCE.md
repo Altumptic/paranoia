@@ -2,7 +2,7 @@
 
 ## Today
 
-Paranoia has one maintainer: the owner of the Altumptic organisation on GitHub, which owns `Altumptic/paranoia`. There is no foundation, steering committee or company board behind the project, and no other person holds merge rights.
+Terrako has one maintainer: the owner of the Altumptic organisation on GitHub, which owns `Altumptic/Terrako` (formerly `Altumptic/paranoia`; the old address redirects). There is no foundation, steering committee or company board behind the project, and no other person holds merge rights.
 
 ## How decisions are made
 

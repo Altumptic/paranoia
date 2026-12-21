@@ -8,9 +8,9 @@ Re-check before posting: the release exists and is not a draft; `SHA256SUMS` ver
 
 ## Template
 
-Title: Paranoia {{version}}
+Title: Terrako {{version}}
 
-Paranoia {{version}} is out: {{one sentence taken from the first lines of the CHANGELOG section for this version}}.
+Terrako {{version}} is out: {{one sentence taken from the first lines of the CHANGELOG section for this version}}.
 
 What changed (copy three items from [CHANGELOG.md](../../../CHANGELOG.md), unedited in meaning):
 - {{item 1}}

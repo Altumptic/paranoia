@@ -1,4 +1,4 @@
-// A Paranoia plugin is a script with the same `pn` API and `print` as the JavaScript console.
+// A Terrako plugin is a script with the same `pn` API and `print` as the JavaScript console.
 // The manifest's `run` names the function to call once this file has been evaluated.
 
 async function show(n) {

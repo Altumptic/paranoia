@@ -1,4 +1,4 @@
-//! Serializable data model shared by every Paranoia front-end
+//! Serializable data model shared by every Terrako front-end
 //! (desktop app, CLI, WebAssembly build).
 
 use serde::{Deserialize, Serialize};

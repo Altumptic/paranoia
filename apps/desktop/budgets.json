@@ -8,7 +8,7 @@
   "allowedRemote": [
     { "prefix": "http://www.w3.org/", "reason": "XML namespace identifiers (SVG, XLink, MathML) in React DOM; never fetched" },
     { "prefix": "https://react.dev/errors/", "reason": "text of React's production error messages; never fetched" },
-    { "prefix": "https://github.com/Altumptic/paranoia", "reason": "project link shown in the About dialog, opened in the user's browser on click" },
+    { "prefix": "https://github.com/Altumptic/Terrako", "reason": "project link shown in the About dialog, opened in the user's browser on click" },
     { "prefix": "https://altumptic.com/standards", "reason": "link in the About dialog, opened in the user's browser on click" },
     { "prefix": "http://127.0.0.1:", "reason": "default local AI endpoints (Ollama, LM Studio, llama.cpp and similar); loopback only" },
     { "prefix": "https://api.", "reason": "AI assistant provider presets (Anthropic, OpenAI, Groq, Mistral, DeepSeek, xAI, Together, Moonshot); used only after the user configures a key and sends a request, via the Electron main process" },

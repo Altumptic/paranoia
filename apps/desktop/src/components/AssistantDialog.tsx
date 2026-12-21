@@ -117,7 +117,7 @@ export function AiSettingsDialog() {
           Assistant settings
         </h2>
         <p className="muted small">
-          Optional. Point Paranoia at a model server. A local one keeps everything on this computer. Leave the endpoint empty to turn the assistant off;
+          Optional. Point Terrako at a model server. A local one keeps everything on this computer. Leave the endpoint empty to turn the assistant off;
           nothing is sent until you choose an Assistant command. Strings and IP-like numbers can be hidden from each request below; every request is
           recorded in the app's disclosure ledger (hashes and counts only).
         </p>
@@ -187,7 +187,7 @@ export function AiSettingsDialog() {
         {remote && (
           <div className="ai-warn" role="alert">
             <AlertTriangle size={14} aria-hidden="true" />
-            <span>This is not a local address. Code you ask about would go to that service; Paranoia asks you to confirm the host.</span>
+            <span>This is not a local address. Code you ask about would go to that service; Terrako asks you to confirm the host.</span>
           </div>
         )}
         {note && <div className="muted small">{note}</div>}

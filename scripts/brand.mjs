@@ -1,42 +1,39 @@
-// Generates the brand SVGs (icon, mark, lockups) from the traced whale path.
-// Rasterizing to PNG/ICO is done by scripts/render-icons.mjs.
+// Generates the brand SVGs from the canonical mark, assets/brand/terrako-mark.svg (kept exactly as
+// supplied; never edited by this script):
+//   assets/brand/app-icon.svg                 copy of the mark (the icon tile)
+//   apps/desktop/public/favicon.svg, site/favicon.svg   copies of the mark
+//   assets/brand/terrako-sun.svg, terrako-sun-ivory.svg  the mark without its tile, flat colour
+// The rasters (icons, ICO, ICNS, lockups, social preview, og image) are made by scripts/brand.py.
+// Run from anywhere: node scripts/brand.mjs
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const src = readFileSync(path.join(root, "apps/desktop/src/brand/whale.ts"), "utf8");
-const d = /WHALE_PATH =\s*"([^"]+)"/.exec(src)[1];
-const [, cx, cy, r] = /cx: ([\d.]+), cy: ([\d.]+), r: ([\d.]+)/.exec(src).map(Number);
+const file = (p) => path.join(root, p);
 
-// Anthropic-like warm palette: clay, ivory, graphite.
-export const CLAY = "#D97757";
-export const CLAY_DEEP = "#C6613F";
+// Brand palette (docs/BRAND.md).
+export const TERRACOTTA = "#D2693A";
+export const PEACH = "#F6C6A4";
 export const IVORY = "#FAF9F5";
 export const GRAPHITE = "#1F1E1D";
 
-const whale = (fill, eye, transform) =>
-  `<g transform="${transform}"><path d="${d}" fill="${fill}"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="${eye}"/></g>`;
+const mark = readFileSync(file("assets/brand/terrako-mark.svg"), "utf8");
+if (/c2pa|jumbf|<metadata/i.test(mark)) throw new Error("terrako-mark.svg must not carry c2pa/provenance metadata");
 
-// App icon: clay tile, ivory whale, a quiet ivory swell line beneath it.
-const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <rect x="48" y="48" width="928" height="928" rx="212" fill="${CLAY}"/>
-  ${whale(IVORY, CLAY, "translate(188 300) scale(5.4)")}
-  <path d="M330 716 C 410 694, 470 694, 540 712 S 668 732, 740 708" fill="none" stroke="${IVORY}" stroke-opacity=".45" stroke-width="14" stroke-linecap="round"/>
+// The tile-less mark: two arcs, a half sun and the horizon bar, for backgrounds that supply the colour.
+const sun = (strata, dawn) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="84 164 344 210">
+<path d="M110 318 A146 146 0 0 1 402 318" fill="none" stroke="${strata}" stroke-width="36"/>
+<path d="M164 318 A92 92 0 0 1 348 318" fill="none" stroke="${dawn}" stroke-width="36"/>
+<path d="M214 318 A42 42 0 0 1 298 318 Z" fill="${strata}"/>
+<rect x="92" y="338" width="328" height="28" rx="14" fill="${strata}"/>
 </svg>
 `;
 
-// Plain mark for light backgrounds (clay) and dark backgrounds (ivory).
-// The eye is cut out with a mask so the background shows through.
-const mark = (fill) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 60.2">
-  <mask id="e"><rect width="120" height="61" fill="#fff"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="#000"/></mask>
-  <path d="${d}" fill="${fill}" mask="url(#e)"/>
-</svg>
-`;
-
-mkdirSync(path.join(root, "assets/brand"), { recursive: true });
-writeFileSync(path.join(root, "assets/brand/app-icon.svg"), icon);
-writeFileSync(path.join(root, "assets/brand/paranoia-mark.svg"), mark(CLAY));
-writeFileSync(path.join(root, "assets/brand/paranoia-mark-ivory.svg"), mark(IVORY));
-writeFileSync(path.join(root, "apps/desktop/public/favicon.svg"), icon);
+mkdirSync(file("assets/brand"), { recursive: true });
+writeFileSync(file("assets/brand/app-icon.svg"), mark);
+writeFileSync(file("apps/desktop/public/favicon.svg"), mark);
+writeFileSync(file("site/favicon.svg"), mark);
+writeFileSync(file("assets/brand/terrako-sun.svg"), sun(TERRACOTTA, "#E8865A"));
+writeFileSync(file("assets/brand/terrako-sun-ivory.svg"), sun(IVORY, PEACH));
 console.log("brand svgs written");

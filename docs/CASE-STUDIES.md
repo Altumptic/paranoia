@@ -1,7 +1,9 @@
-# Case studies: three real binaries, taken apart with Paranoia
+# Case studies: three real binaries, taken apart with Terrako
+
+> Measured and written under the name Paranoia (releases up to 0.10.0). The tool is the same; the product is now called Terrako, and its command is still `paranoia`.
 
 This page is three worked examples of the everyday reverse-engineering loop with
-the command-line build of Paranoia: build or download a real sample, open it,
+the command-line build of Terrako: build or download a real sample, open it,
 see what the analysis recovered on its own, read one function, and write down what
 that does and does not prove. Every command and every output excerpt below comes
 from a run recorded while this page was written; `…` marks lines that were cut,
@@ -26,14 +28,14 @@ What the studies do establish, because you can re-run them:
 
 All samples are open-source release artifacts or were built locally from a
 toolchain on this machine. Nothing came from an untrusted source, nothing is
-malware, and **no analysed program was executed** — Paranoia only parsed the
+malware, and **no analysed program was executed** — Terrako only parsed the
 files.
 
 ## How this was run
 
 | Item | Value |
 | --- | --- |
-| Paranoia | 0.8.0, release build of the working tree (includes the in-tree signature packs; it is not the tagged 0.8.0 binary) |
+| Terrako | 0.8.0, release build of the working tree (includes the in-tree signature packs; it is not the tagged 0.8.0 binary) |
 | CLI binary | `target/release/paranoia.exe`, SHA-256 `5a975e95627021684c549497889de9d67888755e9d87ed4736e2c519cadd82d1` |
 | Host | Windows 11 (x64), PowerShell 7, `TEMP`/`TMP` redirected to `D:\temp` because the system drive was nearly full |
 | Scratch directory | `D:\temp\cases` (outside the repository — no downloaded binary is committed) |
@@ -555,7 +557,7 @@ consistent with a small fix in the event loop.
 ### The change, side by side
 
 Decompile the least-similar function in both versions, and diff the two
-pseudocode outputs (this is a text diff of Paranoia's own output, not a diff
+pseudocode outputs (this is a text diff of Terrako's own output, not a diff
 feature of the tool):
 
 ```powershell
@@ -591,7 +593,7 @@ in 0.44.1, because the request values are copied into more locals.
 That is what the tool can say on its own: *the structure read here got bigger —
 one more word is read from it, the fields after that one moved, and the code
 around it was rebuilt for the new layout.* It cannot label the new field. For the
-label we went outside Paranoia: the project's own changelog and the tag-diff of
+label we went outside Terrako: the project's own changelog and the tag-diff of
 `src/terminal.go` between the two releases show the fix.
 
 ```diff
@@ -609,7 +611,7 @@ the goroutine now uses a window captured when the request was enqueued
 use-after-hide that crashed on `focus`. The new field is a two-word interface
 value; the extra word the pseudocode reads from the structure and the larger
 frame are that change in machine form, but only the source tells you which field
-it is. This correlation is the honest workflow: Paranoia localised the change and
+it is. This correlation is the honest workflow: Terrako localised the change and
 showed its shape; the meaning came from the release notes and the source.
 
 ### A "changed" entry is not automatically a behaviour change
@@ -662,7 +664,7 @@ Without a symbol source, a human would confirm each candidate in Ghidra/IDA.
   and the pseudocode diff shows the structural footprint of the change. Combined
   with the release notes, this is a real "what did the patch do" answer in
   minutes, offline.
-- **Does not show:** intent. Paranoia cannot tell you what the new field is; that
+- **Does not show:** intent. Terrako cannot tell you what the new field is; that
   needed the source. It also cannot tell you whether the new code is *correct* —
   the fix could still be wrong, and the pseudocode gives no confidence interval.
   And the result depends entirely on the two builds being comparable: same
@@ -696,7 +698,7 @@ the pseudocode alone.
 
 ## Where a professional still opens IDA/Ghidra
 
-These studies were chosen to be *good* cases for Paranoia. The honest summary of
+These studies were chosen to be *good* cases for Terrako. The honest summary of
 the gaps that remain, quoting the project's own measured results where they exist:
 
 - **Types and language semantics.** The C view is not C++ and not Go. Classes,
@@ -723,7 +725,7 @@ the gaps that remain, quoting the project's own measured results where they exis
   and source. On a target without public source or notes, that last step is where
   an analyst with IDA/Ghidra, debugger and domain knowledge is still required.
 
-What Paranoia contributes in all three studies is the same: an offline, fast,
+What Terrako contributes in all three studies is the same: an offline, fast,
 reproducible first pass whose claims can be checked by re-running a command, with
 the output in text and JSON so an agent or a script can consume it.
 
@@ -753,4 +755,4 @@ The benchmark's own corpus manifest lists the same `gofmt` hash under
 rebuild should match. MSVC builds are not bit-reproducible without `/Brepro`
 because of the PE timestamp, so the hash above identifies this particular
 analysis file, not a build recipe. SHA-256 of downloaded archives is recorded for
-provenance only — Paranoia itself never needs a network connection.
+provenance only — Terrako itself never needs a network connection.

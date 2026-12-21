@@ -915,7 +915,7 @@ export const useStore = create<State>((set, get) => ({
     const todo = functions.filter((f) => !f.is_import_thunk && f.size > 0);
     if (todo.length === 0) return;
     get().toast(`Writing pseudocode for ${todo.length} functions…`, "info");
-    const parts = [`// Pseudocode of ${info.file_name}, written by Paranoia ${__APP_VERSION__}.`, "// Lifted pseudocode: verify against the listing.", ""];
+    const parts = [`// Pseudocode of ${info.file_name}, written by Terrako ${__APP_VERSION__}.`, "// Lifted pseudocode: verify against the listing.", ""];
     let failed = 0;
     for (let i = 0; i < todo.length; i++) {
       try {

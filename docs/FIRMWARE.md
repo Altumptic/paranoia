@@ -1,6 +1,6 @@
 # Firmware and raw images
 
-Paranoia opens files that have no PE, ELF or Mach-O header: a flat `.bin` dumped from a flash chip, an Intel HEX file, a Motorola S-record file. Such a file cannot say which CPU it is for or where it is loaded, so you say, or let Paranoia suggest.
+Terrako opens files that have no PE, ELF or Mach-O header: a flat `.bin` dumped from a flash chip, an Intel HEX file, a Motorola S-record file. Such a file cannot say which CPU it is for or where it is loaded, so you say, or let Terrako suggest.
 
 ## Opening one
 
@@ -32,14 +32,14 @@ paranoia disasm fw.bin --arch auto          # take the guess for both
 
 ## Cortex-M
 
-When the architecture is `thumb` and the image starts with a vector table (a stack pointer in RAM and valid Thumb handlers for reset, NMI and HardFault, all inside the image), Paranoia:
+When the architecture is `thumb` and the image starts with a vector table (a stack pointer in RAM and valid Thumb handlers for reset, NMI and HardFault, all inside the image), Terrako:
 
 - names the table `__vectors` and marks its words as data;
 - makes every handler a function: `Reset_Handler`, `NMI_Handler`, `HardFault_Handler`, `MemManage_Handler`, `BusFault_Handler`, `UsageFault_Handler`, `SVC_Handler`, `DebugMon_Handler`, `PendSV_Handler`, `SysTick_Handler`, and `IRQn_Handler` for the vendor interrupts;
 - calls a handler that three or more vectors share `Default_Handler`;
 - uses the reset handler as the entry point.
 
-Names are the ARM CMSIS conventions, not a lookup of the part: Paranoia does not know which peripheral IRQ 17 is. An SVD file (below) gives the peripherals' and registers' names.
+Names are the ARM CMSIS conventions, not a lookup of the part: Terrako does not know which peripheral IRQ 17 is. An SVD file (below) gives the peripherals' and registers' names.
 
 ## The Cortex-M system map and memory regions
 
@@ -67,7 +67,7 @@ What is read: peripherals (including `derivedFrom`), registers, clusters, `dim` 
 `paranoia guess` and the dialog's suggestion are heuristics, and say why:
 
 1. **Cortex-M vector table at offset 0.** The architecture is `thumb`. The base is the roundest address (largest power-of-two alignment) that keeps every handler inside the image and the table before the first handler; with strings in the image, the candidate that makes the most pointers land on a string start wins.
-2. **The CPU, from the machine code.** Every compiler leaves the same marks at function boundaries: `ret`, a frame set-up, a stack adjustment. Paranoia counts each CPU's marks (`ret` and `stp x29, x30` on AArch64, `bx lr` and `push {…, lr}` on ARM and Thumb, `jr ra` on MIPS in both byte orders, `blr` and `mflr` on PowerPC, `ret` and `addi sp, sp, -N` on RISC-V, frame set-ups on x86 and x86-64), compares each count with what random bytes would give, and answers only when one CPU is far above chance and clearly ahead of the runner-up. It needs a few KiB of code and stays silent otherwise.
+2. **The CPU, from the machine code.** Every compiler leaves the same marks at function boundaries: `ret`, a frame set-up, a stack adjustment. Terrako counts each CPU's marks (`ret` and `stp x29, x30` on AArch64, `bx lr` and `push {…, lr}` on ARM and Thumb, `jr ra` on MIPS in both byte orders, `blr` and `mflr` on PowerPC, `ret` and `addi sp, sp, -N` on RISC-V, frame set-ups on x86 and x86-64), compares each count with what random bytes would give, and answers only when one CPU is far above chance and clearly ahead of the runner-up. It needs a few KiB of code and stays silent otherwise.
 3. **A base address**, only when at least 8 pointers to strings agree on it and no other candidate has half as many.
 
 Wrong guesses are visible at once: calls and pointers lead into the middle of nowhere, and the listing shows no strings where there should be some. Change the base and open again.
@@ -76,7 +76,7 @@ Wrong guesses are visible at once: calls and pointers lead into the middle of no
 
 ## Finding functions in a raw image
 
-A raw x86-64, AArch64, ARM or Thumb image has no unwind table or symbols, so besides the entry point and the vector table Paranoia scans for function starts: a frame set-up (for example `push rbp; mov rbp, rsp`, `sub rsp, N`, `stp x29, x30, [sp, #-N]!`, `push {…, lr}`, and Go's stack-check prologues) right after a `ret`, padding or a branch, accepted only when the code there decodes. When that is spent, a second, looser pass accepts a start right after a `ret` or padding with no prologue, which is where leaf functions are.
+A raw x86-64, AArch64, ARM or Thumb image has no unwind table or symbols, so besides the entry point and the vector table Terrako scans for function starts: a frame set-up (for example `push rbp; mov rbp, rsp`, `sub rsp, N`, `stp x29, x30, [sp, #-N]!`, `push {…, lr}`, and Go's stack-check prologues) right after a `ret`, padding or a branch, accepted only when the code there decodes. When that is spent, a second, looser pass accepts a start right after a `ret` or padding with no prologue, which is where leaf functions are.
 
 Measured by cutting the executable section out of real files, opening it as a raw image at its own address, and comparing with what the headers-and-unwind-table analysis finds:
 

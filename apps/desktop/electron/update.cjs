@@ -57,7 +57,7 @@ async function check(fetchFn, current) {
     res = await fetchFn(LATEST_URL, {
       signal: ctl.signal,
       credentials: "omit",
-      headers: { Accept: "application/vnd.github+json", "User-Agent": "Paranoia-update-check" },
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "Terrako-update-check" },
     });
   } catch (e) {
     throw new Error(ctl.signal.aborted ? "GitHub did not answer in time" : `Could not reach GitHub (${e?.cause?.code ?? e?.message ?? "network error"})`);

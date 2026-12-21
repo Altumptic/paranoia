@@ -445,7 +445,7 @@ jobs:
               # The deb must carry the engine and its control fields must be usable.
               dpkg-deb --info "$deb" > /tmp/deb-info.txt
               grep -q "Package: paranoia" /tmp/deb-info.txt
-              grep -q "Maintainer: Paranoia contributors" /tmp/deb-info.txt
+              grep -qE "Maintainer: (Paranoia|Terrako) contributors" /tmp/deb-info.txt
               dpkg-deb --contents "$deb" > /tmp/deb-contents.txt
               grep -q "resources/engine/paranoia-engine" /tmp/deb-contents.txt
               ;;
@@ -629,7 +629,7 @@ jobs:
       # "latest", so the in-app update check and the Releases page keep pointing at the last release.
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
-          name: Paranoia ${{ github.ref_name }}
+          name: Terrako ${{ github.ref_name }}
           body_path: ${{ runner.temp }}/NOTES.md
           prerelease: ${{ contains(github.ref_name, '-') }}
           make_latest: ${{ !contains(github.ref_name, '-') }}

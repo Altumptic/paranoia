@@ -1,6 +1,6 @@
 # Remote debugging (GDB remote protocol)
 
-Paranoia can debug a program or a firmware image that a **server** runs: `gdbserver` (Linux, on this or another machine, x86, x86-64, ARM, AArch64 and more) or QEMU's built-in gdbstub (`-s -S`: bare-metal firmware, Cortex-M, AArch64, RISC-V, …). This is how you debug something Paranoia cannot start itself: a macOS or Android program under a server, a microcontroller image in an emulator, an embedded Linux board.
+Terrako can debug a program or a firmware image that a **server** runs: `gdbserver` (Linux, on this or another machine, x86, x86-64, ARM, AArch64 and more) or QEMU's built-in gdbstub (`-s -S`: bare-metal firmware, Cortex-M, AArch64, RISC-V, …). This is how you debug something Terrako cannot start itself: a macOS or Android program under a server, a microcontroller image in an emulator, an embedded Linux board.
 
 ## Using it
 
@@ -11,7 +11,7 @@ gdbserver 127.0.0.1:1234 ./sample                        # a Linux program
 qemu-system-arm -M lm3s6965evb -kernel fw.elf -s -S      # firmware, stopped at reset, gdbstub on :1234
 ```
 
-2. Open the same file in Paranoia (for firmware: the `.bin` or `.hex` with its architecture and base, see [FIRMWARE.md](FIRMWARE.md)).
+2. Open the same file in Terrako (for firmware: the `.bin` or `.hex` with its architecture and base, see [FIRMWARE.md](FIRMWARE.md)).
 3. Debug → **Connect to GDB server…**, `127.0.0.1:1234`. If the program is relocated on the target (a PIE under `gdbserver`), add the address it is loaded at: `127.0.0.1:1234 7ffff7d8a000`. A native dialog shows the host and port and asks you to confirm.
 
 The debugger panel, breakpoints (F9), step into / over (F7 / F8), run to cursor, pause and stop work as with a local program. Registers come from the server's own description, so a Cortex-M shows `xpsr` and the banked registers the server reports. *Stop* detaches from the server; it does not kill what the server runs.
@@ -25,7 +25,7 @@ This is the one place the engine opens a socket. Only when you ask:
 - the engine connects to that one address and sends debugger packets only: no files, no analysis results, nothing from your workspace.
 - what the server sends is not trusted for size: a packet is at most 1 MiB and unpacks to at most 2 MiB, noise that is not a packet is dropped, a target description may list at most 4096 registers of at most 8192 bits and is read in at most 4096 parts, and every wait has a time limit. A server that breaks a limit is disconnected, not obeyed. A test runs a server that never stops talking.
 
-A GDB server is trusted by design: it decides what runs, and what Paranoia shows is what it reports. Do not connect to a server you do not control or trust. See [SECURITY-DESIGN.md](SECURITY-DESIGN.md#remote-debugging).
+A GDB server is trusted by design: it decides what runs, and what Terrako shows is what it reports. Do not connect to a server you do not control or trust. See [SECURITY-DESIGN.md](SECURITY-DESIGN.md#remote-debugging).
 
 ## What is supported
 

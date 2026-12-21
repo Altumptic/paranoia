@@ -1,6 +1,6 @@
 /** What Help → About says about the program, its parts and the standards it is measured against. */
 
-const REPO = "https://github.com/Altumptic/paranoia";
+const REPO = "https://github.com/Altumptic/Terrako";
 
 export const LINKS = {
   repo: REPO,
@@ -23,8 +23,12 @@ export const LINKS = {
 export const REPORT_EMAIL = "altumptic@gmail.com";
 
 export const DESCRIPTION =
-  "Paranoia opens PE, ELF and Mach-O programs and raw firmware images, disassembles them, recovers functions and cross-references, " +
+  "Terrako opens PE, ELF and Mach-O programs and raw firmware images, disassembles them, recovers functions and cross-references, " +
   "and writes pseudocode for x86, x64, AArch64 and Thumb-2. Everything runs on your machine.";
+
+/** Formerly Paranoia; the name from terra, earth, and terracotta (stress on the second syllable: te-RRA-ko). */
+export const NAME_NOTE =
+  "Terrako, formerly Paranoia. The name comes from the Latin terra, earth, and terracotta. Said te-RRA-ko, stress on the second syllable.";
 
 export interface Standard {
   name: string;
@@ -68,9 +72,9 @@ export interface Credit {
 }
 
 export const CREDITS: Credit[] = [
-  { name: "Paranoia contributors", what: "The program, engine and interface", licence: "Apache-2.0" },
+  { name: "Terrako contributors", what: "The program, engine and interface", licence: "Apache-2.0" },
   { name: "Altumptic", what: "Security baseline and release process the project follows", licence: "—" },
-  { name: "The whale mark", what: "Traced from the project's original drawing (assets/brand)", licence: "Apache-2.0" },
+  { name: "The Terrako mark", what: "The sun over strata (assets/brand/terrako-mark.svg)", licence: "Apache-2.0" },
   { name: "Lucide", what: "Interface icons", licence: "ISC" },
   { name: "Inter, Source Serif 4, JetBrains Mono", what: "Typefaces", licence: "SIL OFL 1.1" },
   { name: "Electron", what: "Desktop shell", licence: "MIT" },

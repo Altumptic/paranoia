@@ -271,7 +271,7 @@ function useMenus(): Menu[] {
           { label: "Release notes", run: () => openLink(LINKS.changelog) },
           sep,
           ...(desktop ? [{ label: "Check for updates…", run: () => st().set("updateOpen", true) }] : []),
-          { label: "About Paranoia", run: () => st().set("aboutOpen", true) },
+          { label: "About Terrako", run: () => st().set("aboutOpen", true) },
         ],
       },
     ];

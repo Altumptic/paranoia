@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { CREDITS, DESCRIPTION, LINKS, REPORT_EMAIL, STANDARDS } from "../about";
+import { CREDITS, DESCRIPTION, LINKS, NAME_NOTE, REPORT_EMAIL, STANDARDS } from "../about";
 import { desktop } from "../engine/client";
 import { useStore } from "../store";
 import { AppIcon } from "./Logo";
@@ -42,10 +42,10 @@ export function AboutDialog() {
   );
   return (
     <div className="modal-veil" onMouseDown={close}>
-      <div ref={ref} className="modal about" role="dialog" aria-modal="true" aria-label="About Paranoia" onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={ref} className="modal about" role="dialog" aria-modal="true" aria-label="About Terrako" onMouseDown={(e) => e.stopPropagation()}>
         <AppIcon size={72} />
         <h2 className="about-name">
-          Paranoia
+          Terrako
         </h2>
         <div className="about-version mono">Version {__APP_VERSION__} · Early release</div>
         <div className="about-tabs" role="tablist">
@@ -58,6 +58,7 @@ export function AboutDialog() {
         {tab === "about" && (
           <div className="about-pane">
             <p className="about-text">{DESCRIPTION}</p>
+            <p className="about-text muted small">{NAME_NOTE}</p>
             <dl className="about-kv">
               <dt>Engine</dt>
               <dd>{desktop ? "native (Rust)" : "WebAssembly in this browser"}</dd>
@@ -85,7 +86,7 @@ export function AboutDialog() {
               </dd>
               <dt>Project</dt>
               <dd>
-                {link(LINKS.repo, "github.com/Altumptic/paranoia")} · {link(LINKS.changelog, "changes")} · {link(LINKS.roadmap, "roadmap")}
+                {link(LINKS.repo, "github.com/Altumptic/Terrako")} · {link(LINKS.changelog, "changes")} · {link(LINKS.roadmap, "roadmap")}
               </dd>
             </dl>
           </div>

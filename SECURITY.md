@@ -1,6 +1,6 @@
 # Security policy
 
-Paranoia follows the [Altumptic vulnerability disclosure policy](https://altumptic.com/security). This page is the short version for this repository. Other project pages: [SUPPORT.md](SUPPORT.md) (where to take what), [GOVERNANCE.md](GOVERNANCE.md) (who decides) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+Terrako follows the [Altumptic vulnerability disclosure policy](https://altumptic.com/security). This page is the short version for this repository. Other project pages: [SUPPORT.md](SUPPORT.md) (where to take what), [GOVERNANCE.md](GOVERNANCE.md) (who decides) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## Reporting a vulnerability
 
@@ -15,11 +15,11 @@ Please report privately, not in a public issue.
 
 The key is issued to `security@altumptic.com`, which does not receive mail yet: send reports to altumptic@gmail.com and encrypt them to this key. Check the fingerprint above before you trust a copy of the key from anywhere else.
 
-Include the Paranoia version, the steps or the file that triggers the problem, the impact you see and how to reach you. Encrypt with the key above when the report contains exploit details. For a quick question first, Telegram [@thefear078](https://t.me/thefear078) is fine, but send the details by email.
+Include the Terrako version, the steps or the file that triggers the problem, the impact you see and how to reach you. Encrypt with the key above when the report contains exploit details. For a quick question first, Telegram [@thefear078](https://t.me/thefear078) is fine, but send the details by email.
 
 ## Scope
 
-In scope: the latest release of Paranoia: the desktop app, the `paranoia-engine` sidecar, the `paranoia` CLI and the code in this repository.
+In scope: the latest release of Terrako: the desktop app, the `paranoia-engine` sidecar, the `paranoia` CLI and the code in this repository.
 
 Especially interesting:
 
@@ -36,9 +36,9 @@ Out of scope: denial of service by load, social engineering, third-party service
 | --- | --- |
 | A vulnerability, with details | altumptic@gmail.com, encrypted to the key above |
 | A correction, a question about a release, a fake site, account or app that uses the name | altumptic@gmail.com |
-| A bug or a feature request that is not a vulnerability | [GitHub issues](https://github.com/Altumptic/paranoia/issues) |
+| A bug or a feature request that is not a vulnerability | [GitHub issues](https://github.com/Altumptic/Terrako/issues) |
 | A quick question before reporting | Telegram [@thefear078](https://t.me/thefear078): never exploit details |
-| Usage statistics or crash reports | Nothing to send: Paranoia collects none and sends none |
+| Usage statistics or crash reports | Nothing to send: Terrako collects none and sends none |
 
 ## What you can expect
 
@@ -57,7 +57,7 @@ Good-faith research within the policy is covered by the safe harbor described at
 
 ## Impersonation
 
-Anything that asks for a recovery phrase, a private key, a password, a payment or remote access to your computer in the name of Altumptic or Paranoia is not from this project. Download Paranoia only from the [GitHub releases](https://github.com/Altumptic/paranoia/releases) and check it as described in [docs/VERIFY.md](docs/VERIFY.md).
+Anything that asks for a recovery phrase, a private key, a password, a payment or remote access to your computer in the name of Altumptic or Terrako is not from this project. Download Terrako only from the [GitHub releases](https://github.com/Altumptic/Terrako/releases) and check it as described in [docs/VERIFY.md](docs/VERIFY.md).
 
 ## Audit status
 
@@ -74,4 +74,4 @@ No independent audit of any release has been done (`AUDIT:NONE`). Known limits a
 
 Dates are real; a change to this table is dated in the CHANGELOG.
 
-Paranoia is in the Early channel (version 0.y.z): only the latest release receives security fixes (see [docs/RELEASING.md](docs/RELEASING.md) for versioning and why). A security fix ships as a patch release as soon as it is verified, with the advisory in the CHANGELOG. Releases are published at <https://github.com/Altumptic/paranoia/releases>; [docs/VERIFY.md](docs/VERIFY.md) shows how to check that a download is genuine.
+Terrako is in the Early channel (version 0.y.z): only the latest release receives security fixes (see [docs/RELEASING.md](docs/RELEASING.md) for versioning and why). A security fix ships as a patch release as soon as it is verified, with the advisory in the CHANGELOG. Releases are published at <https://github.com/Altumptic/Terrako/releases>; [docs/VERIFY.md](docs/VERIFY.md) shows how to check that a download is genuine.

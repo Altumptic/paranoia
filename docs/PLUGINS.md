@@ -45,7 +45,7 @@ A plugin that fails validation is listed in the menu with the reason instead of 
 
 Plugin code is somebody else's code, so:
 
-* The first time a version runs, Paranoia asks in a **native dialog** (outside the page, so a plugin
+* The first time a version runs, Terrako asks in a **native dialog** (outside the page, so a plugin
   cannot click it) and shows the folder, script size and fingerprint. *Always run this version* remembers
   the SHA-256 of the manifest **and** the script; any edit asks again.
 * The main process reads the script from disk after you agreed. The page never supplies

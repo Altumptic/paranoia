@@ -2,7 +2,7 @@ Draft, not posted.
 
 # Launch kit
 
-Drafts for telling people about Paranoia: positioning, wording, announcement texts, answers to hard questions, a demo plan, outreach targets, measurement and the order of work. Nothing here has been posted, sent or published. Every file lists its sources at the bottom and says what to re-check before use.
+Drafts for telling people about Terrako: positioning, wording, announcement texts, answers to hard questions, a demo plan, outreach targets, measurement and the order of work. Nothing here has been posted, sent or published. Every file lists its sources at the bottom and says what to re-check before use.
 
 Read [checklist.md](checklist.md) first. It says what must be true before anything is posted. Do not post while a blocker in it is open.
 

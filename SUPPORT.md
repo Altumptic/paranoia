@@ -1,16 +1,16 @@
 # Support
 
-Paranoia has one maintainer (see [GOVERNANCE.md](GOVERNANCE.md)). This page says where to take what. Response targets for vulnerability reports are in [SECURITY.md](SECURITY.md); nothing else here carries a promised response time.
+Terrako has one maintainer (see [GOVERNANCE.md](GOVERNANCE.md)). This page says where to take what. Response targets for vulnerability reports are in [SECURITY.md](SECURITY.md); nothing else here carries a promised response time.
 
 | You have | Go to |
 | --- | --- |
-| A bug, a crash or wrong output | [A GitHub issue](https://github.com/Altumptic/paranoia/issues/new/choose), bug form |
+| A bug, a crash or wrong output | [A GitHub issue](https://github.com/Altumptic/Terrako/issues/new/choose), bug form |
 | Decompiler output that differs from what the CPU does | The same page, "Decompiler output is wrong" form |
 | An idea for a feature | The feature request form on the same page: the task first, then the feature |
 | A vulnerability | Not a public issue. Follow [SECURITY.md](SECURITY.md) |
 | A fake site, account or app that uses the name, or a correction | altumptic@gmail.com, see [SECURITY.md](SECURITY.md#where-to-send-what) |
 | A conduct problem | altumptic@gmail.com, see [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) |
-| A question about using Paranoia | Read the [README](README.md), [docs/](docs/) and [docs/CASE-STUDIES.md](docs/CASE-STUDIES.md). If they do not answer it, open an issue that says what you could not find. GitHub Discussions are not enabled |
+| A question about using Terrako | Read the [README](README.md), [docs/](docs/) and [docs/CASE-STUDIES.md](docs/CASE-STUDIES.md). If they do not answer it, open an issue that says what you could not find. GitHub Discussions are not enabled |
 | A wish to contribute | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
 ## Before you post in a public issue
