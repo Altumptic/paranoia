@@ -5,6 +5,9 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 ## Unreleased
 
 ### Changed
+- The README and landing-page screenshots and the social preview image show the Terrako interface (taken by `scripts/screenshots.cjs` in CI from this tree). The About dialog names Strata 1.1 and states the x86 agreement with the processor as measured (99.6 % of 3 000 random functions; no mismatch on gcc's output).
+
+### Changed
 - On 21 December 2026 the product was renamed Terrako (formerly Paranoia; [note ALT-164](https://altumptic.com/research/phobia-wallet-lemonsees-paranoia-renamed-noro-glinko-terrako)). The product has a new mark: a sun rising over layers of earth, in terracotta orange. The name, the documentation and the text in the app change; the interface colours do not.
 - Unchanged for now: the `paranoia` command and crate names, the release file names (`Paranoia-<version>-*`, `paranoia-cli-*`), the application id, the configuration and data folders, the environment variables and the plugin interfaces. [docs/RENAME.md](docs/RENAME.md) lists them.
 
