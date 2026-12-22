@@ -4,6 +4,8 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+## 0.11.0 — 2026-12-22
+
 ### Changed
 - Redesigned desktop interface: a 56 px header (logo, breadcrumbs, search with `Ctrl K`, one settings button), a 256 px list column, one central panel with the tabs Про файл, Код, Схема, Як на C and Байти, and a 300 px right column of plain-language sections. New Terrako palette and type (Source Serif 4, Inter, JetBrains Mono). Calls show readable names next to the raw address.
 - The interface is Ukrainian by default; English stays available (Мова / Language in the preferences, or in the settings menu).
