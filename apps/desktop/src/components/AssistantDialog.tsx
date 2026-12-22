@@ -124,7 +124,7 @@ export function AiSettingsDialog() {
         <div className="ai-presets-head muted small">{t("dlg.ai.local")}</div>
         <div className="ai-presets">
           {PRESETS.filter((p) => p.local).map((p) => (
-            <button key={p.label} className={`btn sm${endpoint === p.endpoint ? " primary" : ""}`} onClick={() => (setEndpoint(p.endpoint), setModel(p.model), setModels([]))}>
+            <button key={p.label} className={`btn sm${endpoint === p.endpoint ? " on" : ""}`} aria-pressed={endpoint === p.endpoint} onClick={() => (setEndpoint(p.endpoint), setModel(p.model), setModels([]))}>
               {p.label}
             </button>
           ))}
@@ -132,7 +132,7 @@ export function AiSettingsDialog() {
         <div className="ai-presets-head muted small">{t("dlg.ai.cloud")}</div>
         <div className="ai-presets">
           {PRESETS.filter((p) => !p.local).map((p) => (
-            <button key={p.label} className={`btn sm${endpoint === p.endpoint ? " primary" : ""}`} onClick={() => (setEndpoint(p.endpoint), setModel(p.model), setModels([]))}>
+            <button key={p.label} className={`btn sm${endpoint === p.endpoint ? " on" : ""}`} aria-pressed={endpoint === p.endpoint} onClick={() => (setEndpoint(p.endpoint), setModel(p.model), setModels([]))}>
               {p.label}
             </button>
           ))}

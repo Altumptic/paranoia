@@ -88,6 +88,12 @@
 .modal .input.invalid {
   border-color: var(--danger);
 }
+/* The chosen server preset: marked like a preference choice, so Save stays the only primary button. */
+.ai-presets .btn.on {
+  background: var(--bg-seg-active);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
 .ai-field > span,
 .ai-presets-head {
   margin-top: 6px;

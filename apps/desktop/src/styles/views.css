@@ -894,7 +894,7 @@
 .xr-head,
 .xr-row {
   display: grid;
-  grid-template-columns: 34px 24px minmax(160px, 1.1fr) 2fr;
+  grid-template-columns: 34px 88px minmax(160px, 1.1fr) 2fr;
   gap: 10px;
   align-items: center;
   font-size: var(--fs-code);
@@ -921,6 +921,11 @@
 }
 .xr-type {
   font-weight: 600;
+  white-space: nowrap;
+}
+.xr-letter {
+  color: var(--text-addr);
+  font-weight: 400;
 }
 .xr-text {
   color: var(--text-2);

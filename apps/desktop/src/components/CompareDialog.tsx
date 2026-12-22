@@ -215,7 +215,7 @@ export function CompareDialog() {
                     {"a" in r ? (
                       <>
                         <span className="cmp-score mono">{r.changed ? pct(r.score) : "="}</span>
-                        <span className="ellipsis mono" title={`${r.a_name} ↔ ${r.b_name} · ${kindLabel[r.kind]}`}>
+                        <span className="ellipsis mono" title={`${r.a_name} ↔ ${r.b_name} · ${t("dlg.cmp.matched", { by: t(kindLabel[r.kind]) })}`}>
                           {r.a_name === r.b_name ? r.a_name : `${r.a_name} ↔ ${r.b_name}`}
                         </span>
                       </>
@@ -245,7 +245,7 @@ export function CompareDialog() {
                     {"b" in sel ? <span className="mono muted">{hex(sel.b)}</span> : tab === "added" ? <span className="mono muted">{hex(sel.address)}</span> : <span className="muted">{t("dlg.cmp.notThere")}</span>}
                   </div>
                 </div>
-                {"kind" in sel && <div className="muted small">{t(sel.changed ? "dlg.cmp.matchedSim" : "dlg.cmp.matched", { by: kindLabel[sel.kind], pct: pct(sel.score) })}</div>}
+                {"kind" in sel && <div className="muted small">{t(sel.changed ? "dlg.cmp.matchedSim" : "dlg.cmp.matched", { by: t(kindLabel[sel.kind]), pct: pct(sel.score) })}</div>}
                 <div className="cmp-sides">
                   <Code code={codes[0]} marks={marks[0]} side="a" />
                   <Code code={codes[1]} marks={marks[1]} side="b" />
@@ -261,19 +261,19 @@ export function CompareDialog() {
           <span className="muted small">
             {takeable.length > 0 ? t("dlg.cmp.takeable", { name: compare.name, count: takeable.length }) : t("dlg.cmp.local")}
           </span>
-          {takeable.length > 0 && (
-            <button className="btn primary" disabled={busy} onClick={takeNames}>
-              {t("dlg.cmp.take", { count: takeable.length })}
-            </button>
-          )}
+          <button className="btn sm" onClick={close}>
+            {t("common.close")}
+          </button>
           {selA != null && (
-            <button className={`btn${takeable.length > 0 ? "" : " primary"}`} onClick={() => goto(selA)}>
+            <button className={`btn sm${takeable.length > 0 ? "" : " primary"}`} onClick={() => goto(selA)}>
               {t("dlg.cmp.goto")}
             </button>
           )}
-          <button className="btn" onClick={close}>
-            {t("common.close")}
-          </button>
+          {takeable.length > 0 && (
+            <button className="btn sm primary" disabled={busy} onClick={takeNames}>
+              {t("dlg.cmp.take", { count: takeable.length })}
+            </button>
+          )}
         </div>
       </div>
     </div>

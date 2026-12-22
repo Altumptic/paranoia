@@ -1,6 +1,7 @@
 // Function memory: matching two binaries and the local knowledge base.
 // Desktop only; both run in the engine process (see crates/paranoia-core/src/memory).
 
+import type { Key } from "../i18n";
 import { getBackend, type Session } from "./client";
 
 export type MatchKind = "name" | "exact" | "shape" | "anchors" | "call_graph" | "fuzzy" | "order";
@@ -79,12 +80,12 @@ export const memory = {
   renameMany: (s: Session, items: { va: number; text: string }[]) => s.backend.call<number>(s.handle, "renameMany", { items }),
 };
 
-export const kindLabel: Record<MatchKind, string> = {
-  name: "name",
-  exact: "identical bytes",
-  shape: "same instructions",
-  anchors: "same imports/strings",
-  call_graph: "call graph",
-  fuzzy: "similar code",
-  order: "identical copy, by position",
+export const kindLabel: Record<MatchKind, Key> = {
+  name: "dlg.cmp.by.name",
+  exact: "dlg.cmp.by.exact",
+  shape: "dlg.cmp.by.shape",
+  anchors: "dlg.cmp.by.anchors",
+  call_graph: "dlg.cmp.by.callGraph",
+  fuzzy: "dlg.cmp.by.fuzzy",
+  order: "dlg.cmp.by.order",
 };

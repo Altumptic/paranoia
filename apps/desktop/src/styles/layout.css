@@ -1472,6 +1472,12 @@
 .toast-error svg {
   color: var(--danger);
 }
+.toast-success svg {
+  color: var(--ok);
+}
+.toast-info svg {
+  color: var(--accent);
+}
 .toast-error .toast-close {
   color: var(--text-2);
 }
@@ -1655,7 +1661,6 @@
   padding: 10px 12px;
   border-radius: var(--radius-ctl);
   background: var(--bg-field);
-  background: var(--bg-1);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1832,16 +1837,9 @@
   font-size: 12px;
   cursor: pointer;
 }
-.cmp-row:hover {
-  background: var(--bg-hover);
-}
-.cmp-row.sel {
-  background: var(--bg-active);
-}
 .cmp-score {
   text-align: right;
   font-variant-numeric: tabular-nums;
-  color: var(--text-2);
 }
 .cmp-more,
 .cmp-empty {
@@ -1871,7 +1869,6 @@
   padding: 6px 0;
   font-size: 12px;
   line-height: 1.55;
-  background: var(--bg-0);
   user-select: text;
 }
 .cmp-line {

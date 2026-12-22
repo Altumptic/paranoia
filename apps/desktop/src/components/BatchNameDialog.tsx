@@ -60,7 +60,7 @@ export function BatchNameDialog() {
           <>
             <div className="muted small">
               {b.phase === "running"
-                ? t("dlg.batch.running", { where, done: done.length + b.items.filter((i) => i.status === "error" || (i.status === "skipped" && i.note !== "not asked")).length, total: b.count })
+                ? t("dlg.batch.running", { where, done: done.length + b.items.filter((i) => i.status === "error" || (i.status === "skipped" && !i.notAsked)).length, total: b.count })
                 : t("dlg.batch.review", { count: done.length, where })}
             </div>
             <div className="batch-list">

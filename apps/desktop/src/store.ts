@@ -58,6 +58,8 @@ interface State {
   compare: null | { other: Session; name: string; report: DiffReport };
   assistant: null | {
     title: string;
+    /** The first question as the model got it (English), for follow-ups. */
+    asked: string;
     fn: string;
     va: number | null;
     state: "busy" | "done" | "error";
@@ -154,6 +156,8 @@ export interface BatchItem {
   picked: boolean;
   status: "waiting" | "busy" | "done" | "skipped" | "error";
   note?: string;
+  /** Beyond the number asked for. */
+  notAsked?: boolean;
 }
 
 export interface BatchName {
@@ -220,11 +224,11 @@ export const useStore = create<State>((set, get) => ({
 
   async open(src) {
     const name = src.kind === "bytes" ? src.name : (src.path.split(/[\\/]/).pop() ?? src.path);
-    set({ loading: { name, phase: "Parsing headers and analyzing code…" } });
+    set({ loading: { name, phase: t("loading.parsing") } });
     const prev = get().session;
     try {
       const session = await Session.open(src);
-      set({ loading: { name, phase: "Building function list…" } });
+      set({ loading: { name, phase: t("loading.functions") } });
       const info = await session.info();
       const backend = getBackend();
       const saved = await backend.loadAnnotations(info.hashes.sha256).catch(() => null);
@@ -430,7 +434,7 @@ export const useStore = create<State>((set, get) => ({
     const clean = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
     // The conversation so far: the first answer stands for the question that produced it.
     const seed = a.chat ?? [
-      { role: "user" as const, content: a.title },
+      { role: "user" as const, content: a.asked },
       { role: "assistant" as const, content: a.name ? `${a.name.name}: ${a.name.reason}` : a.text },
     ];
     const show = (chat: NonNullable<NonNullable<State["assistant"]>["chat"]>, asking: boolean) => {
@@ -441,7 +445,7 @@ export const useStore = create<State>((set, get) => ({
     try {
       const s = await desktop.ai.get();
       const pc = await session.pseudocode(a.va);
-      if (!pc || pc.lines.length === 0) throw new Error("There is no pseudocode for this function");
+      if (!pc || pc.lines.length === 0) throw new Error(t("dlg.ai.noPseudo"));
       const code = pc.lines.map((l) => "  ".repeat(l.indent) + l.tokens.map((t) => t.t).join("")).join("\n");
       const strings = s.redactStrings || s.redactIps ? (await session.strings()).map((x) => x.value) : undefined;
       const r = await desktop.ai.ask({
@@ -460,7 +464,7 @@ export const useStore = create<State>((set, get) => ({
       show([...seed, { role: "user", content: q }, { role: "assistant", content: r.text }], false);
     } catch (e) {
       const msg = clean(e);
-      show([...seed, { role: "user", content: q }, { role: "assistant", content: /^Cancelled$/i.test(msg) ? "(cancelled)" : `Error: ${msg}` }], false);
+      show([...seed, { role: "user", content: q }, { role: "assistant", content: /^Cancelled$/i.test(msg) ? t("dlg.ai.cancelled") : t("dlg.ai.error", { message: msg }) }], false);
     }
   },
 
@@ -504,7 +508,7 @@ export const useStore = create<State>((set, get) => ({
       if (!cur) return;
       set({ batchName: { ...cur, items: cur.items.map((it, k) => (k === i ? { ...it, ...p } : it)) } });
     };
-    set({ batchName: { ...b, phase: "running", count: total, cancelled: false, items: b.items.map((it, i) => ({ ...it, status: i < total ? ("waiting" as const) : ("skipped" as const), note: i < total ? undefined : "not asked", picked: false })) } });
+    set({ batchName: { ...b, phase: "running", count: total, cancelled: false, items: b.items.map((it, i) => ({ ...it, status: i < total ? ("waiting" as const) : ("skipped" as const), note: i < total ? undefined : t("dlg.batch.notAsked"), notAsked: i >= total, picked: false })) } });
     try {
       const s = await desktop.ai.get();
       const strings = s.redactStrings || s.redactIps ? (await session.strings()).map((x) => x.value) : undefined;
@@ -515,7 +519,7 @@ export const useStore = create<State>((set, get) => ({
         try {
           const pc = await session.pseudocode(it.va);
           if (!pc || pc.lines.length === 0) {
-            patch(i, { status: "skipped", note: "no pseudocode for this CPU" });
+            patch(i, { status: "skipped", note: t("dlg.batch.noPseudo") });
             continue;
           }
           const code = pc.lines.map((l) => "  ".repeat(l.indent) + l.tokens.map((t) => t.t).join("")).join("\n");
@@ -531,7 +535,7 @@ export const useStore = create<State>((set, get) => ({
             redactStrings: s.redactStrings,
             redactIps: s.redactIps,
           });
-          patch(i, r.name ? { status: "done", suggestion: r.name.name, reason: r.name.reason, picked: true } : { status: "error", note: "the model did not answer with a name" });
+          patch(i, r.name ? { status: "done", suggestion: r.name.name, reason: r.name.reason, picked: true } : { status: "error", note: t("dlg.batch.noName") });
         } catch (e) {
           const msg = (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
           patch(i, { status: "error", note: msg });
@@ -540,7 +544,7 @@ export const useStore = create<State>((set, get) => ({
       }
     } finally {
       const cur = get().batchName;
-      if (cur) set({ batchName: { ...cur, phase: "review", items: cur.items.map((it) => (it.status === "busy" || it.status === "waiting" ? { ...it, status: "skipped" as const, note: "cancelled" } : it)) } });
+      if (cur) set({ batchName: { ...cur, phase: "review", items: cur.items.map((it) => (it.status === "busy" || it.status === "waiting" ? { ...it, status: "skipped" as const, note: t("dlg.batch.cancelled") } : it)) } });
     }
   },
 
@@ -576,7 +580,7 @@ export const useStore = create<State>((set, get) => ({
     const src = await pickFile();
     if (!src) return;
     const name = src.kind === "bytes" ? src.name : (src.path.split(/[\\/]/).pop() ?? src.path);
-    set({ loading: { name, phase: "Analyzing the second file…" } });
+    set({ loading: { name, phase: t("loading.second") } });
     let other: Session | null = null;
     try {
       other = await Session.open(src);
@@ -585,7 +589,7 @@ export const useStore = create<State>((set, get) => ({
       const saved = await getBackend().loadAnnotations(info.hashes.sha256).catch(() => null);
       if (saved) await other.setAnnotations(saved);
       await other.stats();
-      set({ loading: { name, phase: "Matching functions…" } });
+      set({ loading: { name, phase: t("loading.matching") } });
       const report = await memory.diff(session, other);
       await get().closeCompare();
       set({ loading: null, compare: { other, name: info.file_name, report } });
@@ -606,8 +610,8 @@ export const useStore = create<State>((set, get) => ({
   async askAssistant(task) {
     const { session, cursor, info } = get();
     if (!desktop || !session || cursor == null) return;
-    const titles = { explain: "Explain function", name: "Suggest a name", suspicious: "Flag suspicious behaviour" } as const;
-    const title = titles[task];
+    const asked = { explain: "Explain function", name: "Suggest a name", suspicious: "Flag suspicious behaviour" }[task];
+    const title = t(({ explain: "m.aiExplain", name: "m.aiName", suspicious: "m.aiSuspicious" } as const)[task]);
     try {
       const f = await session.functionAt(cursor);
       if (!f) return get().toast(t("toast.cursorInFn"), "error");
@@ -617,9 +621,9 @@ export const useStore = create<State>((set, get) => ({
         set({ aiSettingsOpen: true });
         return;
       }
-      set({ assistant: { title, fn: f.name, va: f.address, state: "busy", text: "", name: null, host: s.host, local: s.local } });
+      set({ assistant: { title, asked, fn: f.name, va: f.address, state: "busy", text: "", name: null, host: s.host, local: s.local } });
       const pc = await session.pseudocode(f.address);
-      if (!pc || pc.lines.length === 0) throw new Error("There is no pseudocode for this function (x86 / x64 only)");
+      if (!pc || pc.lines.length === 0) throw new Error(t("dlg.ai.noPseudo"));
       const code = pc.lines.map((l) => "  ".repeat(l.indent) + l.tokens.map((t) => t.t).join("")).join("\n");
       // Redaction needs the file's strings: they give literals their numbering and the engine's
       // auto names (`aHelloWorld`), the same way `paranoia mcp` does it.
@@ -636,11 +640,11 @@ export const useStore = create<State>((set, get) => ({
         redactIps: s.redactIps,
       });
       if (get().assistant?.va !== f.address) return; // closed or replaced while waiting
-      set({ assistant: { title, fn: f.name, va: f.address, state: "done", text: r.text, name: r.name, host: r.host, local: r.local } });
+      set({ assistant: { title, asked, fn: f.name, va: f.address, state: "done", text: r.text, name: r.name, host: r.host, local: r.local } });
     } catch (e) {
       const msg = (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
       if (/^Cancelled$/i.test(msg)) return set({ assistant: null });
-      set({ assistant: { title, fn: "", va: null, state: "error", text: msg, name: null, host: "", local: true } });
+      set({ assistant: { title, asked, fn: "", va: null, state: "error", text: msg, name: null, host: "", local: true } });
     }
   },
 
@@ -738,7 +742,7 @@ export const useStore = create<State>((set, get) => ({
   async reanalyze() {
     const { session } = get();
     if (!session) return;
-    set({ loading: { name: get().info?.file_name ?? "", phase: "Re-running auto-analysis…" } });
+    set({ loading: { name: get().info?.file_name ?? "", phase: t("loading.reanalyze") } });
     const stats = await session.reanalyze();
     set({ stats, functions: await session.functions(), loading: null, revision: get().revision + 1 });
   },
@@ -746,7 +750,7 @@ export const useStore = create<State>((set, get) => ({
   async applyAnalysisOptions() {
     const { session, info } = get();
     if (!session) return;
-    set({ loading: { name: info?.file_name ?? "", phase: "Applying analysis options…" } });
+    set({ loading: { name: info?.file_name ?? "", phase: t("loading.options") } });
     try {
       const stats = await session.setAnalysisOptions(readAnalysisOptions());
       set({ stats, functions: await session.functions(), revision: get().revision + 1 });
@@ -798,7 +802,7 @@ export const useStore = create<State>((set, get) => ({
       }
     }
     const run = (force: boolean) => ("path" in source! ? session.loadPdbPath(source.path, force) : session.loadPdbBytes(source!.bytes, force));
-    set({ loading: { name: get().info?.file_name ?? "", phase: "Loading PDB symbols…" } });
+    set({ loading: { name: get().info?.file_name ?? "", phase: t("loading.pdb") } });
     try {
       let r;
       try {
@@ -807,7 +811,7 @@ export const useStore = create<State>((set, get) => ({
         const msg = e instanceof Error ? e.message : String(e);
         set({ loading: null });
         if (!/does not match/.test(msg) || !window.confirm(`${msg}\n\nLoad it anyway?`)) throw e;
-        set({ loading: { name: get().info?.file_name ?? "", phase: "Loading PDB symbols…" } });
+        set({ loading: { name: get().info?.file_name ?? "", phase: t("loading.pdb") } });
         r = await run(true);
       }
       const [functions, stats] = await Promise.all([session.functions(), session.stats()]);

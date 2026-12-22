@@ -14,6 +14,11 @@ const PAD_X = 16;
 const MAX_BLOCKS = 2500;
 /** Below this zoom the 12 px code is under 6 px on screen: blocks show only their name. */
 const LOD_K = 0.5;
+/** A graph opens between this zoom (still readable) and 100%. */
+const OPEN_MIN_K = 0.6;
+/** Height taken by the title and tools above the graph and by the legend below it. */
+const HUD_TOP = 48;
+const HUD_BOTTOM = 32;
 
 interface Node {
   b: GraphBlock;
@@ -94,6 +99,23 @@ function layoutGraph(g: FunctionGraph, aw: number): Layout {
   return { nodes, edges, width: gr.width ?? 0, height: gr.height ?? 0 };
 }
 
+/**
+ * The camera a graph opens with: fitted to the panel (never above 100% or below OPEN_MIN_K) and centred on the
+ * entry block. An axis on which the whole graph fits keeps it all in view; on an axis it does not, the entry
+ * block is centred across and put at the top.
+ */
+function openView(layout: Layout, entry: Node, w: number, h: number) {
+  const free = h - HUD_TOP - HUD_BOTTOM;
+  const k = Math.min(1, Math.max(OPEN_MIN_K, Math.min(w / layout.width, free / layout.height) * 0.96));
+  const gw = layout.width * k;
+  const gh = layout.height * k;
+  // A block wider than the panel starts at its left edge, where the code starts.
+  let x = entry.w * k > w ? 16 - entry.x * k : w / 2 - (entry.x + entry.w / 2) * k;
+  if (gw <= w) x = Math.min(w - gw, Math.max(0, x));
+  const y = gh <= free ? HUD_TOP + (free - gh) / 2 : HUD_TOP - entry.y * k;
+  return { x, y, k };
+}
+
 export function GraphView() {
   const session = useStore((s) => s.session)!;
   const info = useStore((s) => s.info)!;
@@ -154,29 +176,41 @@ export function GraphView() {
   const fit = useCallback(() => {
     const el = box.current;
     if (!el || !layout) return;
-    const k = Math.min(1.1, Math.max(0.08, Math.min(el.clientWidth / layout.width, el.clientHeight / layout.height) * 0.94));
-    setView({ k, x: (el.clientWidth - layout.width * k) / 2, y: Math.max(12, (el.clientHeight - layout.height * k) / 2) });
+    const free = el.clientHeight - HUD_TOP - HUD_BOTTOM;
+    const k = Math.min(1, Math.max(0.08, Math.min(el.clientWidth / layout.width, free / layout.height) * 0.96));
+    setView({ k, x: (el.clientWidth - layout.width * k) / 2, y: HUD_TOP + Math.max(0, (free - layout.height * k) / 2) });
   }, [layout]);
 
-  // New function: show the entry block at a readable zoom, or fit small graphs.
-  const shownFor = useRef<number | null>(null);
+  // A new function opens fitted (see openView), and stays fitted while the panel changes size, until the user
+  // moves or zooms it. A refresh of the same function at the same size leaves the camera alone.
+  const opened = useRef<{ address: number; size: string; moved: boolean } | null>(null);
+  const moved = () => {
+    if (opened.current) opened.current.moved = true;
+  };
   useLayoutEffect(() => {
-    if (!layout || !graph || shownFor.current === graph.address) return;
-    shownFor.current = graph.address;
-    const el = box.current!;
-    const fitK = Math.min(el.clientWidth / layout.width, el.clientHeight / layout.height) * 0.94;
-    if (fitK >= 0.55) return fit();
+    const el = box.current;
+    if (!el || !layout || !graph) return;
+    if (opened.current?.address !== graph.address) opened.current = { address: graph.address, size: "", moved: false };
     const entry = layout.nodes.find((n) => n.b.start === graph.address) ?? layout.nodes[0];
-    // Full size when the entry block fits across the view, so the code opens at its real 12 px.
-    const k = entry.w + 48 <= el.clientWidth ? 1 : 0.85;
-    setView({ k, x: el.clientWidth / 2 - (entry.x + entry.w / 2) * k, y: 30 - entry.y * k });
-  }, [layout, graph, fit]);
+    const place = () => {
+      const o = opened.current!;
+      const size = `${el.clientWidth}x${el.clientHeight}`;
+      if (o.moved || o.size === size || !el.clientWidth || !el.clientHeight) return;
+      o.size = size;
+      setView(openView(layout, entry, el.clientWidth, el.clientHeight));
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [layout, graph]);
 
   const onWheel = (e: React.WheelEvent) => {
     const el = box.current!;
     const r = el.getBoundingClientRect();
     const mx = e.clientX - r.left;
     const my = e.clientY - r.top;
+    moved();
     if (e.ctrlKey || e.metaKey || !e.shiftKey) {
       const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
       setView((v) => {
@@ -189,6 +223,7 @@ export function GraphView() {
   };
 
   const zoomBy = (f: number) => {
+    moved();
     const el = box.current!;
     const mx = el.clientWidth / 2;
     const my = el.clientHeight / 2;
@@ -202,7 +237,7 @@ export function GraphView() {
     if (e.key === " ") {
       e.preventDefault();
       st().set("centerTab", "disasm");
-    } else if (e.key === "f" || e.key === "F") fit();
+    } else if (e.key === "f" || e.key === "F") (moved(), fit());
     else if (e.key === "+" || e.key === "=") zoomBy(1.2);
     else if (e.key === "-") zoomBy(1 / 1.2);
     else if (e.key === "n" || e.key === "N") {
@@ -243,7 +278,9 @@ export function GraphView() {
       }}
       onPointerMove={(e) => {
         const d = drag.current;
-        if (d) setView((v) => ({ ...v, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y }));
+        if (!d) return;
+        moved();
+        setView((v) => ({ ...v, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y }));
       }}
       onPointerUp={() => (drag.current = null)}
     >
@@ -318,7 +355,7 @@ export function GraphView() {
             <button className="icon-btn" onClick={() => zoomBy(1.2)} title={t("view.graph.zoomIn")}>
               <Plus size={14} />
             </button>
-            <button className="icon-btn" onClick={fit} title={t("view.graph.fit")}>
+            <button className="icon-btn" onClick={() => (moved(), fit())} title={t("view.graph.fit")}>
               <Maximize size={14} />
             </button>
           </div>
@@ -326,7 +363,7 @@ export function GraphView() {
       )}
       {graph && <Legend />}
       {layout && box.current && (layout.width * view.k > box.current.clientWidth || layout.height * view.k > box.current.clientHeight) && (
-        <Minimap layout={layout} view={view} box={box} cursor={cursor} onMove={(x, y) => setView((v) => ({ ...v, x, y }))} />
+        <Minimap layout={layout} view={view} box={box} cursor={cursor} onMove={(x, y) => (moved(), setView((v) => ({ ...v, x, y })))} />
       )}
     </div>
   );

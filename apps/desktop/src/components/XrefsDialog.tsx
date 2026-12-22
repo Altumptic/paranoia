@@ -2,11 +2,13 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { Xref } from "../engine/types";
-import { useT } from "../i18n";
+import { useT, type Key } from "../i18n";
 import { fmtAddr, useStore } from "../store";
 import { useModal } from "./useModal";
 
-const TYPE: Record<Xref["kind"], string> = { call: "p", jump: "j", data: "o" };
+const KIND_KEY: Record<Xref["kind"], Key> = { call: "xref.call", jump: "xref.jump", data: "xref.data" };
+/** IDA's type letters, kept beside the word for people who know them. */
+const LETTER: Record<Xref["kind"], string> = { call: "p", jump: "j", data: "o" };
 
 /** IDA's "xrefs to" dialog: direction, type, location and the referencing instruction. */
 export function XrefsDialog() {
@@ -81,7 +83,9 @@ export function XrefsDialog() {
           {rows?.map((x, i) => (
             <div key={`${x.from}-${i}`} data-i={i} role="option" aria-selected={i === sel} tabIndex={-1} className={`xr-row mono ${i === sel ? "sel" : ""}`} onMouseMove={() => setSel(i)} onClick={() => go(x)}>
               <span className="xr-dir">{x.from < va ? <ArrowUp size={12} /> : <ArrowDown size={12} />}</span>
-              <span className={`xr-type xk-${x.kind}`}>{TYPE[x.kind]}</span>
+              <span className={`xr-type xk-${x.kind}`}>
+                {t(KIND_KEY[x.kind])} <span className="xr-letter">{LETTER[x.kind]}</span>
+              </span>
               <span className="xr-addr">
                 {x.function_name ? `${x.function_name}+${(x.from - (x.function ?? x.from)).toString(16).toUpperCase()}` : fmtAddr(x.from, info)}
               </span>

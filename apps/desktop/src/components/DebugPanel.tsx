@@ -22,7 +22,7 @@ export function DebugPanel() {
     <section className="console debug-panel">
       <div className="console-bar">
         <span className="side-title">{t("dlg.dbg.title")}</span>
-        <span className={`dbg-state dbg-${d?.state ?? "idle"}`}>{d ? (d.state === "paused" ? d.reason || t("dlg.dbg.paused") : d.state === "running" ? t("dlg.dbg.running") : d.reason || d.state) : t("dlg.dbg.notStarted")}</span>
+        <span className={`dbg-state dbg-${d?.state ?? "idle"}`}>{d ? (d.state === "paused" ? d.reason || t("dlg.dbg.paused") : d.state === "running" ? t("dlg.dbg.running") : d.reason || t(d.state === "exited" ? "dlg.dbg.exited" : "dlg.dbg.notStarted")) : t("dlg.dbg.notStarted")}</span>
         <span className="flex1" />
         <button className="btn sm" onClick={() => (live ? debug.cmd("continue") : debug.start())} disabled={d?.state === "running"} title={live ? t("dlg.dbg.continueTip") : t("dlg.dbg.startTip")}>
           <Play size={13} /> {live ? t("dlg.dbg.continue") : t("dlg.dbg.start")} <span className="kbd">F9</span>
