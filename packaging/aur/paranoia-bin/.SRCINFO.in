@@ -1,0 +1,25 @@
+pkgbase = paranoia-bin
+	pkgdesc = Local-first reverse-engineering desktop app for PE, ELF, Mach-O and firmware
+	pkgver = @VERSION@
+	pkgrel = 1
+	url = https://github.com/Altumptic/Terrako
+	arch = x86_64
+	arch = aarch64
+	license = Apache-2.0
+	depends = alsa-lib
+	depends = at-spi2-core
+	depends = gtk3
+	depends = libnotify
+	depends = libsecret
+	depends = libxss
+	depends = libxtst
+	depends = nss
+	depends = xdg-utils
+	optdepends = paranoia-cli-bin: command-line tool and MCP server
+	options = !strip
+	source_x86_64 = Paranoia-@VERSION@-linux-amd64.deb::@DEB_X64_URL@
+	sha256sums_x86_64 = @DEB_X64_SHA256@
+	source_aarch64 = Paranoia-@VERSION@-linux-arm64.deb::@DEB_ARM64_URL@
+	sha256sums_aarch64 = @DEB_ARM64_SHA256@
+
+pkgname = paranoia-bin

@@ -1,0 +1,119 @@
+# Validates the package-manager manifest generators (Flatpak, WinGet, Homebrew, AUR) across OSes.
+# Runs when packaging templates or scripts change, and on demand. Publishes nothing.
+name: Packaging
+
+on:
+  pull_request:
+    paths:
+      - "packaging/**"
+      - "scripts/packaging-*.mjs"
+      - "scripts/*-manifest*.mjs"
+      - "scripts/aur-pkgbuild*.mjs"
+      - ".github/workflows/packaging.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Manifest generator tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: |
+          node --test \
+            scripts/flatpak-manifest.test.mjs \
+            scripts/winget-manifest.test.mjs \
+            scripts/homebrew-manifest.test.mjs \
+            scripts/aur-pkgbuild.test.mjs
+      - name: Generate unified bundle from fixture
+        run: |
+          cat > "$RUNNER_TEMP/SHA256SUMS" <<'EOF'
+          1111111111111111111111111111111111111111111111111111111111111111  Paranoia-Setup-0.10.0.exe
+          2222222222222222222222222222222222222222222222222222222222222222  paranoia-cli-v0.10.0-windows-x64.exe
+          3333333333333333333333333333333333333333333333333333333333333333  Paranoia-0.10.0-linux-amd64.deb
+          4444444444444444444444444444444444444444444444444444444444444444  Paranoia-0.10.0-linux-arm64.deb
+          5555555555555555555555555555555555555555555555555555555555555555  paranoia-cli-v0.10.0-linux-x64.tar.gz
+          6666666666666666666666666666666666666666666666666666666666666666  paranoia-cli-v0.10.0-linux-arm64.tar.gz
+          7777777777777777777777777777777777777777777777777777777777777777  paranoia-cli-v0.10.0-macos-arm64.tar.gz
+          8888888888888888888888888888888888888888888888888888888888888888  paranoia-cli-v0.10.0-macos-x64.tar.gz
+          9999999999999999999999999999999999999999999999999999999999999999  Paranoia-0.10.0-mac-arm64.dmg
+          aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  Paranoia-0.10.0-mac-x64.dmg
+          EOF
+          node scripts/packaging-manifests.mjs --tag v0.10.0 --sums "$RUNNER_TEMP/SHA256SUMS" --date 2026-12-01 --out "$RUNNER_TEMP/pkg"
+
+  winget-validate:
+    name: Validate WinGet manifests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Generate and validate WinGet manifests
+        shell: pwsh
+        run: |
+          $sums = "$env:RUNNER_TEMP\SHA256SUMS"
+          @(
+            "$('1' * 64)  Paranoia-Setup-0.10.0.exe",
+            "$('2' * 64)  paranoia-cli-v0.10.0-windows-x64.exe"
+          ) | Set-Content -Path $sums -Encoding ascii
+          node scripts/winget-manifest.mjs --tag v0.10.0 --sums $sums --date 2026-12-01 --out "$env:RUNNER_TEMP\winget"
+          winget validate --manifest "$env:RUNNER_TEMP\winget\manifests\a\Altumptic\Paranoia\0.10.0"
+          winget validate --manifest "$env:RUNNER_TEMP\winget\manifests\a\Altumptic\Paranoia\CLI\0.10.0"
+
+  homebrew-validate:
+    name: Validate Homebrew Formula & Cask syntax
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Generate and syntax-check Ruby files
+        run: |
+          cat > "$RUNNER_TEMP/SHA256SUMS" <<'EOF'
+          1111111111111111111111111111111111111111111111111111111111111111  paranoia-cli-v0.10.0-macos-arm64.tar.gz
+          2222222222222222222222222222222222222222222222222222222222222222  paranoia-cli-v0.10.0-macos-x64.tar.gz
+          3333333333333333333333333333333333333333333333333333333333333333  paranoia-cli-v0.10.0-linux-arm64.tar.gz
+          4444444444444444444444444444444444444444444444444444444444444444  paranoia-cli-v0.10.0-linux-x64.tar.gz
+          5555555555555555555555555555555555555555555555555555555555555555  Paranoia-0.10.0-mac-arm64.dmg
+          6666666666666666666666666666666666666666666666666666666666666666  Paranoia-0.10.0-mac-x64.dmg
+          EOF
+          node scripts/homebrew-manifest.mjs --tag v0.10.0 --sums "$RUNNER_TEMP/SHA256SUMS" --date 2026-12-01 --out "$RUNNER_TEMP/homebrew"
+          ruby -c "$RUNNER_TEMP/homebrew/Formula/paranoia.rb"
+          ruby -c "$RUNNER_TEMP/homebrew/Casks/paranoia.rb"
+
+  aur-validate:
+    name: Validate AUR PKGBUILD & .SRCINFO
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Generate and syntax-check PKGBUILDs
+        run: |
+          cat > "$RUNNER_TEMP/SHA256SUMS" <<'EOF'
+          1111111111111111111111111111111111111111111111111111111111111111  Paranoia-0.10.0-linux-amd64.deb
+          2222222222222222222222222222222222222222222222222222222222222222  Paranoia-0.10.0-linux-arm64.deb
+          3333333333333333333333333333333333333333333333333333333333333333  paranoia-cli-v0.10.0-linux-x64.tar.gz
+          4444444444444444444444444444444444444444444444444444444444444444  paranoia-cli-v0.10.0-linux-arm64.tar.gz
+          EOF
+          node scripts/aur-pkgbuild.mjs --tag v0.10.0 --sums "$RUNNER_TEMP/SHA256SUMS" --date 2026-12-01 --out "$RUNNER_TEMP/aur"
+          bash -n "$RUNNER_TEMP/aur/paranoia-bin/PKGBUILD"
+          bash -n "$RUNNER_TEMP/aur/paranoia-cli-bin/PKGBUILD"
+          grep -q '^pkgver = 0.10.0$' "$RUNNER_TEMP/aur/paranoia-bin/.SRCINFO"
+          grep -q '^pkgver = 0.10.0$' "$RUNNER_TEMP/aur/paranoia-cli-bin/.SRCINFO"

@@ -362,6 +362,34 @@ impl Server {
                 &read,
             ),
             tool(
+                "triage_summary",
+                "Triage summary",
+                "Structured first-screen triage: language/toolchain (Rust, Go, Rattle, C/C++), packer verdict, code breakdown, suspicious API clusters, top referenced strings and top user functions.",
+                json!({ "binary": bin }),
+                &[],
+                &read,
+            ),
+            tool(
+                "list_types",
+                "Local and debug types",
+                "Struct and enum definitions from user Local Types and debug info (DWARF/PDB).",
+                page("type name"),
+                &[],
+                &read,
+            ),
+            tool(
+                "read_bytes",
+                "Read bytes",
+                "Read raw bytes at an address (hex + ASCII dump, capped at 4096 bytes). Refused while redaction is on.",
+                json!({
+                    "binary": bin,
+                    "address": addr,
+                    "length": { "type": "integer", "minimum": 1, "maximum": 4096 }
+                }),
+                &["address"],
+                &read,
+            ),
+            tool(
                 "export_idc",
                 "Export IDC",
                 "An IDC script with this session's names, comments and functions, for IDA or for re-import.",
@@ -418,6 +446,22 @@ impl Server {
                 "Rename a pseudocode variable (a1, v3, var_8) of a function (kept for the session, or saved with --workspace).",
                 json!({ "binary": bin, "function": addr, "variable": { "type": "string" }, "name": { "type": "string" } }),
                 &["function", "variable", "name"],
+                &write,
+            ));
+            v.push(tool(
+                "set_prototype",
+                "Set function prototype",
+                "Set the C signature/prototype of a function (e.g. `int f(char *buf, int len)`). Empty text removes it.",
+                json!({ "binary": bin, "address": addr, "prototype": { "type": "string" } }),
+                &["address", "prototype"],
+                &write,
+            ));
+            v.push(tool(
+                "set_var_type",
+                "Set variable type",
+                "Set the C type of a pseudocode variable (a1, v3, var_8) of a function. Empty text removes it.",
+                json!({ "binary": bin, "function": addr, "variable": { "type": "string" }, "type": { "type": "string" } }),
+                &["function", "variable", "type"],
                 &write,
             ));
         }
@@ -587,6 +631,37 @@ impl Server {
             }
             "export_idc" => Ok(self.pick(a)?.bin.export_idc()),
             "triage" => Ok(triage(&self.pick(a)?.bin, a)),
+            "triage_summary" => Ok(triage_summary_text(&self.pick(a)?.bin)),
+            "list_types" => {
+                let b = &self.pick(a)?.bin;
+                let q = a.get("filter").and_then(Value::as_str).unwrap_or("");
+                let hits = b.type_view().search(q, 500);
+                let rows: Vec<String> = hits.iter().map(|h| format!("{} {}  ({} bytes, {})", h.kind, h.name, h.size, h.origin)).collect();
+                Ok(paged(a, rows, "types"))
+            }
+            // Raw bytes carry every string and address in clear, in the hex column too, and no redactor can
+            // follow them there: with redaction on the tool refuses instead of leaking.
+            "read_bytes" if self.redact || self.redact_ips => Err(ToolError(
+                "read_bytes is off while --redact-strings or --redact-ips is on: raw bytes would show what redaction hides".into(),
+            )),
+            "read_bytes" => {
+                let b = &self.pick(a)?.bin;
+                let va = resolve(b, str_arg(a, "address")?)?;
+                let len = a.get("length").and_then(Value::as_u64).unwrap_or(64).clamp(1, 4096) as usize;
+                let off = b.va_to_offset(va).ok_or_else(|| ToolError(format!("address {va:#x} has no file backing")))?;
+                let data = b.read(off, len);
+                if data.is_empty() {
+                    return Ok(format!("No bytes readable at {va:#x}."));
+                }
+                let mut out = format!("{va:#x} (file+{off:#x}, {} bytes):\n", data.len());
+                for (row, chunk) in data.chunks(16).enumerate() {
+                    let row_va = va.saturating_add((row * 16) as u64);
+                    let hex_bytes: String = chunk.iter().map(|x| format!("{x:02x} ")).collect();
+                    let ascii: String = chunk.iter().map(|&c| if (0x20..=0x7e).contains(&c) { c as char } else { '.' }).collect();
+                    out.push_str(&format!("{row_va:#012x}  {hex_bytes:<48} {ascii}\n"));
+                }
+                Ok(out)
+            }
             "compare_binaries" => {
                 let ia = self.index(a)?;
                 let other = str_arg(a, "other")?;
@@ -629,7 +704,7 @@ impl Server {
                 }
                 Ok(out)
             }
-            "rename" | "set_comment" | "rename_variable" => {
+            "rename" | "set_comment" | "rename_variable" | "set_prototype" | "set_var_type" => {
                 let i = self.index(a)?;
                 let before = self.bins[i].bin.annotations().clone();
                 let b = &mut self.bins[i].bin;
@@ -648,6 +723,24 @@ impl Server {
                         let va = resolve(b, str_arg(a, "address")?)?;
                         b.set_comment(va, str_arg(a, "text")?);
                         format!("Comment at {va:#x} saved.")
+                    }
+                    "set_prototype" => {
+                        let va = resolve(b, str_arg(a, "address")?)?;
+                        let f = b.function_at(va).ok_or_else(|| ToolError(format!("no function at {va:#x}")))?.address;
+                        let proto = str_arg(a, "prototype")?;
+                        b.set_prototype(f, proto).map_err(ToolError)?;
+                        if proto.trim().is_empty() {
+                            format!("Prototype at {f:#x} removed.")
+                        } else {
+                            format!("Prototype at {f:#x} set.")
+                        }
+                    }
+                    "set_var_type" => {
+                        let va = resolve(b, str_arg(a, "function")?)?;
+                        let f = b.function_at(va).ok_or_else(|| ToolError(format!("no function at {va:#x}")))?.address;
+                        let (var, ty) = (str_arg(a, "variable")?, str_arg(a, "type")?);
+                        b.set_var_type(f, var, ty);
+                        format!("In {f:#x}, type of {var} updated.")
                     }
                     _ => {
                         let va = resolve(b, str_arg(a, "function")?)?;
@@ -894,6 +987,58 @@ fn triage(b: &Binary, a: &Value) -> String {
     out
 }
 
+/// Structured human-readable triage summary, routed through `Server::disclose`.
+fn triage_summary_text(b: &Binary) -> String {
+    let r = b.triage();
+    let mut out = String::new();
+    let tc = &r.toolchain;
+    let tc_comp = tc.compiler.as_deref().unwrap_or("unknown compiler");
+    let tc_ver = tc.version.as_deref().map(|v| format!(" {v}")).unwrap_or_default();
+    out.push_str(&format!("Toolchain: {} ({tc_comp}{tc_ver}, confidence: {})\n", tc.language, tc.confidence));
+    if let Some(m) = &tc.module {
+        // Quoted, because the module path comes from the file's strings: redaction covers quoted text.
+        out.push_str(&format!("Module: \"{}\"\n", m.escape_debug()));
+    }
+    for n in &tc.runtime_notes {
+        out.push_str(&format!("  note: {n}\n"));
+    }
+    out.push_str(&format!(
+        "Packer verdict: {} — {} (max exec entropy {:.2})\n",
+        r.packer.level, r.packer.summary, r.packer.max_exec_entropy
+    ));
+    for reason in &r.packer.reasons {
+        out.push_str(&format!("  - {reason}\n"));
+    }
+    let f = &r.functions;
+    out.push_str(&format!(
+        "Functions: {} total ({} user, {} library, {} thunks, {} named)\n",
+        f.total, f.user, f.library, f.thunks, f.named
+    ));
+    if !r.capabilities.is_empty() {
+        out.push_str("\nCapabilities:\n");
+        for c in &r.capabilities {
+            let names: Vec<String> = c.matches.iter().take(12).map(|m| format!("{} ({}x)", m.name, m.callers)).collect();
+            out.push_str(&format!("  [{}] {}: {}\n", c.severity, c.category, names.join(", ")));
+        }
+    }
+    if !r.top_strings.is_empty() {
+        out.push_str("\nTop strings:\n");
+        for s in r.top_strings.iter().take(12) {
+            let tags = if s.tags.is_empty() { String::new() } else { format!(" [{}]", s.tags.join(",")) };
+            let at = s.address.map(|a| format!("{a:#x}")).unwrap_or_else(|| format!("file+{:#x}", s.offset));
+            out.push_str(&format!("  {at}  {} refs{tags}  \"{}\"\n", s.xrefs, s.value.escape_debug()));
+        }
+    }
+    if !r.top_functions.is_empty() {
+        out.push_str("\nTop user functions:\n");
+        for tf in r.top_functions.iter().take(12) {
+            let caps = if tf.capabilities.is_empty() { String::new() } else { format!(" | {}", tf.capabilities.join(", ")) };
+            out.push_str(&format!("  {:#x}  {}  ({} insn, {} xrefs){caps}\n", tf.address, tf.name, tf.instructions, tf.xrefs));
+        }
+    }
+    out
+}
+
 /// A path as people write it: Windows' canonical `\\?\C:\…` form without the `\\?\`.
 fn shown(p: &Path) -> String {
     let s = p.display().to_string();
@@ -1124,6 +1269,11 @@ mod tests {
         assert!(!red.contains(&secret) && red.contains("<str#"), "{red}");
         let (_, strings) = call(&mut s, "list_strings", json!({ "filter": "" }));
         assert!(!strings.contains(&secret), "list_strings must be redacted too");
+        // Raw bytes would show the text in the ASCII and hex columns: refused, not redacted.
+        let (refused, bytes) = call(&mut s, "read_bytes", json!({ "address": at, "length": 64 }));
+        assert!(refused && bytes.contains("redact"), "{bytes}");
+        let (err, summary) = call(&mut s, "triage_summary", json!({}));
+        assert!(!err && summary.contains("Toolchain:") && !summary.contains(&secret), "{summary}");
 
         // Every answer is in the ledger, exactly as sent.
         let lines: Vec<Value> = std::fs::read_to_string(&ledger).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
@@ -1131,7 +1281,7 @@ mod tests {
         assert_eq!(lines[0]["event"], "session");
         assert_eq!(lines[0]["redact_strings"], true);
         let tools: Vec<&Value> = lines.iter().filter(|l| l["event"] == "tool").collect();
-        assert_eq!(tools.len(), 3);
+        assert_eq!(tools.len(), 5);
         let d = tools.iter().find(|l| l["tool"] == "disassemble").unwrap();
         assert_eq!(d["text"].as_str().unwrap(), red);
         assert_eq!(d["sha256"].as_str().unwrap(), sha256_hex(red.as_bytes()));
@@ -1423,5 +1573,30 @@ mod tests {
         let s = "é".repeat(MAX_TEXT);
         let c = clip(s);
         assert!(c.len() < MAX_TEXT + 100 && c.ends_with("count)"));
+    }
+
+    #[test]
+    fn new_readonly_and_write_tools_respect_allow_writes() {
+        let (mut ro, exe) = server(false);
+        call(&mut ro, "open_binary", json!({ "path": exe.to_string_lossy() }));
+        let (err, ts) = call(&mut ro, "triage_summary", json!({}));
+        assert!(!err && ts.contains("Toolchain:") && ts.contains("Packer verdict:"), "{ts}");
+        let (err, lt) = call(&mut ro, "list_types", json!({}));
+        assert!(!err, "{lt}");
+        let ro_entry = format!("{:#x}", ro.bins[0].bin.info().entry);
+        let (err, rb) = call(&mut ro, "read_bytes", json!({ "address": ro_entry, "length": 16 }));
+        assert!(!err && rb.contains("16 bytes"), "{rb}");
+        let r = ro.handle(&json!({ "jsonrpc": "2.0", "id": 9, "method": "tools/list" })).unwrap();
+        let names: Vec<&str> = r["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+        assert!(names.contains(&"triage_summary") && names.contains(&"list_types") && names.contains(&"read_bytes"));
+        assert!(!names.contains(&"set_prototype") && !names.contains(&"set_var_type"));
+
+        let (mut rw, exe2) = server(true);
+        call(&mut rw, "open_binary", json!({ "path": exe2.to_string_lossy() }));
+        let entry = format!("{:#x}", rw.bins[0].bin.info().entry);
+        let (err, msg) = call(&mut rw, "set_prototype", json!({ "address": entry, "prototype": "int start(int argc)" }));
+        assert!(!err && msg.contains("set"), "{msg}");
+        let (err, msg) = call(&mut rw, "set_var_type", json!({ "function": entry, "variable": "a1", "type": "int" }));
+        assert!(!err && msg.contains("updated"), "{msg}");
     }
 }

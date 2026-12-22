@@ -166,9 +166,22 @@ enum Cmd {
     },
     /// Machine-readable answers for other tools, one JSON object per run (format paranoia-query/1).
     Query {
+        /// Load saved annotations from the desktop app's workspace (or the given redb file).
+        #[arg(long, value_name = "FILE", num_args = 0..=1, default_missing_value = "")]
+        workspace: Option<PathBuf>,
         file: PathBuf,
         #[command(subcommand)]
         what: QueryCmd,
+    },
+    /// First-screen binary triage: language/toolchain, packer verdict, capabilities, top strings & functions.
+    Triage { file: PathBuf },
+    /// Export or import a single binary's annotations from the workspace as git-friendly JSON.
+    Workspace {
+        /// Workspace database file (default: the app's own workspace.redb).
+        #[arg(long, global = true, value_name = "FILE")]
+        workspace: Option<PathBuf>,
+        #[command(subcommand)]
+        cmd: WorkspaceCmd,
     },
     /// Check a disclosure ledger written by `paranoia mcp --ledger` and summarise what was disclosed.
     Ledger { file: PathBuf },
@@ -208,6 +221,30 @@ enum QueryCmd {
     Function { selector: String },
     /// References to `0x…` or to the named function, export or import.
     Xrefs { selector: String },
+    /// File metadata, hashes, sections, mitigations and detected toolchain (Rust/Go/Rattle/C++).
+    Info,
+    /// Structured triage report: toolchain, packer verdict, capabilities, top strings & functions.
+    Triage,
+    /// Control-flow graph (basic blocks, instructions and edges) of a function.
+    Cfg { selector: String },
+    /// Read raw bytes at a virtual address (`0x…`) or file offset (`offset:0x…`).
+    Bytes {
+        address: String,
+        #[arg(default_value_t = 64)]
+        length: usize,
+    },
+    /// Struct and enum types from user Local Types and debug info.
+    Types,
+    /// Saved user annotations (names, comments, prototypes, bookmarks, non-returning functions).
+    Annotations,
+}
+
+#[derive(Subcommand)]
+enum WorkspaceCmd {
+    /// Export annotations for `file` to a deterministic pretty JSON file.
+    Export { file: PathBuf, output: PathBuf },
+    /// Merge annotations for `file` from a JSON file back into the workspace.
+    Import { file: PathBuf, input: PathBuf },
 }
 
 #[derive(Subcommand)]
@@ -248,6 +285,10 @@ enum MemoryCmd {
     Export { output: PathBuf },
     /// Add the functions from a file written by `export`.
     Import { input: PathBuf },
+    /// Export the knowledge base into a git-friendly directory (one JSON file per function).
+    SyncExport { dir: PathBuf },
+    /// Merge a git-friendly directory exported by `sync-export` into the knowledge base.
+    SyncImport { dir: PathBuf },
     /// Remove everything learned from the file with this SHA-256.
     Forget { sha256: String },
 }
@@ -520,18 +561,77 @@ fn main() -> Result<()> {
                 MemoryCmd::Stats => memory::MemoryAction::Stats,
                 MemoryCmd::Export { output } => memory::MemoryAction::Export { output },
                 MemoryCmd::Import { input } => memory::MemoryAction::Import { input },
+                MemoryCmd::SyncExport { dir } => memory::MemoryAction::SyncExport { dir },
+                MemoryCmd::SyncImport { dir } => memory::MemoryAction::SyncImport { dir },
                 MemoryCmd::Forget { sha256 } => memory::MemoryAction::Forget { sha256 },
             };
             memory::memory_command(db, action, cli.json)?;
         }
-        Cmd::Query { file, what } => {
+        Cmd::Query { workspace, file, what } => {
             let what = match what {
                 QueryCmd::Inventory => query::What::Inventory,
                 QueryCmd::Function { selector } => query::What::Function(selector),
                 QueryCmd::Xrefs { selector } => query::What::Xrefs(selector),
+                QueryCmd::Info => query::What::Info,
+                QueryCmd::Triage => query::What::Triage,
+                QueryCmd::Cfg { selector } => query::What::Cfg(selector),
+                QueryCmd::Bytes { address, length } => query::What::Bytes(address, length),
+                QueryCmd::Types => query::What::Types,
+                QueryCmd::Annotations => query::What::Annotations,
             };
-            query::run(&file, what)?;
+            query::run(&file, workspace, what)?;
         }
+        Cmd::Triage { file } => {
+            let mut bin = open(&file)?;
+            bin.analyze();
+            let rep = bin.triage();
+            if cli.json {
+                return print_json(&rep);
+            }
+            let tc = &rep.toolchain;
+            let tc_comp = tc.compiler.as_deref().unwrap_or("unknown");
+            let tc_ver = tc.version.as_deref().map(|v| format!(" {v}")).unwrap_or_default();
+            println!("{} ({} {})", bin.info().file_name, bin.info().format.label(), bin.info().arch.label());
+            println!("  toolchain : {} ({tc_comp}{tc_ver}, {})", tc.language, tc.confidence);
+            if let Some(m) = &tc.module {
+                println!("  module    : {m}");
+            }
+            for n in &tc.runtime_notes {
+                println!("  note      : {n}");
+            }
+            println!("  packer    : {} — {} (max exec entropy {:.2})", rep.packer.level, rep.packer.summary, rep.packer.max_exec_entropy);
+            for r in &rep.packer.reasons {
+                println!("              - {r}");
+            }
+            let f = &rep.functions;
+            println!("  functions : {} total ({} user, {} library, {} thunks, {} named)", f.total, f.user, f.library, f.thunks, f.named);
+            if !rep.capabilities.is_empty() {
+                println!("\nCapabilities");
+                for c in &rep.capabilities {
+                    let apis: Vec<String> = c.matches.iter().take(10).map(|m| format!("{} ({}x)", m.name, m.callers)).collect();
+                    println!("  [{:<6}] {:<24} {}", c.severity, c.category, apis.join(", "));
+                }
+            }
+            if !rep.top_strings.is_empty() {
+                println!("\nTop strings");
+                for s in rep.top_strings.iter().take(12) {
+                    let at = s.address.map(|a| format!("{a:#x}")).unwrap_or_else(|| format!("file+{:#x}", s.offset));
+                    let tags = if s.tags.is_empty() { String::new() } else { format!(" [{}]", s.tags.join(",")) };
+                    println!("  {at:<16} {:>3}x{tags}  \"{}\"", s.xrefs, s.value.escape_debug());
+                }
+            }
+            if !rep.top_functions.is_empty() {
+                println!("\nTop user functions");
+                for tf in rep.top_functions.iter().take(12) {
+                    let caps = if tf.capabilities.is_empty() { String::new() } else { format!(" | {}", tf.capabilities.join(", ")) };
+                    println!("  {:#014x}  {:<32} {:>4} insn {:>3} xrefs{caps}", tf.address, tf.name, tf.instructions, tf.xrefs);
+                }
+            }
+        }
+        Cmd::Workspace { workspace, cmd } => match cmd {
+            WorkspaceCmd::Export { file, output } => memory::workspace_export(&file, &output, workspace)?,
+            WorkspaceCmd::Import { file, input } => memory::workspace_import(&file, &input, workspace)?,
+        },
         Cmd::Ledger { file } => {
             let text = std::fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
             let r = disclosure::verify(&text);

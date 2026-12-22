@@ -41,6 +41,13 @@ const TASKS = {
       "(process injection, persistence, anti-debugging, crypto, network, credential access, self-modifying code, unsafe memory handling). " +
       "For each, quote the line or call that shows it. If nothing stands out, say so plainly. Do not speculate beyond the code.",
   },
+  triage: {
+    title: "Triage binary",
+    system:
+      "You are a reverse engineer's triage assistant. Summarise the given binary triage report concisely (under 250 words): " +
+      "likely purpose/toolchain, packing or entropy risk, notable API capability clusters, and the top 3-5 functions to inspect first. " +
+      "Rely strictly on the evidence shown; state uncertainty plainly and do not speculate beyond the report.",
+  },
 };
 
 /**
@@ -98,6 +105,10 @@ function buildMessages(task, info) {
   if (!t) throw new Error(`unknown assistant task ${JSON.stringify(task)}`);
   const code = String(info.code ?? "");
   const clipped = code.length > MAX_CODE_CHARS ? `${code.slice(0, MAX_CODE_CHARS)}\n/* … ${code.length - MAX_CODE_CHARS} more characters omitted … */` : code;
+  if (task === "triage") {
+    const head = `Binary triage report for ${String(info.name ?? "?").slice(0, 200)} (${String(info.arch ?? "unknown").slice(0, 40)}, ${String(info.format ?? "unknown").slice(0, 20)})`;
+    return [{ role: "system", content: t.system }, { role: "user", content: `${head}\n\n\`\`\`text\n${clipped}\n\`\`\`` }];
+  }
   const head = `Function: ${String(info.name ?? "?").slice(0, 200)} at ${String(info.address ?? "?").slice(0, 32)} (${String(info.arch ?? "unknown").slice(0, 40)}, ${String(info.format ?? "unknown").slice(0, 20)})`;
   const first = { role: "user", content: `${head}\n\n\`\`\`c\n${clipped}\n\`\`\`` };
   if (task !== "chat") return [{ role: "system", content: t.system }, first];
@@ -565,6 +576,71 @@ function ledgerLine(prev, entry, time = Math.floor(Date.now() / 1000)) {
   return JSON.stringify({ ...entry, time, prev: prev ?? null });
 }
 
+/** Verifies the SHA-256 chain of `assistant-ledger.jsonl` and returns summary counters and entries. */
+function verifyLedger(jsonlText) {
+  const lines = String(jsonlText ?? "")
+    .split(/\r?\n/)
+    .filter((l) => l.trim().length > 0);
+  const summary = { total: lines.length, requests: 0, answers: 0, local: 0, remote: 0, redactedStrings: 0, redactedIps: 0 };
+  const entries = [];
+  let prev = null;
+  let brokenAt = null;
+  let error = null;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    let obj;
+    try {
+      obj = JSON.parse(line);
+    } catch {
+      if (brokenAt === null) {
+        brokenAt = i + 1;
+        error = "Malformed JSON line";
+      }
+      break;
+    }
+    if (!obj || typeof obj !== "object") {
+      if (brokenAt === null) {
+        brokenAt = i + 1;
+        error = "Entry is not a JSON object";
+      }
+      break;
+    }
+    const expectedPrev = i === 0 ? null : prev;
+    if ((obj.prev ?? null) !== expectedPrev && brokenAt === null) {
+      brokenAt = i + 1;
+      error = "Hash chain mismatch (a line was modified, inserted or removed)";
+    }
+    prev = sha256Hex(line);
+    if (obj.event === "request") {
+      summary.requests += 1;
+      if (obj.local === true) summary.local += 1;
+      else summary.remote += 1;
+      summary.redactedStrings += Number(obj.redactions?.strings) || 0;
+      summary.redactedIps += Number(obj.redactions?.ips) || 0;
+    } else if (obj.event === "answer") {
+      summary.answers += 1;
+    }
+    entries.push({
+      line: i + 1,
+      event: String(obj.event ?? ""),
+      time: Number(obj.time) || 0,
+      host: String(obj.host ?? ""),
+      local: obj.local === true,
+      task: String(obj.task ?? ""),
+      model: String(obj.model ?? ""),
+      redactions: {
+        strings: Number(obj.redactions?.strings) || 0,
+        ips: Number(obj.redactions?.ips) || 0,
+      },
+      responseChars: Number(obj.response_chars) || 0,
+      hash: prev.slice(0, 12),
+    });
+  }
+
+  return { ok: brokenAt === null, brokenAt, error, summary, entries: entries.slice(-500).reverse() };
+}
+
 /** Stored settings, with what is safe to show the page. */
 function publicSettings(s) {
   let ep = null;
@@ -608,6 +684,7 @@ module.exports = {
   redactionSummary,
   sha256Hex,
   ledgerLine,
+  verifyLedger,
   publicSettings,
   MAX_CODE_CHARS,
 };

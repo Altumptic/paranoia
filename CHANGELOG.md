@@ -4,6 +4,20 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+### Added
+- The «Про файл» (About the file) tab now says how the file was built (language, compiler, version, Go module), whether it looks packed, what its imports allow, and which functions and strings to look at first. The same report is on the command line as `paranoia triage <file>`. It lists abilities seen in the imports, not a verdict: ordinary programs use the same calls.
+- Toolchain detection for Go (`.go.buildinfo`), Rust, Rattle and C/C++ (GCC, Clang, MSVC, MinGW).
+- Functions that never return: runtime panics and aborts of Rust, Go and Rattle are recognised, and you can mark your own from the context menu of the listing. Marked functions are listed in the preferences.
+- `paranoia query` gained `info`, `triage`, `cfg`, `bytes`, `types`, `annotations` and `--workspace`; the format stays `paranoia-query/1`.
+- `paranoia mcp` gained `triage_summary`, `list_types` and `read_bytes`, and, with `--allow-writes`, `set_prototype` and `set_var_type`. `read_bytes` is refused while `--redact-strings` or `--redact-ips` is on, because raw bytes would show what redaction hides.
+- Function memory and annotations can be kept in git: `paranoia memory sync-export` / `sync-import` (one file per function) and `paranoia workspace export` / `import`.
+- Assistant: a triage of the whole file, "Save as comment" on an answer, a dialog that writes the configuration for agents (Claude Code, Claude Desktop, Cursor, Gemini CLI, OpenCode, Codex, REA), and a viewer that checks the hash chain of the disclosure ledger.
+- Preferences: the tab a file opens on, the default pseudocode view and whether instruction bytes are shown.
+- Generators for WinGet, Homebrew and AUR manifests from a release's `SHA256SUMS`. Nothing has been submitted to those package managers yet.
+
+### Changed
+- CI installs the `.deb`, unpacks the AppImage, mounts the `.dmg` and runs the command-line tool on every system before a release ([docs/VALIDATION-MATRIX.md](docs/VALIDATION-MATRIX.md)). Signing of the Windows and macOS command-line tools is wired and waits for certificates ([docs/SIGNING.md](docs/SIGNING.md)).
+
 ### Fixed
 - Help → Check for updates works again. The repository was renamed on 21 December 2026, GitHub now answers with the new address, and the check refused it. Versions 0.10.0 and 0.11.0 still have the old check: on those, open the [Releases page](https://github.com/Altumptic/Terrako/releases) yourself.
 

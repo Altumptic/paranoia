@@ -4,7 +4,7 @@
 //  * WASM: the same engine compiled to WebAssembly in a Web Worker (browser build).
 
 import { isDefaultAnalysis, readAnalysisOptions, type AnalysisOptions } from "../analysisOptions";
-import type { AddressInfo, AnalysisStats, Annotations, BinaryInfo, CallGraph, Callee, Frame, FunctionGraph, FunctionSummary, Hit, InsnPatch, Instruction, ItemKind, NameEntry, PdbReport, Pseudocode, SearchHit, SearchKind, SigReport, StringEntry, StructDef, Symbol, TypeHit, TypeLibrary, Xref } from "./types";
+import type { AddressInfo, AnalysisStats, Annotations, BinaryInfo, CallGraph, Callee, Frame, FunctionGraph, FunctionSummary, Hit, InsnPatch, Instruction, ItemKind, NameEntry, PdbReport, Pseudocode, SearchHit, SearchKind, SigReport, StringEntry, StructDef, Symbol, TriageReport, TypeHit, TypeLibrary, Xref } from "./types";
 import type { WorkerRequest, WorkerResponse } from "./wasm.worker";
 
 type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
@@ -206,6 +206,46 @@ export interface UpdateResult {
   checkedAt: string;
 }
 
+export interface LedgerEntry {
+  line: number;
+  event: string;
+  time: number;
+  host: string;
+  local: boolean;
+  task: string;
+  model: string;
+  redactions: { strings: number; ips: number };
+  responseChars: number;
+  hash: string;
+}
+
+export interface LedgerReport {
+  ok: boolean;
+  brokenAt: number | null;
+  error: string | null;
+  summary: {
+    total: number;
+    requests: number;
+    answers: number;
+    local: number;
+    remote: number;
+    redactedStrings: number;
+    redactedIps: number;
+  };
+  entries: LedgerEntry[];
+}
+
+export interface AgentStatus {
+  paranoiaPath: string;
+  paranoiaFound: boolean;
+  reaPath: string | null;
+  reaFound: boolean;
+  dataDir: string;
+  workspacePath: string;
+  memoryPath: string;
+  ledgerPath: string;
+}
+
 export interface DesktopBridge {
   engine(req: Record<string, unknown>): Promise<unknown>;
   openDialog(): Promise<string | null>;
@@ -229,7 +269,7 @@ export interface DesktopBridge {
     /** `key`: undefined keeps the stored key, "" clears it. A remote host asks the user in a native dialog. */
     set(s: { endpoint: string; model: string; key?: string; redactStrings?: boolean; redactIps?: boolean }): Promise<AiSettings>;
     ask(req: {
-      task: "explain" | "name" | "suspicious" | "chat";
+      task: "explain" | "name" | "suspicious" | "chat" | "triage";
       /** `chat` only: the question, and the earlier turns (user, assistant, user, …). */
       question?: string;
       history?: { role: "user" | "assistant"; content: string }[];
@@ -250,6 +290,14 @@ export interface DesktopBridge {
     models(): Promise<string[]>;
     /** A fixed one-line prompt to the saved endpoint and model; sends no code. */
     test(): Promise<{ text: string; millis: number; host: string; local: boolean }>;
+    /** Verifies and summarises assistant-ledger.jsonl. */
+    ledger(): Promise<LedgerReport>;
+    /** Deletes assistant-ledger.jsonl after a native confirmation dialog. */
+    clearLedger(): Promise<boolean>;
+  };
+  agent: {
+    /** Read-only check for `paranoia` CLI, `rea`, and local store paths. */
+    status(): Promise<AgentStatus>;
   };
   plugins: {
     list(): Promise<{ dir: string; plugins: PluginInfo[]; errors: { id: string; error: string }[] }>;
@@ -355,6 +403,7 @@ export class Session {
   }
 
   info = () => this.c<BinaryInfo>("info");
+  triage = () => this.c<TriageReport>("triage");
   stats = () => this.c<AnalysisStats>("stats");
   functions = () => this.c<FunctionSummary[]>("functions");
   symbols = () => this.c<Symbol[]>("symbols");
@@ -417,6 +466,8 @@ export class Session {
   removeRegion = (start: number) => this.c<null>("removeRegion", { start });
   /** Sets the prototype of the function at `va` from C text (`int __stdcall f(char *s, DWORD n)`); empty removes it. Rejects with the reason when the text is not a prototype. */
   setPrototype = (va: number, text: string) => this.c<null>("setPrototype", { va, text });
+  /** Marks or unmarks the function at `va` as non-returning; re-analyzes when changed. */
+  setNoreturn = (va: number, noreturn: boolean) => this.c<boolean>("setNoreturn", { va, noreturn });
   /** Types a pseudocode variable (IDA's `Y`): `va` is the function address, `ty` like `MY_STRUCT *` (empty resets). */
   setVarType = (va: number, variable: string, ty: string) => this.c<null>("setVarType", { va, var: variable, ty });
   /** Renames a pseudocode variable; `variable` is its generated name, an empty `name` restores it. */

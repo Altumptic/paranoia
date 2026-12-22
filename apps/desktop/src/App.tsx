@@ -10,6 +10,8 @@ import { BatchNameDialog } from "./components/BatchNameDialog";
 import { RawOpenDialog } from "./components/RawOpenDialog";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { AiSettingsDialog, AssistantDialog } from "./components/AssistantDialog";
+import { AgentConnectDialog } from "./components/AgentConnectDialog";
+import { LedgerDialog } from "./components/LedgerDialog";
 import { CompareDialog } from "./components/CompareDialog";
 import { MemoryDialog } from "./components/MemoryDialog";
 import { ContextMenu } from "./components/ContextMenu";
@@ -111,7 +113,7 @@ export function App() {
         const [pid, cid] = pluginHotkey(e, st.plugins.list)!;
         e.preventDefault();
         void st.runPlugin(pid, cid);
-      } else if (typing || st.dialog || st.paletteOpen || st.search || st.xrefsFor != null || st.memoryOpen || st.rawOpen || st.batchName || st.compare || !st.session) {
+      } else if (typing || st.dialog || st.paletteOpen || st.search || st.xrefsFor != null || st.memoryOpen || st.rawOpen || st.batchName || st.compare || st.agentConnectOpen || st.ledgerOpen || !st.session) {
         return;
       } else if (mod && !e.shiftKey && e.key.toLowerCase() === "z") {
         e.preventDefault();
@@ -213,6 +215,8 @@ export function App() {
       <BatchNameDialog />
       <AssistantDialog />
       <AiSettingsDialog />
+      <AgentConnectDialog />
+      <LedgerDialog />
       <MemoryDialog />
       <CompareDialog />
       <Toasts />

@@ -12,8 +12,9 @@ const MAX_FUNCTIONS: usize = 200_000;
 const MAX_INSNS_PER_FUNCTION: usize = 60_000;
 const MAX_TOTAL_INSNS: usize = 6_000_000;
 
-/// Imports that never return; code after a call to them is not followed.
+/// Imports and runtime functions that never return; code after a call to them is not followed.
 const NORETURN: &[&str] = &[
+    // Windows / POSIX / C / C++ / Obj-C
     "ExitProcess",
     "ExitThread",
     "FreeLibraryAndExitThread",
@@ -42,7 +43,50 @@ const NORETURN: &[&str] = &[
     "std::terminate",
     "objc_terminate",
     "__libc_start_main",
+    // Rust
+    "rust_begin_unwind",
+    "__rust_start_panic",
+    "core::panicking::panic",
+    "core::panicking::panic_fmt",
+    "core::panicking::panic_bounds_check",
+    "core::panicking::panic_explicit",
+    "core::panicking::panic_const",
+    "core::panicking::assert_failed",
+    "std::panicking::begin_panic",
+    "std::process::abort",
+    "std::process::exit",
+    "alloc::alloc::handle_alloc_error",
+    // Go
+    "runtime.throw",
+    "runtime.fatalthrow",
+    "runtime.gopanic",
+    "runtime.panicindex",
+    "runtime.panicsliceAcap",
+    "runtime.panicsliceB",
+    "runtime.panicdivide",
+    "runtime.panicmem",
+    "runtime.exit",
+    "runtime.abort",
+    // Rattle (anthropics/rattle)
+    "rattle::panic",
+    "rattle::overflow",
+    "runtime::panic",
+    "runtime::overflow",
 ];
+
+fn is_noreturn_name(name: &str, noreturn: &BTreeSet<&str>) -> bool {
+    let bare = strip_decoration(name);
+    if noreturn.contains(bare) {
+        return true;
+    }
+    if let Some(d) = crate::demangle::demangle(name) {
+        let d = d.split('<').next().unwrap_or(&d).trim();
+        if noreturn.contains(d) {
+            return true;
+        }
+    }
+    false
+}
 
 #[derive(Debug, Clone)]
 pub struct Function {
@@ -94,7 +138,17 @@ pub trait CodeSource {
     fn read_at(&self, va: u64) -> Option<&[u8]>;
 }
 
-pub fn run(src: &dyn CodeSource, dis: &mut Disassembler, seeds: &[Seed], skip: &BTreeSet<u64>, arm: bool, bits: u32) -> Analysis {
+#[allow(clippy::too_many_arguments)]
+pub fn run(
+    src: &dyn CodeSource,
+    dis: &mut Disassembler,
+    seeds: &[Seed],
+    skip: &BTreeSet<u64>,
+    user_noreturn: &BTreeSet<u64>,
+    known_names: &HashMap<u64, String>,
+    arm: bool,
+    bits: u32,
+) -> Analysis {
     let mut a = Analysis::default();
     let noreturn: BTreeSet<&str> = NORETURN.iter().copied().collect();
 
@@ -118,7 +172,14 @@ pub fn run(src: &dyn CodeSource, dis: &mut Disassembler, seeds: &[Seed], skip: &
         v.into()
     };
     let mut queued: BTreeSet<u64> = known.keys().copied().collect();
-    let mut noreturn_funcs: BTreeSet<u64> = BTreeSet::new();
+    let mut noreturn_funcs: BTreeSet<u64> = user_noreturn.clone();
+    for &va in known.keys() {
+        if let Some(name) = known_names.get(&va) {
+            if is_noreturn_name(name, &noreturn) {
+                noreturn_funcs.insert(va);
+            }
+        }
+    }
 
     while let Some(seed) = queue.pop_front() {
         if a.functions.len() >= MAX_FUNCTIONS || a.instruction_count >= MAX_TOTAL_INSNS {
@@ -131,7 +192,7 @@ pub fn run(src: &dyn CodeSource, dis: &mut Disassembler, seeds: &[Seed], skip: &
 
         // Single-instruction jump through an import slot = thunk to a no-return import?
         if let Some(slot) = f.thunk_slot {
-            if src.import_at(slot).is_some_and(|n| noreturn.contains(strip_decoration(n))) {
+            if src.import_at(slot).is_some_and(|n| is_noreturn_name(n, &noreturn)) {
                 noreturn_funcs.insert(f.address);
             }
         }
@@ -239,7 +300,7 @@ fn explore(
                     }
                     if let Some(slot) = d.indirect_slot {
                         if let Some(name) = src.import_at(slot) {
-                            returns &= !noreturn.contains(strip_decoration(name));
+                            returns &= !is_noreturn_name(name, noreturn);
                         }
                     }
                     if !returns {
@@ -358,4 +419,22 @@ fn explore(
         thunk_slot,
         end,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_rust_go_rattle_noreturn_names() {
+        let set: BTreeSet<&str> = NORETURN.iter().copied().collect();
+        assert!(is_noreturn_name("__imp_ExitProcess@4", &set));
+        assert!(is_noreturn_name("rust_begin_unwind", &set));
+        assert!(is_noreturn_name("_ZN4core9panicking5panic17h0123456789abcdefE", &set));
+        assert!(is_noreturn_name("runtime.throw", &set));
+        assert!(is_noreturn_name("runtime.panicindex", &set));
+        assert!(is_noreturn_name("rattle::panic", &set));
+        assert!(is_noreturn_name("runtime::overflow", &set));
+        assert!(!is_noreturn_name("memcpy", &set));
+    }
 }

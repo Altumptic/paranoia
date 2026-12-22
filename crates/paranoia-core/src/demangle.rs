@@ -1,7 +1,20 @@
-//! Symbol demangling for MSVC C++, Itanium C++ (GCC/Clang) and Rust.
+//! Symbol demangling for MSVC C++, Itanium C++ (GCC/Clang), Rust and Rattle helper suffixes.
 
 /// A short, readable form of `name`, or `None` when it isn't mangled.
 pub fn demangle(name: &str) -> Option<String> {
+    // Rattle's linker appends `.thunk` / `.shortcut` to helper symbols generated for a function.
+    for (suffix, label) in [(".thunk", " [thunk]"), (".shortcut", " [shortcut]")] {
+        if let Some(base) = name.strip_suffix(suffix) {
+            if !base.is_empty() {
+                let head = demangle_core(base).unwrap_or_else(|| base.to_string());
+                return Some(format!("{head}{label}"));
+            }
+        }
+    }
+    demangle_core(name)
+}
+
+fn demangle_core(name: &str) -> Option<String> {
     let core = name.strip_prefix("__imp_").unwrap_or(name);
     // ELF symbol versions (`memcpy@@GLIBC_2.14`) are noise for display.
     let core = if core.starts_with('?') { core } else { core.split("@@").next().unwrap_or(core) };
@@ -38,5 +51,13 @@ mod tests {
         assert_eq!(demangle("_ZN4core3fmt5write17h0123456789abcdefE").as_deref(), Some("core::fmt::write"));
         assert_eq!(demangle("memcpy@@GLIBC_2.14").as_deref(), Some("memcpy"));
         assert_eq!(demangle("CreateFileW"), None);
+    }
+
+    #[test]
+    fn rattle_helper_suffixes() {
+        assert_eq!(demangle("app::main.thunk").as_deref(), Some("app::main [thunk]"));
+        assert_eq!(demangle("app::worker.shortcut").as_deref(), Some("app::worker [shortcut]"));
+        assert_eq!(demangle("_ZN3foo3barEv.thunk").as_deref(), Some("foo::bar [thunk]"));
+        assert_eq!(demangle(".thunk"), None);
     }
 }

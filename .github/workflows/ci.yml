@@ -39,6 +39,17 @@ jobs:
         run: cargo test --release -p paranoia-core --test real_binaries corrupted
         env:
           PARANOIA_FUZZ_ITERS: "500"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: CLI smoke test (info, triage, query, mcp, memory sync)
+        shell: bash
+        run: |
+          cargo build --locked -p paranoia-cli
+          version=$(node -p 'require("./apps/desktop/package.json").version')
+          bin=target/debug/paranoia
+          [ "$RUNNER_OS" = "Windows" ] && bin=target/debug/paranoia.exe
+          node scripts/smoke-cli.mjs --bin "$bin" --sample "$bin" --version "$version"
 
   # The Thumb-2 and AArch64 pseudocode is run, as text, against QEMU: random functions of the supported
   # instructions are executed on the machine and as the generated C, and every result must agree
@@ -211,7 +222,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: node --test scripts/release.test.mjs scripts/flatpak-manifest.test.mjs
+      - run: node --test scripts/release.test.mjs scripts/flatpak-manifest.test.mjs scripts/winget-manifest.test.mjs scripts/homebrew-manifest.test.mjs scripts/aur-pkgbuild.test.mjs
       - name: Versions agree
         run: node scripts/release.mjs check
       - name: Tag matches the files and the changelog
@@ -248,12 +259,45 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - name: Build
         run: cargo build --release --locked -p paranoia-cli --target ${{ matrix.target }}
+      - name: Sign macOS CLI binary
+        if: startsWith(matrix.name, 'macos-')
+        shell: bash
+        env:
+          CERT: ${{ secrets.MACOS_CERTIFICATE }}
+          CERT_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          bin="target/${{ matrix.target }}/release/paranoia"
+          if [ -n "$CERT" ]; then
+            keychain="$RUNNER_TEMP/paranoia-cli-signing.keychain-db"
+            kc_pass="$(openssl rand -hex 16)"
+            trap 'security delete-keychain "$keychain" >/dev/null 2>&1 || true; rm -f "$RUNNER_TEMP/cli-cert.p12"' EXIT
+            printf '%s' "$CERT" | base64 --decode > "$RUNNER_TEMP/cli-cert.p12"
+            security create-keychain -p "$kc_pass" "$keychain"
+            security set-keychain-settings -lut 21600 "$keychain"
+            security unlock-keychain -p "$kc_pass" "$keychain"
+            security import "$RUNNER_TEMP/cli-cert.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+            security list-keychain -d user -s "$keychain"
+            identity="$(security find-identity -v -p codesigning "$keychain" | awk -F'"' '/Developer ID Application/{print $2; exit}')"
+            test -n "$identity"
+            codesign --force --options runtime --timestamp -s "$identity" "$bin"
+            codesign --verify --strict "$bin"
+            echo "::notice::Signed macOS CLI with Developer ID"
+          else
+            codesign --force -s - "$bin"
+            codesign --verify --strict "$bin"
+            echo "::notice::Ad-hoc signed macOS CLI (no MACOS_CERTIFICATE configured)"
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.name != 'macos-x64'
+        with:
+          node-version: 22
       # Smoke test where the binary runs natively (not the Intel build on an Apple Silicon runner).
       - name: Check
         if: matrix.name != 'macos-x64'
         run: |
-          ./target/${{ matrix.target }}/release/paranoia --version
-          ./target/${{ matrix.target }}/release/paranoia query ./target/${{ matrix.target }}/release/paranoia inventory > /dev/null
+          version=$(node -p 'require("./apps/desktop/package.json").version')
+          bin="./target/${{ matrix.target }}/release/paranoia"
+          node scripts/smoke-cli.mjs --bin "$bin" --sample "$bin" --version "$version"
       - name: Package
         shell: bash
         run: |
@@ -284,11 +328,39 @@ jobs:
       - name: Build
         shell: bash
         run: cargo build --release --locked -p paranoia-cli
+      - name: Sign Windows CLI binary (Authenticode)
+        shell: pwsh
+        env:
+          CERT: ${{ secrets.WINDOWS_CERTIFICATE }}
+          CERT_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if (-not $env:CERT) {
+            Write-Host "::notice::No WINDOWS_CERTIFICATE configured; Windows CLI stays unsigned (SHA256SUMS + Sigstore still apply)"
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP "paranoia-cli.pfx"
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT))
+            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+              Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+            if (-not $signtool) { throw "signtool.exe not found on runner" }
+            & $signtool sign /f $pfx /p $env:CERT_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 "target\release\paranoia.exe"
+            if ($LASTEXITCODE -ne 0) { throw "signtool failed with exit code $LASTEXITCODE" }
+            $sig = Get-AuthenticodeSignature "target\release\paranoia.exe"
+            if ($sig.Status -ne "Valid") { throw "Unexpected Authenticode status: $($sig.Status)" }
+            Write-Host "::notice::Signed Windows CLI with Authenticode"
+          } finally {
+            if (Test-Path $pfx) { Remove-Item $pfx -Force }
+          }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
       - name: Check
         shell: bash
         run: |
-          ./target/release/paranoia.exe --version
-          ./target/release/paranoia.exe query ./target/release/paranoia.exe inventory > /dev/null
+          version=$(node -p 'require("./apps/desktop/package.json").version')
+          node scripts/smoke-cli.mjs --bin ./target/release/paranoia.exe --sample ./target/release/paranoia.exe --version "$version"
       - name: Package
         shell: bash
         run: cp target/release/paranoia.exe "paranoia-cli-${GITHUB_REF_NAME}-windows-x64.exe"
@@ -386,17 +458,29 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           if [ -n "$CERT" ]; then
             echo "CSC_LINK=$CERT" >> "$GITHUB_ENV"
             echo "CSC_KEY_PASSWORD=$CERT_PASSWORD" >> "$GITHUB_ENV"
-            if [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            if [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_KEY_ID" ] && [ -n "$APPLE_API_ISSUER" ]; then
+              key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+              printf '%s' "$APPLE_API_KEY" > "$key_path"
+              echo "APPLE_API_KEY=$key_path" >> "$GITHUB_ENV"
+              echo "APPLE_API_KEY_ID=$APPLE_API_KEY_ID" >> "$GITHUB_ENV"
+              echo "APPLE_API_ISSUER=$APPLE_API_ISSUER" >> "$GITHUB_ENV"
+              echo "MACOS_NOTARIZE=1" >> "$GITHUB_ENV"
+              echo "::notice::Developer ID signing and App Store Connect API Key notarization enabled"
+            elif [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
               echo "APPLE_ID=$APPLE_ID" >> "$GITHUB_ENV"
               echo "APPLE_APP_SPECIFIC_PASSWORD=$APPLE_APP_SPECIFIC_PASSWORD" >> "$GITHUB_ENV"
               echo "APPLE_TEAM_ID=$APPLE_TEAM_ID" >> "$GITHUB_ENV"
-              echo "::notice::Developer ID signing and notarization enabled"
+              echo "MACOS_NOTARIZE=1" >> "$GITHUB_ENV"
+              echo "::notice::Developer ID signing and Apple ID notarization enabled"
             else
-              echo "::warning::Developer ID certificate present but APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID are incomplete; the app will be signed but not notarized"
+              echo "::warning::Developer ID certificate present but notarization credentials are incomplete; the app will be signed but not notarized"
             fi
           else
             echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
@@ -434,6 +518,14 @@ jobs:
               engine="out/${{ matrix.app_dir }}/resources/engine/paranoia-engine.exe"
               test -f "out/Paranoia-Setup-$version.exe"
               test -f "out/Paranoia-$version-portable.exe"
+              if [ -n "${CSC_LINK:-}" ]; then
+                pwsh -NoProfile -Command '
+                  foreach ($f in @("out/Paranoia-Setup-'"$version"'.exe", "out/Paranoia-'"$version"'-portable.exe", "'"$engine"'")) {
+                    $sig = Get-AuthenticodeSignature $f
+                    if ($sig.Status -ne "Valid") { throw "$f Authenticode status: $($sig.Status)" }
+                    Write-Host "Authenticode OK: $f"
+                  }'
+              fi
               ;;
             linux)
               engine="out/${{ matrix.app_dir }}/resources/engine/paranoia-engine"
@@ -448,6 +540,16 @@ jobs:
               grep -qE "Maintainer: (Paranoia|Terrako) contributors" /tmp/deb-info.txt
               dpkg-deb --contents "$deb" > /tmp/deb-contents.txt
               grep -q "resources/engine/paranoia-engine" /tmp/deb-contents.txt
+              # Install the .deb cleanly and verify the installed engine and desktop entry.
+              sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends "./$deb"
+              test -x /opt/Paranoia/resources/engine/paranoia-engine
+              /opt/Paranoia/resources/engine/paranoia-engine --version
+              test -f /usr/share/applications/paranoia.desktop
+              # Extract the AppImage and verify its bundled engine runs.
+              chmod +x "$appimage"
+              ai_tmp=$(mktemp -d)
+              (cd "$ai_tmp" && "$OLDPWD/$appimage" --appimage-extract >/dev/null && ./squashfs-root/resources/engine/paranoia-engine --version)
+              rm -rf "$ai_tmp"
               ;;
             mac)
               engine="out/${{ matrix.app_dir }}/Paranoia.app/Contents/Resources/engine/paranoia-engine"
@@ -456,10 +558,23 @@ jobs:
               # signature (ad-hoc when no Developer ID is configured) and its nested code must
               # verify. This fails the job before a broken .dmg/.zip is published.
               codesign --verify --deep --strict "out/${{ matrix.app_dir }}/Paranoia.app"
-              test -f "out/Paranoia-$version-mac-${{ matrix.arch }}.dmg"
+              dmg="out/Paranoia-$version-mac-${{ matrix.arch }}.dmg"
+              test -f "$dmg"
               test -f "out/Paranoia-$version-mac-${{ matrix.arch }}.zip"
               unzip -l "out/Paranoia-$version-mac-${{ matrix.arch }}.zip" > /tmp/zip-list.txt
               grep -q "Paranoia.app/Contents/Resources/engine/paranoia-engine" /tmp/zip-list.txt
+              # Mount the DMG and verify the nested .app signature inside the actual image.
+              mnt="$RUNNER_TEMP/paranoia-dmg"
+              mkdir -p "$mnt"
+              trap 'hdiutil detach "$mnt" -quiet || true' EXIT
+              hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg" >/dev/null
+              codesign --verify --deep --strict "$mnt/Paranoia.app"
+              hdiutil detach "$mnt" -quiet
+              trap - EXIT
+              if [ "${MACOS_NOTARIZE:-}" = "1" ]; then
+                spctl --assess --type execute --verbose=4 "out/${{ matrix.app_dir }}/Paranoia.app"
+                xcrun stapler validate "$dmg"
+              fi
               ;;
           esac
           if [ "${{ matrix.run_engine }}" = "true" ]; then
@@ -643,3 +758,16 @@ jobs:
             release/SHA256SUMS
             release/SHA256SUMS.sigstore.json
             release/paranoia-*.cdx.json
+      - name: Generate package-manager manifests (final releases only)
+        if: ${{ !contains(github.ref_name, '-') }}
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/packaging-manifests.mjs --tag "$TAG" --sums release/SHA256SUMS --date "$(date -u +%Y-%m-%d)" --out packaging-bundle
+      - name: Upload package-manager manifests
+        if: ${{ !contains(github.ref_name, '-') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packaging-bundle-${{ github.ref_name }}
+          path: packaging-bundle
+          if-no-files-found: error
+          retention-days: 30

@@ -60,7 +60,9 @@ pub use sigs::SigReport;
 mod strings;
 pub mod svd;
 mod switch;
+pub mod toolchain;
 mod tools;
+pub mod triage;
 mod types;
 mod user_proto;
 
@@ -77,7 +79,8 @@ pub use nav::{CallGraph, CallNode, InsnPatch, NameEntry};
 pub use pdbsym::PdbReport;
 pub use pseudo::{PseudoLine, Pseudocode};
 pub use tools::{parse_pattern, Callee, Hit, SearchKind};
-pub use types::{EnumDef, Field, StructDef, TypeLibrary};
+pub use triage::{CapabilityCluster, CapabilityMatch, FunctionBreakdown, PackerVerdict, TriageFunction, TriageReport, TriageString};
+pub use types::{EnumDef, Field, StructDef, TypeLibrary, TypeSource};
 
 use analysis::{Analysis, CodeSource};
 use disasm::{Disassembler, NameLookup};
@@ -149,6 +152,9 @@ pub struct Annotations {
     /// Named address ranges (RAM, flash banks, peripheral blocks) set by the user.
     #[serde(default)]
     pub regions: Vec<MemoryRegion>,
+    /// Functions marked non-returning by the user (stops fall-through after calls to them).
+    #[serde(default)]
+    pub noreturn_functions: BTreeSet<u64>,
 }
 
 /// A named range of addresses: `kind` is `ram`, `flash`, `rom`, `peripheral` or `other`.
@@ -310,6 +316,7 @@ impl Binary {
             headers: loaded.headers,
             warnings,
             disassembly_supported: arch.disassembly_supported(),
+            toolchain: ToolchainInfo::default(),
         };
 
         let import_slots = info.imports.iter().enumerate().filter(|(_, i)| i.address != 0).map(|(n, i)| (i.address, n)).collect();
@@ -399,6 +406,9 @@ impl Binary {
                 });
             }
         }
+
+        let toolchain = toolchain::detect(data, &info, &loaded.symbols, &[]);
+        info.toolchain = toolchain;
 
         Ok(Binary {
             file: bytes,
@@ -532,7 +542,8 @@ impl Binary {
                     _ => 0,
                 };
                 let arm = matches!(self.info.arch, Arch::Arm64 | Arch::Arm | Arch::Thumb | Arch::RiscV | Arch::Mips | Arch::PowerPc);
-                let mut r = analysis::run(&Source(self), &mut dis, &seeds, &skip, arm, bits);
+                let user_noreturn = self.annotations.noreturn_functions.clone();
+                let mut r = analysis::run(&Source(self), &mut dis, &seeds, &skip, &user_noreturn, &self.static_names, arm, bits);
                 learned = dis.take_learned_modes();
                 // Code nothing points at: scan what the descent left uncovered, analyse again with
                 // what the scan found, and repeat while it finds more.
@@ -556,7 +567,7 @@ impl Binary {
                     }
                     seeds.extend(found);
                     let mut dis = Disassembler::with_mode(self.info.arch, self.info.bits, self.info.endian == Endian::Big);
-                    r = analysis::run(&Source(self), &mut dis, &seeds, &skip, arm, bits);
+                    r = analysis::run(&Source(self), &mut dis, &seeds, &skip, &user_noreturn, &self.static_names, arm, bits);
                 }
                 r
             } else {
@@ -572,6 +583,8 @@ impl Binary {
             }
             self.build_strings(self.options.min_string_length as usize);
             self.build_marks();
+            let tc = toolchain::detect(self.data(), &self.info, &self.symbols, &self.strings);
+            self.info.toolchain = tc;
             #[cfg(not(target_arch = "wasm32"))]
             {
                 self.analysis_millis = t0.elapsed().as_millis() as u64;
@@ -877,6 +890,16 @@ impl Binary {
         Some(FunctionGraph { address: f.address, name: self.function_name(f), blocks })
     }
 
+    /// Function start addresses that reference `va` (fast: reads the xref index without disassembling).
+    pub(crate) fn xref_functions(&self, va: u64) -> Vec<u64> {
+        let Some(a) = &self.analysis else { return Vec::new() };
+        let Some(refs) = a.xrefs.get(&va) else { return Vec::new() };
+        let mut out: Vec<u64> = refs.iter().filter_map(|r| a.function_containing(r.from).map(|f| f.address)).collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
     pub fn xrefs_to(&self, va: u64) -> Vec<Xref> {
         let Some(a) = &self.analysis else { return Vec::new() };
         let mut v: Vec<Xref> = a
@@ -1034,9 +1057,24 @@ impl Binary {
         &self.annotations
     }
 
+    /// Builds a structured first-screen triage report (toolchain, packer verdict, capabilities, top strings & functions).
+    pub fn triage(&self) -> TriageReport {
+        triage::build(self)
+    }
+
+    /// Marks or unmarks the function at `va` as non-returning, re-analyzing the binary when changed.
+    pub fn set_noreturn(&mut self, va: u64, noreturn: bool) -> bool {
+        let changed =
+            if noreturn { self.annotations.noreturn_functions.insert(va) } else { self.annotations.noreturn_functions.remove(&va) };
+        if changed && self.analysis.is_some() {
+            self.reanalyze();
+        }
+        changed
+    }
+
     /// Restores saved annotations: patches are re-applied and user functions re-analyzed.
     pub fn set_annotations(&mut self, a: Annotations) {
-        let had_functions = !a.functions.is_empty();
+        let had_functions = !a.functions.is_empty() || !a.noreturn_functions.is_empty();
         self.revert_patches();
         self.call_args.clear();
         self.ret_types.clear();

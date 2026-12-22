@@ -146,6 +146,34 @@ async function main() {
   if (!state?.hasFile) fail(`the window never showed ${name}`);
   if (!state || state.functions < 1) fail("the function list stayed empty");
 
+  // Everything below goes by id and class, not by label: the interface language is a preference.
+  // The About tab carries the triage sections.
+  const triage = await ev(`["ab-built-h", "ab-cap-h", "ab-topf-h"].filter((id) => !document.getElementById(id))`);
+  if (triage.length) fail(`the About tab lacks ${triage.join(", ")}`);
+
+  // Each main tab opens and becomes the selected one.
+  for (const tab of ["disasm", "graph", "pseudo", "hex", "overview"]) {
+    await ev(`document.getElementById("tab-${tab}")?.click()`);
+    await sleep(300);
+    if (!(await ev(`document.getElementById("tab-${tab}")?.getAttribute("aria-selected") === "true"`))) fail(`the ${tab} tab did not open`);
+  }
+
+  // The preferences dialog opens from the settings menu and closes with Escape.
+  await ev(`document.querySelector(".settings-btn")?.click()`);
+  await sleep(300);
+  await ev(`(() => {
+    const head = document.querySelector('.sm-head[data-group="settings"]');
+    if (head && head.getAttribute("aria-expanded") !== "true") head.click();
+  })()`);
+  await sleep(300);
+  await ev(`document.querySelector('.sm-items [role="menuitem"]')?.click()`);
+  await sleep(300);
+  if (!(await ev(`!!document.querySelector(".modal.prefs")`))) fail("the preferences dialog did not open");
+  await ev(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+  await sleep(300);
+  if (await ev(`!!document.querySelector(".modal.prefs")`)) fail("the preferences dialog did not close");
+  console.log("smoke: triage, tabs and preferences checked");
+
   if (shot) {
     const s = await send("Page.captureScreenshot", { format: "png" });
     if (s.result?.data) writeFileSync(shot, Buffer.from(s.result.data, "base64"));

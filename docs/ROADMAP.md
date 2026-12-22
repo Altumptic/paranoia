@@ -34,13 +34,13 @@ When two things compete, they're done in this order:
 | MIPS | ✅ | 32/64-bit, both byte orders, delay slots. Not tested on a full binary yet |
 | PowerPC | ✅ | 32/64-bit, both byte orders, common AltiVec/VSX. No pseudocode |
 | Function discovery | ✅ | Entry, exports, symbols, `.pdata`, ELF `.eh_frame_hdr`, Mach-O `LC_FUNCTION_STARTS`, Go's function table. A stripped GNU `ls` goes from 18 functions to 446 with the unwind table (recorded in the CHANGELOG entry for function discovery from `.eh_frame_hdr`); a stripped Go program keeps all its functions and names |
-| Analysis options | 🟡 | Unreferenced-function search, built-in signatures, shortest string and the C view's SSA passes, in the app and (first three) on the command line. No per-function options yet, and no user list of non-returning functions |
+| Analysis options | ✅ | Unreferenced-function search, built-in signatures, shortest string, SSA passes, and user-marked non-returning functions (plus built-in Rust/Go/Rattle panic/abort recognition) |
 | Function memory | ✅ | Binary diff and a local knowledge base of named functions, with measured accuracy. Remembers the struct types its typed variables need. See [FUNCTION-MEMORY.md](FUNCTION-MEMORY.md) |
 | Switch tables | ✅ | Absolute, MSVC RVA and PIC relative tables |
 | Listing, graph, cross references | ✅ | |
 | Rename, comments, bookmarks | ✅ | Also pseudocode variables (`N` on a selected variable) |
 | Define code, data, strings; create functions | ✅ | |
-| Auto names, demangling | ✅ | IDA-style names; MSVC, Itanium and Rust demangling |
+| Auto names, demangling | ✅ | IDA-style names; MSVC, Itanium, Rust and Rattle `.thunk`/`.shortcut` demangling; toolchain detection for Rust, Go (`.go.buildinfo`), Rattle and C/C++ |
 | Search | ✅ | Bytes, text, immediates |
 | Hex view, patching, assembler | ✅ | NOP/invert/force-jump on x86 and AArch64; an x86 assembler for anything else |
 | Pseudocode, x86/x64 | 🟡 | Typed variables, API constants, loops and `switch`, struct member access, types across calls. The default C view is built from SSA (C·SSA: `if`/`else`, loops, `switch` with case bodies, types you set, struct members, API constants); the line-based C view stays one click away |
@@ -58,11 +58,12 @@ When two things compete, they're done in this order:
 | Call graph | ✅ | |
 | Scripting | ✅ | Python (`idc`/`idautils` names), JavaScript, headless batch mode |
 | Plugins | ✅ | Commands only. See [PLUGINS.md](PLUGINS.md) |
-| AI assistant | ✅ | Local or hosted models, with a model list and a connection test. Opt-in string and IP-like number redaction, and a local hash-chained disclosure ledger. Tested live with llama.cpp and a small local model; see [ASSISTANT.md](ASSISTANT.md) |
-| MCP server | ✅ | Read-only by default, string and IP-like number redaction (`--redact-ips`), disclosure log, names shared with the app. See [MCP.md](MCP.md) |
+| AI assistant | ✅ | Local or hosted models, model list, connection test, binary triage, apply-as-comment, opt-in string/IP redaction, hash-chained disclosure ledger viewer, and REA/MCP Connect hub. See [ASSISTANT.md](ASSISTANT.md) |
+| MCP server | ✅ | Read-only by default (`triage_summary`, `list_types`, `read_bytes`), write tools (`set_prototype`, `set_var_type`) gated by `--allow-writes`, redaction, disclosure log, names shared with the app. See [MCP.md](MCP.md) |
 | Debugger | 🟡 | Local Windows (x64, 32-bit), Linux x86-64 and Linux ARM64 programs. The ARM64 one is new and tested on CI's ARM runner only. A GDB remote client reaches `gdbserver` and QEMU targets ([REMOTE-DEBUGGING.md](REMOTE-DEBUGGING.md)); no local macOS debugger |
 | IDC export, undo/redo | ✅ | |
-| Collaboration | ⏳ | |
+| Triage first screen | ✅ | Shown immediately in Overview on open (and via `paranoia triage`): toolchain/language, packer verdict, code breakdown, suspicious API clusters, top user functions and top referenced strings |
+| Collaboration | 🟡 | Local-first git export/import for the knowledge base (`paranoia memory sync-export` / `sync-import`, per-function merge) and per-binary workspace annotations (`paranoia workspace export` / `import`) |
 
 ## Next
 

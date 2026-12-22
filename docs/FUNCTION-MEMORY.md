@@ -24,7 +24,11 @@ paranoia memory recall sample-b.exe              # what the database recognises 
 paranoia memory recall sample-b.exe --apply      # write the names into the app's workspace (close the app first)
 paranoia memory stats
 paranoia memory export team.jsonl                # share with a colleague; `import` on their side
+paranoia memory sync-export ./kb-git             # deterministic git directory (one JSON file per function)
+paranoia memory sync-import ./kb-git             # merge edits per function back into memory.redb
 paranoia memory forget <sha256>                  # drop everything learned from one file
+paranoia workspace export sample.exe notes.json  # export one binary's annotations for git
+paranoia workspace import sample.exe notes.json  # merge annotations back into workspace.redb
 ```
 
 `recall --apply` writes the names, comments, variable names and types into the app's workspace. It also adds the struct and enum declarations the typed variables need to the open file's Local Types, so a variable typed `PKT *` renders as `PKT *` and keeps its `p->field` accesses. A type the file already defines is kept as it is: the file's own definition wins, even when its layout differs from the remembered one.
