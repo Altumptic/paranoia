@@ -420,7 +420,10 @@
   display: flex;
   gap: 18px;
   margin: 0;
-  padding: 0;
+  padding: 6px 12px;
+  border-radius: var(--radius-ctl);
+  /* Opaque, so the legend stays readable when a block sits under it. */
+  background: var(--bg-field);
   list-style: none;
   font-size: var(--fs-xs);
   color: var(--text-2);

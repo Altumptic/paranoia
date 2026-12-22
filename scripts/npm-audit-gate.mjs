@@ -67,7 +67,7 @@ ACCEPTED["GHSA-rwwr-mcmf-whxp"] = {
     "plist < 5.0.1 recurses without a limit in its binary property-list parser. The copy in the lockfile is 3.1.0, used " +
     "at build time by electron-builder's macOS signing and packaging tools on property lists from our own configuration " +
     "and from the Electron distribution; the fixed 5.x is a major version they do not accept. The app has no runtime " +
-    "dependencies and app.asar contains no node_modules (PSB-EX-9).",
+    "dependencies and app.asar contains no node_modules (PSB-EX-10).",
 };
 
 const today = new Date().toISOString().slice(0, 10);
