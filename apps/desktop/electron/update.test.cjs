@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { LATEST_URL, compareVersions, parseLatest, outcome, check } = require("./update.cjs");
 
 const answer = (status, body) => async () => ({ status, ok: status >= 200 && status < 300, text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });
-const release = (tag, extra = {}) => ({ tag_name: tag, html_url: `https://github.com/Altumptic/paranoia/releases/tag/${tag}`, published_at: "2026-11-20T10:00:00Z", ...extra });
+const release = (tag, extra = {}) => ({ tag_name: tag, html_url: `https://github.com/Altumptic/Terrako/releases/tag/${tag}`, published_at: "2026-11-20T10:00:00Z", ...extra });
 
 test("versions compare numerically, not as text", () => {
   assert.ok(compareVersions("0.9.0", "0.10.0") < 0);
@@ -14,7 +14,7 @@ test("versions compare numerically, not as text", () => {
 
 test("the answer is reduced to version, tag, link and date", () => {
   const r = parseLatest(release("v0.10.0", { body: "ignored", assets: [{ browser_download_url: "https://evil.example/x.exe" }] }));
-  assert.deepEqual(r, { tag: "v0.10.0", version: "0.10.0", url: "https://github.com/Altumptic/paranoia/releases/tag/v0.10.0", published: "2026-11-20" });
+  assert.deepEqual(r, { tag: "v0.10.0", version: "0.10.0", url: "https://github.com/Altumptic/Terrako/releases/tag/v0.10.0", published: "2026-11-20" });
   assert.ok(!JSON.stringify(r).includes("evil"));
 });
 

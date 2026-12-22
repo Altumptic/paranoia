@@ -4,6 +4,9 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+### Fixed
+- Help → Check for updates works again. The repository was renamed on 21 December 2026, GitHub now answers with the new address, and the check refused it. Versions 0.10.0 and 0.11.0 still have the old check: on those, open the [Releases page](https://github.com/Altumptic/Terrako/releases) yourself.
+
 ## 0.11.0 — 2026-12-22
 
 ### Changed
