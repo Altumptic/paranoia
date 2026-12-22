@@ -15,7 +15,7 @@ Please report privately, not in a public issue.
 
 The key is issued to `security@altumptic.com`, which does not receive mail yet: send reports to altumptic@gmail.com and encrypt them to this key. Check the fingerprint above before you trust a copy of the key from anywhere else.
 
-Include the Terrako version, the steps or the file that triggers the problem, the impact you see and how to reach you. Encrypt with the key above when the report contains exploit details. For a quick question first, Telegram [@thefear078](https://t.me/thefear078) is fine, but send the details by email.
+Include the Terrako version, the steps or the file that triggers the problem, the impact you see and how to reach you. Encrypt with the key above when the report contains exploit details.
 
 ## Scope
 
@@ -37,7 +37,6 @@ Out of scope: denial of service by load, social engineering, third-party service
 | A vulnerability, with details | altumptic@gmail.com, encrypted to the key above |
 | A correction, a question about a release, a fake site, account or app that uses the name | altumptic@gmail.com |
 | A bug or a feature request that is not a vulnerability | [GitHub issues](https://github.com/Altumptic/Terrako/issues) |
-| A quick question before reporting | Telegram [@thefear078](https://t.me/thefear078): never exploit details |
 | Usage statistics or crash reports | Nothing to send: Terrako collects none and sends none |
 
 ## What you can expect
