@@ -1,0 +1,265 @@
+/* Dialogs (modal shell, Preferences, Search, Xrefs, Assistant, Memory, Shortcuts, ...) in the Terrako system.
+   Every selector lives in exactly one of layout.css, views.css or this file: the .modal* and .pref-* family is
+   defined only here. Text colours stay on --text, --text-2 and --text-addr (>= 4.5:1 on --bg-panel and
+   --bg-field, see docs/BRAND.md). */
+
+.modal-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 14vh 0 var(--sp-5);
+  background: color-mix(in srgb, var(--bg-window) 72%, transparent);
+  animation: fade-in 0.12s ease-out;
+}
+/* The default width has no specificity of its own, so .search-modal, .xrefs-modal, .ai-modal ... set theirs. */
+:where(.modal) {
+  width: min(480px, 92vw);
+}
+.modal {
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--sp-5);
+  border-radius: var(--radius-panel);
+  background: var(--bg-panel);
+  color: var(--text);
+}
+/* One title style for every dialog: Source Serif 4, sentence case. */
+.modal-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  margin: 0 0 var(--sp-4);
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 1.3;
+  color: var(--text);
+}
+.modal-title .mono {
+  font-size: var(--fs-code);
+}
+.modal p {
+  line-height: var(--lh-ui, 1.5);
+}
+.modal .muted,
+.modal .small.muted {
+  color: var(--text-2);
+}
+.modal .tech,
+.pref-row .tech {
+  margin-left: 6px;
+  color: var(--text-addr);
+  font-size: var(--fs-xs, 12px);
+}
+/* One footer: hint on the left, secondary buttons, the single terracotta action at the far right. */
+.modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: var(--sp-5);
+}
+.modal-actions .muted {
+  flex: 1;
+  text-align: left;
+}
+.modal-actions .btn {
+  border-radius: var(--radius-btn);
+}
+.modal-actions .btn.primary:last-child {
+  margin-left: auto;
+}
+
+/* Fields */
+.modal .input,
+.modal select.input,
+.modal textarea.input {
+  border: 1px solid transparent;
+  border-radius: var(--radius-ctl, 8px);
+  background: var(--bg-field);
+  color: var(--text);
+}
+.modal .input:focus-visible {
+  border-color: var(--accent-light);
+}
+.modal .input.invalid {
+  border-color: var(--danger);
+}
+/* The chosen server preset: marked like a preference choice, so Save stays the only primary button. */
+.ai-presets .btn.on {
+  background: var(--bg-seg-active);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.ai-field > span,
+.ai-presets-head {
+  margin-top: 6px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+/* Preferences */
+.modal.prefs {
+  width: min(560px, 94vw);
+}
+/* The footer stays visible while the settings scroll. */
+.modal.prefs .modal-actions {
+  position: sticky;
+  bottom: calc(-1 * var(--sp-5));
+  margin: var(--sp-4) calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5));
+  padding: var(--sp-3) var(--sp-5) var(--sp-5);
+  background: var(--bg-panel);
+}
+.pref-section {
+  margin: var(--sp-5) 0 var(--sp-1);
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: var(--fs-lg);
+  color: var(--text);
+}
+.pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-md);
+}
+/* Preference choices: a segment that may wrap (nothing is clipped). The chosen one is filled and underlined, so
+   the state does not rest on a fill difference. */
+.pref-seg {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 0;
+  padding: 3px;
+  border-radius: var(--radius-btn);
+  background: var(--bg-field);
+}
+.pref-seg-btn {
+  min-width: 30px;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius-ctl);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+.pref-seg-btn:hover {
+  background: var(--bg-seg-active);
+  color: var(--text);
+}
+.pref-seg-btn.on {
+  background: var(--bg-seg-active);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* Search results, cross references: selection is the tinted band */
+.hit {
+  display: grid;
+  grid-template-columns: 130px 1fr 1.2fr;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--radius-ctl);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  font-size: var(--fs-code);
+}
+.hit:hover,
+.cmp-row:hover,
+.xr-row:hover {
+  background: var(--sel);
+}
+.hit-addr {
+  color: var(--text-addr);
+}
+.xr-addr {
+  color: var(--text-addr);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hit-fn {
+  color: var(--accent-light);
+}
+.xr-row.sel,
+.cmp-row.sel,
+.enum-row.sel,
+.mem-list .mem-row:hover {
+  background: var(--sel);
+  color: var(--text);
+}
+.xr-name {
+  color: var(--accent-light);
+}
+.cmp-score,
+.mem-score {
+  color: var(--text-2);
+}
+.mem-score {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mem-score.exact {
+  color: var(--ok);
+}
+.mem-head,
+.batch-row .mono {
+  color: var(--text);
+}
+.shortcuts-dialog .section-title {
+  margin-top: var(--sp-4, 16px);
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: var(--fs-md, 14px);
+  color: var(--accent-light);
+}
+.search-error {
+  margin-top: 10px;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}
+.ai-name .mono {
+  color: var(--accent-light);
+}
+/* A warning the user must notice (code would leave the machine; a memory error): the 2 px warning edge bar
+   BRAND.md allows, and an icon, so it does not rest on colour. */
+.ai-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--warn);
+  border-radius: var(--radius-ctl);
+  background: var(--bg-field);
+  color: var(--text);
+  font-size: var(--fs-xs);
+}
+.ai-warn svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warn);
+}
+
+/* Console and debugger: a calm bottom panel (base rules in views.css) */
+.console-bar .side-title {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: var(--fs-md);
+  color: var(--text);
+}

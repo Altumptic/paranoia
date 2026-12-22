@@ -44,7 +44,7 @@ body:
     id: format
     attributes:
       label: File format and architecture
-      description: Shown in the Overview, or by `paranoia info <file>`
+      description: Shown on the "Про файл" (About the file) tab, or by `paranoia info <file>`
       placeholder: PE32+ x86-64, ELF AArch64, Mach-O universal, raw firmware, ...
   - type: textarea
     id: sample

@@ -2,6 +2,7 @@ import { Code2, Copy, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { Pseudocode, Token } from "../../engine/types";
+import { useT } from "../../i18n";
 import { useStore } from "../../store";
 
 const CLASS: Record<Token["k"], string> = {
@@ -23,6 +24,7 @@ export function PseudocodeView() {
   const functions = useStore((s) => s.functions);
   const highlight = useStore((s) => s.highlight);
   const st = useStore.getState;
+  const t = useT();
   const [code, setCode] = useState<Pseudocode | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "none">("loading");
   // C generated from the SSA form (the default), the line-based C view, or the SSA form itself.
@@ -93,9 +95,9 @@ export function PseudocodeView() {
     return (
       <div className="empty">
         <div>
-          <p>No function at this address.</p>
+          <p>{t("view.noFunction")}</p>
           <button className="btn sm" onClick={() => st().set("centerTab", "disasm")}>
-            <Code2 size={13} /> Open listing
+            <Code2 size={13} /> {t("view.openListing")}
           </button>
         </div>
       </div>
@@ -111,9 +113,9 @@ export function PseudocodeView() {
     const text = code.lines.map((l) => "    ".repeat(l.indent) + l.tokens.map((t) => t.t).join("")).join("\n");
     try {
       await navigator.clipboard.writeText(text);
-      st().toast("Pseudocode copied", "success");
+      st().toast(t("view.pseudo.copied"), "success");
     } catch {
-      st().toast("Clipboard is not available", "error");
+      st().toast(t("view.pseudo.noClipboard"), "error");
     }
   };
 
@@ -129,33 +131,26 @@ export function PseudocodeView() {
   return (
     <div className="pseudo-wrap">
       <div className="pseudo-bar">
-        <span className="pseudo-title mono">{code.name}</span>
-        <span className="badge">
+        <span className="muted small">{mode === "ssa" ? (code.note ?? t("view.pseudo.ssaNote")) : t("view.pseudo.note")}</span>
+        <span className="pseudo-abi">
           {info.arch === "arm64"
-            ? "AArch64 · AAPCS64 · experimental"
+            ? t("view.pseudo.abi.arm64")
             : info.arch === "thumb"
-              ? "Thumb-2 · AAPCS · experimental"
+              ? t("view.pseudo.abi.thumb")
               : info.arch === "x86"
-              ? "x86 · cdecl"
+              ? t("view.pseudo.abi.x86")
               : info.format === "pe"
-                ? "x64 · Microsoft ABI"
-                : "x64 · System V ABI"}
+                ? t("view.pseudo.abi.win64")
+                : t("view.pseudo.abi.sysv")}
         </span>
-        <span className="muted small">{mode === "ssa" ? (code.note ?? "SSA form") : "Lifted pseudocode — verify against the listing"}</span>
         <span className="flex1" />
-        <div className="seg pseudo-seg" role="group" aria-label="View">
+        <div className="seg pseudo-seg" role="group" aria-label={t("view.pseudo.mode")}>
           {(["c", "cssa", "ssa"] as const).map((m) => (
             <button
               key={m}
               className={`seg-btn ${mode === m ? "on" : ""}`}
               aria-pressed={mode === m}
-              title={
-                m === "ssa"
-                  ? "SSA form: phi nodes, one definition per value, constants and dead code"
-                  : m === "cssa"
-                    ? "C generated from the SSA form (the default). On random x86-64 functions it agrees with the processor far more often than the C view (docs/VERIFICATION.md)"
-                    : "C-like pseudocode built line by line. On x86 it can compute something else than the code does when 32-bit values or partial registers are involved: check the listing, or use C·SSA"
-              }
+              title={m === "ssa" ? t("view.pseudo.hint.ssa") : m === "cssa" ? t("view.pseudo.hint.cssa") : t("view.pseudo.hint.c")}
               onClick={() => {
                 if (m === mode) return;
                 try {
@@ -168,12 +163,12 @@ export function PseudocodeView() {
                 setMode(m);
               }}
             >
-              {m === "c" ? "C" : m === "cssa" ? "C·SSA" : "SSA"}
+              {m === "c" ? t("view.pseudo.mode.c") : m === "cssa" ? t("view.pseudo.mode.cssa") : t("view.pseudo.mode.ssa")}
             </button>
           ))}
         </div>
         <button className="btn sm" onClick={copy}>
-          <Copy size={13} /> Copy
+          <Copy size={13} /> {t("common.copy")}
         </button>
       </div>
       {code.note && code.lines.length === 0 ? (
@@ -208,30 +203,30 @@ export function PseudocodeView() {
             <div key={i} className={`pl ${i === activeLine ? "active" : ""}`} onMouseDown={() => l.address != null && st().setCursor(l.address)}>
               <span className="pl-gutter">{l.address != null ? l.address.toString(16).toUpperCase().slice(-6) : ""}</span>
               <span className="pl-code" style={{ paddingLeft: l.indent * 28 }}>
-                {l.tokens.map((t, k) => {
-                  const target = t.k === "symbol" ? byName.get(t.t) : undefined;
-                  const markable = isVar(t.t) || (t.k === "number" && t.t !== "0");
+                {l.tokens.map((tok, k) => {
+                  const target = tok.k === "symbol" ? byName.get(tok.t) : undefined;
+                  const markable = isVar(tok.t) || (tok.k === "number" && tok.t !== "0");
                   return (
                     <span
                       key={k}
-                      className={`${CLASS[t.k]} ${target != null ? "link-tok" : ""} ${highlight != null && t.t === highlight && !target ? "hl" : ""}`}
+                      className={`${target != null ? "t-target" : CLASS[tok.k]} ${target != null ? "link-tok" : ""} ${highlight != null && tok.t === highlight && !target ? "hl" : ""}`}
                       onDoubleClick={
                         target != null
                           ? () => st().goto(target, { tab: "pseudo" })
-                          : isVar(t.t)
-                          ? () => typeVar(t.t)
+                          : isVar(tok.t)
+                          ? () => typeVar(tok.t)
                           : undefined
                       }
                       onClick={
                         target != null
                           ? (e) => (e.ctrlKey || e.metaKey) && st().goto(target, { tab: "pseudo" })
                           : markable
-                          ? () => st().set("highlight", st().highlight === t.t ? null : t.t)
+                          ? () => st().set("highlight", st().highlight === tok.t ? null : tok.t)
                           : undefined
                       }
-                      title={target != null ? "Double-click to open" : isVar(t.t) ? "Click to select · N rename · Double-click or Y to type" : undefined}
+                      title={target != null ? t("view.pseudo.openTip") : isVar(tok.t) ? t("view.pseudo.varTip") : undefined}
                     >
-                      {t.t}
+                      {tok.t}
                     </span>
                   );
                 })}

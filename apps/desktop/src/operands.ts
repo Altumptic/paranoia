@@ -1,6 +1,7 @@
 // Operand representation (IDA's H / R / B / M) for the instruction under the cursor.
 
 import type { Instruction } from "./engine/types";
+import { t } from "./i18n";
 import { useStore } from "./store";
 
 export type OperandKind = "hex" | "dec" | "char" | "bin" | "enum" | "default";
@@ -56,7 +57,7 @@ export function openEnumDialog(ins: Instruction) {
   const { text } = pickOperand(ins);
   const value = text == null ? null : parseNumber(text);
   if (value == null) {
-    useStore.getState().toast("Put the cursor on an instruction with a numeric operand", "info");
+    useStore.getState().toast(t("toast.operandNumber"), "info");
     return;
   }
   useStore.getState().set("dialog", { kind: "enum", va: ins.address, initial: "", value, ins });

@@ -2,6 +2,7 @@ import { AlertTriangle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { desktop, type AiSettings } from "../engine/client";
+import { useT } from "../i18n";
 import { useStore } from "../store";
 import { useModal } from "./useModal";
 
@@ -40,6 +41,7 @@ const cleanError = (e: unknown) => (e instanceof Error ? e.message.replace(/^Err
 
 /** Assistant → Settings: which model server to use. Off until an endpoint is set. */
 export function AiSettingsDialog() {
+  const t = useT();
   const open = useStore((s) => s.aiSettingsOpen);
   const [cur, setCur] = useState<AiSettings | null>(null);
   const [endpoint, setEndpoint] = useState("");
@@ -88,7 +90,7 @@ export function AiSettingsDialog() {
       setKey("");
       if (then) await then();
       else {
-        useStore.getState().toast(s.endpoint ? `Assistant uses ${s.host}${s.local ? " (this computer)" : ""}` : "Assistant turned off", "success");
+        useStore.getState().toast(s.endpoint ? t(s.local ? "dlg.ai.usesLocal" : "dlg.ai.uses", { host: s.host }) : t("dlg.ai.off"), "success");
         close();
       }
     } catch (e) {
@@ -101,53 +103,51 @@ export function AiSettingsDialog() {
     run(async () => {
       const ids = await desktop!.ai.models();
       setModels(ids);
-      setNote(ids.length ? `${ids.length} model${ids.length === 1 ? "" : "s"} available` : "The server lists no models");
+      setNote(ids.length ? t("dlg.ai.models", { count: ids.length }) : t("dlg.ai.noModels"));
       if (!model && ids.length) setModel(ids[0]);
     });
   const test = () =>
     run(async () => {
       const r = await desktop!.ai.test();
-      setNote(`${r.host} answered in ${(r.millis / 1000).toFixed(1)} s: “${r.text}”`);
+      setNote(t("dlg.ai.answered", { host: r.host, seconds: (r.millis / 1000).toFixed(1), text: r.text }));
     });
 
   return (
     <div className="modal-veil" onMouseDown={close}>
       <div ref={ref} className="modal ai-modal" role="dialog" aria-modal="true" aria-labelledby="ai-settings-title" onMouseDown={(e) => e.stopPropagation()}>
         <h2 className="modal-title" id="ai-settings-title">
-          Assistant settings
+          {t("dlg.ai.title")}
         </h2>
         <p className="muted small">
-          Optional. Point Terrako at a model server. A local one keeps everything on this computer. Leave the endpoint empty to turn the assistant off;
-          nothing is sent until you choose an Assistant command. Strings and IP-like numbers can be hidden from each request below; every request is
-          recorded in the app's disclosure ledger (hashes and counts only).
+          {t("dlg.ai.intro")}
         </p>
-        <div className="ai-presets-head muted small">On this computer</div>
+        <div className="ai-presets-head muted small">{t("dlg.ai.local")}</div>
         <div className="ai-presets">
           {PRESETS.filter((p) => p.local).map((p) => (
-            <button key={p.label} className={`btn sm${endpoint === p.endpoint ? " primary" : ""}`} onClick={() => (setEndpoint(p.endpoint), setModel(p.model), setModels([]))}>
+            <button key={p.label} className={`btn sm${endpoint === p.endpoint ? " on" : ""}`} aria-pressed={endpoint === p.endpoint} onClick={() => (setEndpoint(p.endpoint), setModel(p.model), setModels([]))}>
               {p.label}
             </button>
           ))}
         </div>
-        <div className="ai-presets-head muted small">Cloud: needs an API key and receives the function you ask about</div>
+        <div className="ai-presets-head muted small">{t("dlg.ai.cloud")}</div>
         <div className="ai-presets">
           {PRESETS.filter((p) => !p.local).map((p) => (
-            <button key={p.label} className={`btn sm${endpoint === p.endpoint ? " primary" : ""}`} onClick={() => (setEndpoint(p.endpoint), setModel(p.model), setModels([]))}>
+            <button key={p.label} className={`btn sm${endpoint === p.endpoint ? " on" : ""}`} aria-pressed={endpoint === p.endpoint} onClick={() => (setEndpoint(p.endpoint), setModel(p.model), setModels([]))}>
               {p.label}
             </button>
           ))}
         </div>
         <label className="ai-field">
-          <span>Endpoint</span>
+          <span>{t("dlg.ai.endpoint")}</span>
           <input className="input mono" value={endpoint} placeholder="http://127.0.0.1:11434/v1" spellCheck={false} onChange={(e) => setEndpoint(e.target.value)} />
         </label>
         <label className="ai-field">
-          <span>Model</span>
+          <span>{t("dlg.ai.model")}</span>
           <input
             className="input mono"
             value={model}
             list="ai-models"
-            placeholder="pick from Load models, or type the provider's model id"
+            placeholder={t("dlg.ai.modelPh")}
             spellCheck={false}
             onChange={(e) => setModel(e.target.value)}
           />
@@ -158,36 +158,34 @@ export function AiSettingsDialog() {
           </datalist>
         </label>
         <label className="ai-field">
-          <span>API key {cur?.hasKey && <em className="muted">(saved)</em>}</span>
+          <span>{t("dlg.ai.key")} {cur?.hasKey && <em className="muted">{t("dlg.ai.keySaved")}</em>}</span>
           <input
             className="input mono"
             type="password"
             value={key}
-            placeholder={cur?.hasKey ? "leave empty to keep" : "local servers need none"}
+            placeholder={cur?.hasKey ? t("dlg.ai.keyKeep") : t("dlg.ai.keyNone")}
             autoComplete="off"
             onChange={(e) => setKey(e.target.value)}
           />
         </label>
-        {cur && !cur.encryption && <div className="muted small">This system cannot encrypt secrets, so the key is kept in memory for this session only.</div>}
-        <div className="ai-presets-head muted small">Privacy</div>
+        {cur && !cur.encryption && <div className="muted small">{t("dlg.ai.noEncryption")}</div>}
+        <div className="ai-presets-head muted small">{t("dlg.ai.privacy")}</div>
         <label className="ai-check">
           <input type="checkbox" checked={redactStrings} onChange={(e) => setRedactStrings(e.target.checked)} />
           <span>
-            Hide the file's strings from the model (<span className="mono">{"<str#N len=L>"}</span> placeholders; names derived from them become{" "}
-            <span className="mono">aRedactedN</span>)
+            {t("dlg.ai.redactStrings")} <span className="muted">(<span className="mono">{"<str#N len=L>"}</span>)</span>
           </span>
         </label>
         <label className="ai-check">
           <input type="checkbox" checked={redactIps} onChange={(e) => setRedactIps(e.target.checked)} />
           <span>
-            Hide numbers that look like IP addresses (<span className="mono">{"<ip#N>"}</span>). Ordinary numbers and floats are left alone; a four-part
-            version with small parts looks like an address and is hidden too
+            {t("dlg.ai.redactIps")} <span className="muted">(<span className="mono">{"<ip#N>"}</span>)</span>
           </span>
         </label>
         {remote && (
           <div className="ai-warn" role="alert">
             <AlertTriangle size={14} aria-hidden="true" />
-            <span>This is not a local address. Code you ask about would go to that service; Terrako asks you to confirm the host.</span>
+            <span>{t("dlg.ai.remoteWarn")}</span>
           </div>
         )}
         {note && <div className="muted small">{note}</div>}
@@ -195,19 +193,19 @@ export function AiSettingsDialog() {
         <div className="modal-actions">
           {cur?.hasKey ? (
             <button className="btn sm" disabled={busy} onClick={() => run(undefined, true)}>
-              Remove key
+              {t("dlg.ai.removeKey")}
             </button>
           ) : (
-            <span className="muted small">Esc to close</span>
+            <span className="muted small">{t("dlg.escClose")}</span>
           )}
-          <button className="btn sm" disabled={busy || !endpoint.trim()} onClick={loadModels} title="Ask the server which models it has (sends only the key)">
-            Load models
+          <button className="btn sm" disabled={busy || !endpoint.trim()} onClick={loadModels} title={t("dlg.ai.loadModelsTip")}>
+            {t("dlg.ai.loadModels")}
           </button>
-          <button className="btn sm" disabled={busy || !endpoint.trim() || !model.trim()} onClick={test} title="Send a one-line test prompt (no code)">
-            Test
+          <button className="btn sm" disabled={busy || !endpoint.trim() || !model.trim()} onClick={test} title={t("dlg.ai.testTip")}>
+            {t("dlg.ai.test")}
           </button>
           <button className="btn sm primary" disabled={busy} onClick={() => run()}>
-            Save
+            {t("dlg.save")}
           </button>
         </div>
       </div>
@@ -217,6 +215,7 @@ export function AiSettingsDialog() {
 
 /** The assistant's answer for the function under the cursor. */
 export function AssistantDialog() {
+  const t = useT();
   const a = useStore((s) => s.assistant);
   const [question, setQuestion] = useState("");
   const close = () => {
@@ -234,7 +233,7 @@ export function AssistantDialog() {
         <h2 className="modal-title" id="ai-title">
           {a.title} <span className="mono muted">{a.fn}</span>
         </h2>
-        {a.state === "busy" && <div className="muted">Asking the model…</div>}
+        {a.state === "busy" && <div className="muted">{t("dlg.ai.asking")}</div>}
         {a.state === "error" && <div className="search-error">{a.text}</div>}
         {a.state === "done" && (
           <>
@@ -250,13 +249,13 @@ export function AssistantDialog() {
               <div className="ai-chat">
                 {a.chat.slice(2).map((m, i) => (
                   <div key={i} className={`ai-turn ${m.role}`}>
-                    <span className="muted small">{m.role === "user" ? "You" : "Assistant"}</span>
+                    <span className="muted small">{m.role === "user" ? t("dlg.ai.you") : t("dlg.ai.assistant")}</span>
                     <div className="ai-answer">{m.content}</div>
                   </div>
                 ))}
               </div>
             )}
-            {a.asking && <div className="muted small">Asking the model…</div>}
+            {a.asking && <div className="muted small">{t("dlg.ai.asking")}</div>}
             <form
               className="ai-ask"
               onSubmit={(e) => {
@@ -267,20 +266,20 @@ export function AssistantDialog() {
                 void st().askFollowUp(q);
               }}
             >
-              <input className="input" aria-label="Follow-up question" value={question} placeholder="Ask a follow-up about this function…" maxLength={2000} onChange={(e) => setQuestion(e.target.value)} disabled={a.asking} />
+              <input className="input" aria-label={t("dlg.ai.followLabel")} value={question} placeholder={t("dlg.ai.followPh")} maxLength={2000} onChange={(e) => setQuestion(e.target.value)} disabled={a.asking} />
               <button className="btn sm" type="submit" disabled={a.asking || !question.trim()}>
-                Ask
+                {t("dlg.ai.ask")}
               </button>
             </form>
             <div className="muted small ai-foot">
-              Generated by {a.local ? "a model on this computer" : a.host} — it can be wrong; check it against the code. Each question sends this function's code again and is recorded in the disclosure ledger.
+              {t("dlg.ai.foot", { who: a.local ? t("dlg.ai.thisComputer") : a.host })}
             </div>
           </>
         )}
         <div className="modal-actions">
-          <span className="muted small">Esc to close</span>
+          <span className="muted small">{t("dlg.escClose")}</span>
           <button className="btn sm" onClick={close}>
-            Close
+            {t("common.close")}
           </button>
           {a.state === "done" && a.name && a.va != null && (
             <button
@@ -290,7 +289,7 @@ export function AssistantDialog() {
                 st().set("assistant", null);
               }}
             >
-              Apply name
+              {t("dlg.ai.applyName")}
             </button>
           )}
         </div>

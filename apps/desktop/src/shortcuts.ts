@@ -1,4 +1,11 @@
-/** The keyboard shortcuts, grouped as the menus group them. Keep in step with components/MenuBar.tsx. */
+/**
+ * The keyboard shortcuts, grouped as the settings menu groups the commands. Keep in step with
+ * components/MenuBar.tsx. The texts are dictionary keys: read them with shortcutGroups(t).
+ */
+import { translate, type Key, type Lang, type TFunction } from "./i18n";
+
+/** A tooltip with its shortcut: "Назад (Alt+←)". */
+export const withKeys = (label: string, keys: string): string => `${label} (${keys})`;
 
 export interface Shortcut {
   keys: string;
@@ -9,69 +16,84 @@ export interface ShortcutGroup {
   items: Shortcut[];
 }
 
-export const SHORTCUTS: ShortcutGroup[] = [
+const GROUPS: { title: Key; items: [string, Key][] }[] = [
   {
-    title: "General",
+    title: "sc.general",
     items: [
-      { keys: "Ctrl+O", what: "Open a file" },
-      { keys: "Ctrl+K", what: "Command palette: go to anything" },
-      { keys: "Ctrl+B", what: "Show or hide the sidebar" },
-      { keys: "Ctrl+J", what: "Show or hide the inspector" },
-      { keys: "Ctrl+`", what: "Show or hide the console" },
-      { keys: "Esc", what: "Close a dialog, or go back" },
+      ["Ctrl+O", "sc.open"],
+      ["Ctrl+K", "sc.palette"],
+      ["Ctrl+B", "sc.sidebar"],
+      ["Ctrl+J", "sc.inspector"],
+      ["Ctrl+`", "sc.console"],
+      ["Esc", "sc.esc"],
     ],
   },
   {
-    title: "Views",
+    title: "sc.views",
     items: [
-      { keys: "1", what: "Overview" },
-      { keys: "2", what: "Disassembly" },
-      { keys: "Space", what: "Graph ↔ listing" },
-      { keys: "Tab", what: "Pseudocode" },
+      ["1", "sc.v.overview"],
+      ["2", "sc.v.disasm"],
+      ["3", "sc.v.graph"],
+      ["4", "sc.v.pseudo"],
+      ["5", "sc.v.calls"],
+      ["6", "sc.v.hex"],
+      ["Space", "sc.v.space"],
+      ["Tab", "sc.v.tab"],
     ],
   },
   {
-    title: "Navigate",
+    title: "sc.navigate",
     items: [
-      { keys: "Alt+←", what: "Back" },
-      { keys: "Alt+→", what: "Forward" },
-      { keys: "X", what: "Cross references to the selected item" },
+      ["Alt+←", "sc.back"],
+      ["Alt+→", "sc.forward"],
+      ["X", "sc.xrefs"],
     ],
   },
   {
-    title: "Edit",
+    title: "sc.edit",
     items: [
-      { keys: "N", what: "Rename" },
-      { keys: ";", what: "Comment" },
-      { keys: "C", what: "Convert to code" },
-      { keys: "D", what: "Convert to data (cycles the size)" },
-      { keys: "A", what: "Convert to string" },
-      { keys: "U", what: "Undefine" },
-      { keys: "P", what: "Create a function" },
-      { keys: "Y", what: "Function prototype" },
-      { keys: "Alt+Q", what: "Apply a struct" },
-      { keys: "Ctrl+Z", what: "Undo" },
-      { keys: "Ctrl+Y", what: "Redo" },
+      ["N", "sc.rename"],
+      [";", "sc.comment"],
+      ["C", "sc.code"],
+      ["D", "sc.data"],
+      ["A", "sc.string"],
+      ["U", "sc.undefine"],
+      ["P", "sc.function"],
+      ["Y", "sc.prototype"],
+      ["Alt+Q", "sc.struct"],
+      ["Ctrl+Z", "sc.undo"],
+      ["Ctrl+Y", "sc.redo"],
     ],
   },
   {
-    title: "Search",
+    title: "sc.search",
     items: [
-      { keys: "Alt+B", what: "Search a byte pattern" },
-      { keys: "Alt+T", what: "Search text" },
-      { keys: "Alt+I", what: "Search an immediate value" },
-      { keys: "Ctrl+M", what: "Function memory" },
+      ["Alt+B", "sc.searchBytes"],
+      ["Alt+T", "sc.searchText"],
+      ["Alt+I", "sc.searchImmediate"],
+      ["Alt+M", "sc.bookmark"],
+      ["Ctrl+M", "sc.bookmarks"],
     ],
   },
   {
-    title: "Debugger",
+    title: "sc.debugger",
     items: [
-      { keys: "F9", what: "Start" },
-      { keys: "Shift+F5", what: "Stop" },
-      { keys: "F7", what: "Step into" },
-      { keys: "F8", what: "Step over" },
-      { keys: "F4", what: "Run to cursor" },
-      { keys: "F2", what: "Toggle a breakpoint" },
+      ["F9", "sc.dbg.start"],
+      ["Shift+F5", "sc.dbg.stop"],
+      ["F7", "sc.dbg.into"],
+      ["F8", "sc.dbg.over"],
+      ["F4", "sc.dbg.runTo"],
+      ["F2", "sc.dbg.breakpoint"],
     ],
   },
 ];
+
+/** The shortcut groups in the language of `t` (use with useT()). */
+export function shortcutGroups(t: TFunction): ShortcutGroup[] {
+  return GROUPS.map((g) => ({ title: t(g.title), items: g.items.map(([keys, what]) => ({ keys, what: t(what) })) }));
+}
+
+/** The groups in a fixed language, for code outside React. */
+export function shortcutGroupsIn(lang: Lang): ShortcutGroup[] {
+  return shortcutGroups((key, params) => translate(lang, key, params));
+}

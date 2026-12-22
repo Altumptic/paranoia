@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { desktop, type RawGuess, type RawOpen } from "../engine/client";
+import { useT } from "../i18n";
 import { useStore } from "../store";
 import { useModal } from "./useModal";
 
@@ -32,6 +33,7 @@ function parseAddr(s: string): number | null {
  * engine's guess (a Cortex-M vector table, or pointers to strings that agree on a base).
  */
 export function RawOpenDialog() {
+  const t = useT();
   const target = useStore((s) => s.rawOpen);
   const [arch, setArch] = useState("thumb");
   const [base, setBase] = useState("");
@@ -90,14 +92,14 @@ export function RawOpenDialog() {
     <div className="modal-veil" onMouseDown={close}>
       <div ref={ref} className="modal raw-modal" role="dialog" aria-modal="true" aria-labelledby="raw-title" onMouseDown={(e) => e.stopPropagation()}>
         <h2 className="modal-title" id="raw-title">
-          Open firmware or raw image
+          {t("dlg.raw.title")}
         </h2>
         <p className="muted small">
-          <span className="mono">{target.name}</span> has no PE, ELF or Mach-O header{guess?.container ? `; it is an ${guess.container} file` : ""}. A file like this cannot say which CPU it is for or
-          {hasAddresses ? "" : " where it is loaded"}, so tell Terrako.
+          <span className="mono">{target.name}</span> {t("dlg.raw.intro")}
+          {guess?.container ? ` ${t("dlg.raw.container", { container: guess.container })}` : ""} {t(hasAddresses ? "dlg.raw.needCpu" : "dlg.raw.needCpuBase")}
         </p>
         <label className="ai-field">
-          <span>Architecture</span>
+          <span>{t("dlg.raw.arch")}</span>
           <select className="input" value={arch} onChange={(e) => setArch(e.target.value)}>
             {ARCHES.map((a) => (
               <option key={a.id} value={a.id}>
@@ -108,32 +110,32 @@ export function RawOpenDialog() {
         </label>
         {!hasAddresses && (
           <label className="ai-field">
-            <span>Load address (hex)</span>
+            <span>{t("dlg.raw.base")}</span>
             <input className="input mono" value={base} placeholder="0x08000000" spellCheck={false} onChange={(e) => setBase(e.target.value)} />
           </label>
         )}
         <label className="ai-field">
-          <span>Entry point (hex, optional)</span>
-          <input className="input mono" value={entry} placeholder="from the vector table or the file" spellCheck={false} onChange={(e) => setEntry(e.target.value)} />
+          <span>{t("dlg.raw.entry")}</span>
+          <input className="input mono" value={entry} placeholder={t("dlg.raw.entryPh")} spellCheck={false} onChange={(e) => setEntry(e.target.value)} />
         </label>
         <label className="ai-check">
           <input type="checkbox" checked={big} onChange={(e) => setBig(e.target.checked)} />
-          <span>Big-endian</span>
+          <span>{t("dlg.raw.big")}</span>
         </label>
         {asked && guess && guess.notes.length > 0 && (
           <div className="raw-guess small">
-            <strong>Suggested from the file:</strong> {guess.notes.join(" ")} <span className="muted">(a guess, change it if it is wrong)</span>
+            <strong>{t("dlg.raw.suggested")}</strong> {guess.notes.join(" ")} <span className="muted">{t("dlg.raw.guessNote")}</span>
           </div>
         )}
-        {asked && guess && guess.notes.length === 0 && !hasAddresses && <div className="muted small">No suggestion: no Cortex-M vector table, and no base that pointers to strings agree on.</div>}
-        {invalid && <div className="update-bad small">An address is hexadecimal digits only, for example 0x08000000.</div>}
+        {asked && guess && guess.notes.length === 0 && !hasAddresses && <div className="muted small">{t("dlg.raw.noSuggestion")}</div>}
+        {invalid && <div className="update-bad small">{t("dlg.raw.invalid")}</div>}
         <div className="modal-actions">
-          <span className="muted small">Esc to cancel</span>
+          <span className="muted small">{t("dlg.escCancel")}</span>
           <button className="btn sm" onClick={close}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button className="btn sm primary" onClick={open} disabled={invalid}>
-            Open
+            {t("dlg.raw.open")}
           </button>
         </div>
       </div>

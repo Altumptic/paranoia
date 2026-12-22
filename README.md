@@ -31,18 +31,18 @@ Terrako (formerly Paranoia) does disassembly, control-flow graphs, decompilation
 - People who meet the same code again: names, comments and struct types you set are kept per function and carried over to the next sample or version ([docs/FUNCTION-MEMORY.md](docs/FUNCTION-MEMORY.md)).
 
 <p align="center">
-  <img src="docs/screenshots/pseudocode-dark.png" alt="Pseudocode view" width="49%" />
-  <img src="docs/screenshots/graph-dark.png" alt="Graph view" width="49%" />
+  <img src="docs/screenshots/pseudocode-dark.png" alt="The Як на C tab (pseudocode) with the function list on the left and the plain-language explanation on the right" width="49%" />
+  <img src="docs/screenshots/graph-dark.png" alt="The Схема tab: control-flow graph of a function" width="49%" />
 </p>
 <p align="center">
-  <img src="docs/screenshots/listing-light.png" alt="Listing" width="49%" />
-  <img src="docs/screenshots/overview-dark.png" alt="File overview" width="49%" />
+  <img src="docs/screenshots/listing-light.png" alt="The Код tab (listing) in the light theme" width="49%" />
+  <img src="docs/screenshots/overview-dark.png" alt="The Про файл tab: what the file is, protections, entropy and main sections" width="49%" />
 </p>
 <p align="center">
-  <img src="docs/screenshots/welcome-light.png" alt="Welcome screen" width="49%" />
-  <img src="docs/screenshots/about-standards-dark.png" alt="About: the standards Terrako is measured against" width="49%" />
+  <img src="docs/screenshots/welcome-light.png" alt="Welcome screen in the light theme" width="49%" />
+  <img src="docs/screenshots/settings-menu-dark.png" alt="The settings menu in the header, which holds every command" width="49%" />
 </p>
-<p align="center"><sub>Screenshots of the current build, taken by <code>scripts/screenshots.cjs</code> (gzip as the sample).</sub></p>
+<p align="center"><sub>Screenshots of the current build, taken by <code>scripts/screenshots.cjs</code> (gzip as the sample). The interface is in Ukrainian by default; English is one choice away (Мова / Language in the preferences). Tabs: Про файл (About the file), Код (code), Схема (graph), Як на C (pseudocode), Байти (bytes). The old menu bar is gone: every command is in the settings menu at the right end of the header, and the menu paths in these documents (for example Help → Check for updates) name its groups.</sub></p>
 
 ## Features
 

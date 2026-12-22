@@ -2,6 +2,7 @@ import { AlertTriangle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { memory, type KnowledgeStats, type Recall } from "../engine/memory";
+import { useT } from "../i18n";
 import { useStore } from "../store";
 import { useModal } from "./useModal";
 
@@ -15,6 +16,7 @@ const PRESELECT = 0.85;
 /** Analysis → Function memory: teach the local knowledge base this file's names, or
  *  recognise functions it already knows from other files. */
 export function MemoryDialog() {
+  const t = useT();
   const open = useStore((s) => s.memoryOpen);
   const session = useStore((s) => s.session);
   const info = useStore((s) => s.info);
@@ -69,11 +71,7 @@ export function MemoryDialog() {
     run("learn", async () => {
       const r = await memory.learn(session, symbols);
       const n = r.added + r.updated;
-      setNote(
-        n
-          ? `Remembered ${n} function${n === 1 ? "" : "s"} (${r.added} new, ${r.updated} updated).`
-          : "Nothing to remember yet: name some functions first, or include names from symbols.",
-      );
+      setNote(n ? t("dlg.mem.remembered", { count: n, added: r.added, updated: r.updated }) : t("dlg.mem.nothing"));
       await refresh();
     });
 
@@ -83,7 +81,7 @@ export function MemoryDialog() {
       r.sort((a, b) => b.score - a.score || a.address - b.address);
       setRecalls(r);
       setPicked(new Set(r.filter((x) => x.exact || x.score >= PRESELECT).map((x) => x.address)));
-      if (!r.length) setNote("No remembered functions found in this file.");
+      if (!r.length) setNote(t("dlg.mem.noneFound"));
     });
 
   const apply = () =>
@@ -94,7 +92,7 @@ export function MemoryDialog() {
       useStore.setState({ functions: await session.functions() });
       setRecalls((list) => (list ?? []).filter((x) => !picked.has(x.address)));
       setPicked(new Set());
-      st.toast(`Applied ${r.renamed} name${r.renamed === 1 ? "" : "s"}, ${r.comments} comments, ${r.variables} variables. Ctrl+Z undoes it.`, "success");
+      st.toast(t("dlg.mem.applied", { count: r.renamed, comments: r.comments, variables: r.variables }), "success");
     });
 
   const forget = (sha: string) =>
@@ -105,7 +103,7 @@ export function MemoryDialog() {
       }
       setForgetting(null);
       const n = await memory.forget(sha);
-      setNote(`Forgot ${n} function${n === 1 ? "" : "s"}.`);
+      setNote(t("dlg.mem.forgot", { count: n }));
       await refresh();
     });
 
@@ -122,27 +120,26 @@ export function MemoryDialog() {
     <div className="modal-veil" onMouseDown={close}>
       <div ref={ref} className="modal mem-modal" role="dialog" aria-modal="true" aria-labelledby="mem-title" onMouseDown={(e) => e.stopPropagation()}>
         <h2 className="modal-title" id="mem-title">
-          Function memory
+          {t("dlg.mem.title")}
         </h2>
         <p className="muted small">
-          Remembers the functions you name and recognises them in other files: new versions, other builds, related samples. It keeps names, comments and
-          variable names with a fingerprint of the code, in a database on this computer. Nothing is sent anywhere.
+          {t("dlg.mem.intro")}
         </p>
 
         <div className="mem-stats small">
           {stats ? (
             <>
               <span>
-                <b>{stats.functions.toLocaleString()}</b> functions from <b>{stats.sources.length}</b> file{stats.sources.length === 1 ? "" : "s"}
+                {t("dlg.mem.stats", { functions: stats.functions.toLocaleString(), count: stats.sources.length })}
               </span>
               {stats.sources.length > 0 && (
                 <button className="btn sm ghost" onClick={() => setSourcesOpen(!sourcesOpen)}>
-                  {sourcesOpen ? "Hide files" : "Show files"}
+                  {sourcesOpen ? t("dlg.mem.hideFiles") : t("dlg.mem.showFiles")}
                 </button>
               )}
             </>
           ) : (
-            <span className="muted">Loading…</span>
+            <span className="muted">{t("common.loading")}</span>
           )}
         </div>
         {sourcesOpen && stats && (
@@ -152,10 +149,10 @@ export function MemoryDialog() {
                 <span className="mem-file" title={s.sha256}>
                   {s.file}
                 </span>
-                <span className="muted small">{s.functions} functions</span>
+                <span className="muted small">{t("dlg.mem.fnCount", { count: s.functions })}</span>
                 <span className="muted small">{new Date(s.time * 1000).toLocaleDateString()}</span>
                 <button className="btn sm ghost danger" disabled={busy != null} onClick={() => forget(s.sha256)}>
-                  {forgetting === s.sha256 ? "Forget, sure?" : "Forget"}
+                  {forgetting === s.sha256 ? t("dlg.mem.forgetSure") : t("dlg.mem.forget")}
                 </button>
               </div>
             ))}
@@ -164,38 +161,38 @@ export function MemoryDialog() {
 
         <div className="mem-section">
           <div>
-            <div className="mem-head">Learn from {info.file_name}</div>
+            <div className="mem-head">{t("dlg.mem.learnFrom", { name: info.file_name })}</div>
             <div className="muted small">
-              {userNames} name{userNames === 1 ? "" : "s"} you gave in this file. Learning again later updates them.
+              {t("dlg.mem.userNames", { count: userNames })}
             </div>
             <label className="mem-check small">
-              <input type="checkbox" checked={symbols} onChange={(e) => setSymbols(e.target.checked)} /> Also names from symbols, exports and debug info
+              <input type="checkbox" checked={symbols} onChange={(e) => setSymbols(e.target.checked)} /> {t("dlg.mem.symbols")}
             </label>
           </div>
           <button className="btn" disabled={busy != null} onClick={learn}>
-            {busy === "learn" ? "Learning…" : "Learn this file"}
+            {busy === "learn" ? t("dlg.mem.learning") : t("dlg.mem.learn")}
           </button>
         </div>
 
         <div className="mem-section">
           <div>
-            <div className="mem-head">Recognise functions</div>
-            <div className="muted small">Finds functions this file shares with what was learned, by code and by the calls around it.</div>
+            <div className="mem-head">{t("dlg.mem.recogniseHead")}</div>
+            <div className="muted small">{t("dlg.mem.recogniseText")}</div>
           </div>
-          <button className="btn primary" disabled={busy != null || !stats?.functions} onClick={recall}>
-            {busy === "recall" ? "Searching…" : "Recognise"}
+          <button className={`btn${recalls && recalls.length > 0 ? "" : " primary"}`} disabled={busy != null || !stats?.functions} onClick={recall}>
+            {busy === "recall" ? t("dlg.mem.searching") : t("dlg.mem.recognise")}
           </button>
         </div>
 
         {recalls && recalls.length > 0 && (
           <>
             <div className="mem-row mem-row-head small">
-              <input type="checkbox" aria-label="Select all remembered names" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(recalls.map((r) => r.address)))} />
-              <span>Address</span>
-              <span>Now</span>
-              <span>Remembered as</span>
-              <span>Match</span>
-              <span>From</span>
+              <input type="checkbox" aria-label={t("dlg.mem.selectAll")} checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(recalls.map((r) => r.address)))} />
+              <span>{t("dlg.mem.colAddress")}</span>
+              <span>{t("dlg.mem.colNow")}</span>
+              <span>{t("dlg.mem.colKnown")}</span>
+              <span>{t("dlg.mem.colMatch")}</span>
+              <span>{t("dlg.mem.colFrom")}</span>
             </div>
             <div className="mem-list">
               {recalls.map((r) => (
@@ -214,8 +211,8 @@ export function MemoryDialog() {
                   <span className="mono ellipsis" title={r.known.comment ?? r.known.name}>
                     {r.known.name}
                   </span>
-                  <span className={r.exact ? "mem-score exact" : "mem-score"} title={r.exact ? "Identical code: comments inside the function are applied too" : "Similar code"}>
-                    {r.exact ? "identical" : pct(r.score)}
+                  <span className={r.exact ? "mem-score exact" : "mem-score"} title={r.exact ? t("dlg.mem.exactTip") : t("dlg.mem.similarTip")}>
+                    {r.exact ? t("dlg.mem.exact") : pct(r.score)}
                   </span>
                   <span className="muted ellipsis" title={r.known.source_sha256}>
                     {r.known.source}
@@ -235,13 +232,13 @@ export function MemoryDialog() {
         )}
 
         <div className="modal-actions">
-          <span className="muted small">{recalls && recalls.length > 0 ? `${picked.size} of ${recalls.length} selected` : ""}</span>
+          <span className="muted small">{recalls && recalls.length > 0 ? t("dlg.mem.selected", { picked: picked.size, total: recalls.length }) : ""}</span>
           <button className="btn" onClick={close}>
-            Close
+            {t("common.close")}
           </button>
           {recalls && recalls.length > 0 && (
             <button className="btn primary" disabled={busy != null || chosen.length === 0} onClick={apply}>
-              {busy === "apply" ? "Applying…" : `Apply ${chosen.length}`}
+              {busy === "apply" ? t("dlg.mem.applying") : t("dlg.mem.apply", { count: chosen.length })}
             </button>
           )}
         </div>

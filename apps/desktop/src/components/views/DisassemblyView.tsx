@@ -4,10 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Instruction } from "../../engine/types";
 import { hasNumber, openEnumDialog, setOperand, toggleHex } from "../../operands";
-import { addrWidth, hex, useStore } from "../../store";
+import { useT } from "../../i18n";
+import { hex, useStore } from "../../store";
+import { labelHints } from "./labelHints";
 import { InstructionText } from "./Listing";
 
-const ROW = 21;
+const ROW = 28;
 const CHUNK = 600;
 
 type Row = { kind: "gap" } | { kind: "fnhead"; ins: Instruction } | { kind: "label"; ins: Instruction } | { kind: "ins"; ins: Instruction; idx: number };
@@ -22,6 +24,7 @@ export function DisassemblyView() {
   const breakpoints = useStore((s) => s.breakpoints);
   const debugPc = useStore((s) => (s.debug?.state === "paused" ? s.debug.pc : null));
   const st = useStore.getState;
+  const t = useT();
 
   const [insns, setInsns] = useState<Instruction[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -36,10 +39,7 @@ export function DisassemblyView() {
   const keepAnchor = useRef<number | null>(null);
 
   const fnStarts = useMemo(() => new Map(functions.map((f) => [f.address, f])), [functions]);
-  const sectionOf = useMemo(() => {
-    const secs = info.sections.filter((s) => s.vaddr && s.vsize).sort((a, b) => a.vaddr - b.vaddr);
-    return (va: number) => secs.find((s) => va >= s.vaddr && va < s.vaddr + s.vsize)?.name ?? "";
-  }, [info]);
+  const hints = useMemo(() => labelHints(insns), [insns]);
 
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = [];
@@ -58,7 +58,7 @@ export function DisassemblyView() {
   }, [insns, fnStarts]);
 
   // IDA-style jump arrows for branches whose source and target are both loaded.
-  const LANES = 8;
+  const LANES = 6;
   const arrows = useMemo(() => {
     const rowByAddr = new Map<number, number>();
     rows.forEach((r, i) => {
@@ -314,26 +314,29 @@ export function DisassemblyView() {
   };
 
   if (!info.disassembly_supported) {
-    return <div className="empty">Disassembly for this architecture is on the roadmap. Headers, imports, strings and hex view are available.</div>;
+    return <div className="empty">{t("view.code.unsupported")}</div>;
   }
   if (error) return <div className="empty">{error}</div>;
 
-  const aw = addrWidth(info);
+  // Short addresses, as wide as the largest one on screen needs (at least four digits).
+  const lastIns = insns[insns.length - 1];
+  const aw = Math.max(4, lastIns ? (lastIns.address + lastIns.size).toString(16).length : 4);
   return (
     <div className="listing-wrap">
       {busy && (
         <div className="view-busy">
-          <Loader2 size={14} className="spin" /> Loading…
+          <Loader2 size={14} className="spin" /> {t("common.loading")}
         </div>
       )}
       {hasPrev && atTop && (
         <button className="load-prev" onClick={loadPrev}>
-          <ChevronsUp size={13} /> Load previous code
+          <ChevronsUp size={13} /> {t("view.code.loadPrev")}
         </button>
       )}
       <div
         ref={parent}
         className={`listing mono ${showBytes ? "with-bytes" : ""}`}
+        style={{ "--addr-ch": aw } as React.CSSProperties}
         tabIndex={0}
         onKeyDown={onKey}
         onScroll={(e) => {
@@ -373,15 +376,12 @@ export function DisassemblyView() {
               const f = fnStarts.get(r.ins.address);
               return (
                 <div key={vr.key} className="lrow fnhead" style={style}>
-                  <span className="l-addr">
-                    <span className="l-sec">{sectionOf(r.ins.address)}:</span>
-                    {hex(r.ins.address, aw)}
-                  </span>
+                  <span className="l-addr">{hex(r.ins.address, aw)}</span>
                   <span className="fn-title">
-                    <span className="fn-kw">function</span> <span className="fn-name">{r.ins.label}</span>
+                    <span className="fn-name">{r.ins.label}</span>
                     {f && (
                       <span className="fn-meta">
-                        {f.blocks} blocks · {f.instructions} instr · {f.xrefs} xref{f.xrefs === 1 ? "" : "s"}
+                        {t("view.meta.blocks", { count: f.blocks })} · {t("view.meta.instr", { count: f.instructions })} · {t("view.meta.xrefs", { count: f.xrefs })}
                       </span>
                     )}
                   </span>
@@ -389,6 +389,7 @@ export function DisassemblyView() {
               );
             }
             if (r.kind === "label") {
+              const hint = hints.get(r.ins.address);
               return (
                 <div
                   key={vr.key}
@@ -399,11 +400,9 @@ export function DisassemblyView() {
                     st().set("contextMenu", { x: e.clientX, y: e.clientY, va: r.ins.address, ins: r.ins });
                   }}
                 >
-                  <span className="l-addr">
-                    <span className="l-sec">{sectionOf(r.ins.address)}:</span>
-                    {hex(r.ins.address, aw)}
-                  </span>
-                  <span className="l-label">{r.ins.label}:</span>
+                  <span className="l-addr">{hex(r.ins.address, aw)}</span>
+                  <span className="l-label">{r.ins.label}</span>
+                  {hint && <span className="l-hint">{t(hint === "memOk" ? "view.hint.memOk" : "view.hint.memNone")}</span>}
                 </div>
               );
             }
@@ -426,9 +425,8 @@ export function DisassemblyView() {
                 }}
               >
                 <span className="l-addr">
-                  {breakpoints.has(ins.address) && <span className="bp-dot l-bp" />}
-                  {debugPc === ins.address && <span className="pc-arrow">▶</span>}
-                  <span className="l-sec">{sectionOf(ins.address)}:</span>
+                  {breakpoints.has(ins.address) && <span className="bp-dot l-bp" role="img" aria-label={t("view.code.breakpoint")} />}
+                  {debugPc === ins.address && <span className="pc-arrow" role="img" aria-label={t("view.code.pc")}>▶</span>}
                   {hex(ins.address, aw)}
                 </span>
                 {showBytes && <span className="l-bytes">{ins.bytes.length > 20 ? ins.bytes.slice(0, 19) + "…" : ins.bytes}</span>}

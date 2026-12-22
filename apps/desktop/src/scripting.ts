@@ -3,6 +3,7 @@
 // reaches the engine through `call()` requests that this module forwards for the open
 // file. The page itself never evaluates script text, so its CSP can forbid `eval`.
 
+import type { Key } from "./i18n";
 import { useStore } from "./store";
 
 let current: { worker: Worker; cancel: () => void } | null = null;
@@ -67,15 +68,17 @@ export function runScript(code: string, print: (...a: unknown[]) => void): Promi
   });
 }
 
-export const EXAMPLES: { title: string; code: string }[] = [
+export const EXAMPLES: { title: string; titleKey: Key; code: string }[] = [
   {
     title: "Largest functions",
+    titleKey: "ex.js.0",
     code: `const fns = await pn.functions();
 fns.sort((a, b) => b.size - a.size);
 for (const f of fns.slice(0, 10)) print(pn.hex(f.address), f.name, f.size, "bytes");`,
   },
   {
     title: "Callers of an import",
+    titleKey: "ex.js.1",
     code: `const name = "CreateFileW";
 const imp = (await pn.info()).imports.find((i) => i.name === name);
 if (!imp) print("not imported:", name);
@@ -83,6 +86,7 @@ else for (const x of await pn.xrefs(imp.address)) print(pn.hex(x.from), x.functi
   },
   {
     title: "Rename thunks to their targets",
+    titleKey: "ex.js.2",
     code: `let n = 0;
 for (const f of await pn.functions()) {
   if (!f.is_import_thunk || !f.name.startsWith("sub_")) continue;
@@ -94,12 +98,14 @@ print("renamed", n);`,
   },
   {
     title: "Strings referenced from code",
+    titleKey: "ex.js.3",
     code: `const s = (await pn.strings()).filter((x) => x.xrefs > 0);
 for (const x of s.slice(0, 50)) print(pn.hex(x.address ?? 0), JSON.stringify(x.value));
 print(s.length, "referenced strings");`,
   },
   {
     title: "Find XOR loops (decryption candidates)",
+    titleKey: "ex.js.4",
     code: `for (const f of (await pn.functions()).filter((f) => f.blocks > 1 && f.instructions < 400)) {
   const lines = await pn.disasm(f.address, Math.min(f.instructions, 200));
   const xors = lines.filter((l) => l.mnemonic === "xor" && !/^(\\w+), \\1$/.test(l.operands.map((t) => t.t).join("")));

@@ -1,49 +1,40 @@
-import { ArrowUpRight, Binary, Cpu, FileCode2, FolderOpen, GitBranch, Lock, Network, Trash2, Zap } from "lucide-react";
+import { ArrowUpRight, Trash2 } from "lucide-react";
 
 import { getBackend, isDesktop } from "../engine/client";
 import { pickFile } from "../files";
-import { archLabel, fmtSize, formatLabel, useStore } from "../store";
-import { AppIcon, Mark } from "./Logo";
-import { MenuBar } from "./MenuBar";
-import { ThemeToggle } from "./ThemeToggle";
+import { useT, type TFunction } from "../i18n";
+import { archLabel, formatLabel, useStore } from "../store";
+import { AppIcon } from "./Logo";
+import { SettingsMenu } from "./MenuBar";
 
-const FEATURES = [
-  { icon: FileCode2, title: "Every major format", text: "PE, ELF and Mach-O — including universal binaries, forwarders and chained fixups." },
-  { icon: Cpu, title: "From x86 to RISC-V", text: "x86, x86-64, AArch64, ARM32, Thumb-2, RISC-V and MIPS with IDA-style labels, thunks and string annotations." },
-  { icon: GitBranch, title: "Graphs & decompiler", text: "Control-flow graphs and a typed C-like view of x86 / x64 code: struct fields, switch and loops." },
-  { icon: Network, title: "Cross references", text: "Calls, jumps and data references, both directions, one keystroke away." },
-  { icon: Lock, title: "Private by design", text: "No accounts and no telemetry. Files are analyzed on this machine only." },
-  { icon: Zap, title: "Native Rust engine", text: "Written in Rust and tested against thousands of corrupted PE, ELF and Mach-O files." },
+const SHORTCUTS: [string, "welcome.key.open" | "welcome.key.go" | "welcome.key.graph" | "welcome.key.pseudo" | "welcome.key.rename" | "welcome.key.comment" | "welcome.key.xrefs" | "welcome.key.back"][] = [
+  ["Ctrl O", "welcome.key.open"],
+  ["Ctrl K", "welcome.key.go"],
+  ["Space", "welcome.key.graph"],
+  ["Tab", "welcome.key.pseudo"],
+  ["N", "welcome.key.rename"],
+  [";", "welcome.key.comment"],
+  ["X", "welcome.key.xrefs"],
+  ["Esc", "welcome.key.back"],
 ];
 
-const SHORTCUTS: [string, string][] = [
-  ["Ctrl O", "Open file"],
-  ["Ctrl K", "Go to anything"],
-  ["Space", "Graph ↔ listing"],
-  ["Tab", "Pseudocode"],
-  ["N", "Rename"],
-  [";", "Comment"],
-  ["X", "Cross references"],
-  ["Esc", "Back"],
-];
-
-function greeting(): string {
-  const h = new Date().getHours();
-  if (h < 5) return "Late night reversing?";
-  if (h < 12) return "Good morning.";
-  if (h < 18) return "Good afternoon.";
-  return "Good evening.";
+function ago(ts: number, t: TFunction): string {
+  const s = Math.round((Date.now() - ts) / 1000);
+  if (s < 60) return t("ago.now");
+  if (s < 3600) return t("ago.min", { count: Math.floor(s / 60) });
+  if (s < 86400) return t("ago.hour", { count: Math.floor(s / 3600) });
+  return t("ago.day", { count: Math.floor(s / 86400) });
 }
 
-function ago(ts: number): string {
-  const s = Math.round((Date.now() - ts) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return `${Math.floor(s / 86400)} d ago`;
+function sizeText(n: number, t: TFunction): string {
+  const f = (v: number) => v.toFixed(1).replace(".", ",");
+  if (n < 1024) return `${n} ${t("unit.b")}`;
+  if (n < 1024 * 1024) return `${f(n / 1024)} ${t("unit.kb")}`;
+  return `${f(n / 1024 / 1024)} ${t("unit.mb")}`;
 }
 
 export function Welcome() {
+  const t = useT();
   const open = useStore((s) => s.open);
   const recent = useStore((s) => s.recent);
   const toast = useStore((s) => s.toast);
@@ -57,64 +48,45 @@ export function Welcome() {
     <div className="welcome">
       <div className="titlebar-drag" />
       <header className="welcome-top">
-        <div className="welcome-top-left">
-          <span className="mark-btn static" aria-hidden="true">
-            <Mark size={20} />
-          </span>
-          <MenuBar only={["file", "view", "help"]} />
-        </div>
-        <div className="welcome-top-right">
-          <ThemeToggle />
-        </div>
+        <span className="brand static">
+          <AppIcon size={28} className="brand-mark" />
+          <span className="brand-name">{t("app.name")}</span>
+        </span>
+        <SettingsMenu only={["file", "help", "settings"]} />
       </header>
 
       <main className="welcome-inner">
         <section className="hero">
-          <AppIcon size={88} className="hero-mark" />
-          <h1>Terrako</h1>
-          <p className="tagline">
-            {greeting()} What are we taking apart today?
-          </p>
+          <h1>{t("welcome.title")}</h1>
+          <p className="tagline">{t("welcome.tagline")}</p>
         </section>
 
-        {/* Drop target; a click anywhere on it is a pointer shortcut for the Open file button, which is the one control. */}
-        <section className="composer" role="presentation" onClick={choose}>
-          <div className="composer-body">
-            <div className="composer-icon">
-              <Binary size={20} />
-            </div>
-            <div>
-              <div className="composer-title">Drop an executable, library or object file</div>
-              <div className="composer-sub">or click to browse — PE · ELF · Mach-O · x86 · ARM · RISC-V · MIPS</div>
-            </div>
+        {/* The drop target: a click anywhere on it is a pointer shortcut for the button, which is the one control. */}
+        <section className="drop-zone" role="presentation" onClick={choose}>
+          <div className="drop-text">
+            <div className="drop-title">{t("welcome.drop")}</div>
+            <div className="drop-sub">{t("welcome.drop.sub")}</div>
           </div>
-          <div className="composer-foot">
-            <span className="composer-note">
-              <Lock size={12} /> {isDesktop ? "Analyzed natively on this computer" : "Analyzed in your browser with WebAssembly"} — nothing is uploaded
-            </span>
-            <button
-              className="btn primary"
-              onClick={(e) => {
-                e.stopPropagation();
-                choose();
-              }}
-            >
-              <FolderOpen size={15} /> Open file
-              <span className="kbd on-accent">Ctrl O</span>
-            </button>
-          </div>
+          <button
+            className="btn primary"
+            onClick={(e) => {
+              e.stopPropagation();
+              choose();
+            }}
+          >
+            {t("welcome.open")}
+          </button>
         </section>
+        <p className="private-note">{isDesktop ? t("welcome.private.native") : t("welcome.private.wasm")}</p>
 
         <div className="welcome-cols">
-          <section className={`panel-card${recent.length === 0 ? " recent-none" : ""}`}>
-            <div className="section-title">
-              Recent files
+          <section aria-labelledby="w-recent">
+            <h2 id="w-recent" className="w-h">
+              {t("welcome.recent")}
               {recent.length > 0 && <span className="count">{recent.length}</span>}
-            </div>
+            </h2>
             {recent.length === 0 ? (
-              <div className="recent-empty">
-                Files you analyze appear here. Names and comments are kept per file hash, so they follow the binary wherever it lives.
-              </div>
+              <p className="w-muted">{t("welcome.recent.empty")}</p>
             ) : (
               <ul className="recent-list">
                 {recent.map((r) => (
@@ -124,29 +96,28 @@ export function Welcome() {
                       onClick={() => {
                         if (r.path) open({ kind: "path", path: r.path });
                         else {
-                          toast(`Choose ${r.name} again to continue — your annotations are kept.`);
+                          toast(t("welcome.recent.again", { name: r.name }));
                           choose();
                         }
                       }}
                       title={r.path ?? r.sha256}
                     >
-                      <span className={`fmt fmt-${r.format}`}>{formatLabel(r.format)}</span>
                       <span className="recent-name">{r.name}</span>
                       <span className="recent-meta">
-                        {archLabel(r.arch)} · {fmtSize(r.size)} · {ago(r.openedAt)}
+                        {formatLabel(r.format)} · {archLabel(r.arch)} · {sizeText(r.size, t)} · {ago(r.openedAt, t)}
                       </span>
                       <ArrowUpRight size={14} className="recent-go" aria-hidden="true" />
                     </button>
                     <button
                       className="icon-btn recent-x"
-                      title="Remove from list"
-                      aria-label={`Remove ${r.name} from the list`}
+                      title={t("welcome.recent.remove")}
+                      aria-label={t("welcome.recent.removeNamed", { name: r.name })}
                       onClick={async () => {
                         await getBackend().removeRecent(r.sha256);
                         useStore.getState().loadRecent();
                       }}
                     >
-                      <Trash2 size={13} />
+                      <Trash2 size={13} aria-hidden="true" />
                     </button>
                   </li>
                 ))}
@@ -154,12 +125,14 @@ export function Welcome() {
             )}
           </section>
 
-          <section className="panel-card">
-            <div className="section-title">Keyboard</div>
+          <section aria-labelledby="w-keys">
+            <h2 id="w-keys" className="w-h">
+              {t("welcome.keys")}
+            </h2>
             <div className="shortcuts">
               {SHORTCUTS.map(([k, v]) => (
                 <div key={k} className="shortcut">
-                  <span>{v}</span>
+                  <span>{t(v)}</span>
                   <span className="keys">
                     {k.split(" ").map((p) => (
                       <span key={p} className="kbd">
@@ -173,22 +146,21 @@ export function Welcome() {
           </section>
         </div>
 
-        <section className="features">
-          {FEATURES.map((f) => (
-            <div key={f.title} className="feature">
-              <f.icon size={18} className="feature-icon" />
-              <div className="feature-title">{f.title}</div>
-              <div className="feature-text">{f.text}</div>
+        <section className="features" aria-label={t("welcome.features")}>
+          {(["formats", "cpus", "decompiler", "private"] as const).map((f) => (
+            <div key={f} className="feature">
+              <h3 className="feature-title">{t(`welcome.f.${f}.title` as const)}</h3>
+              <p className="feature-text">{t(`welcome.f.${f}.text` as const)}</p>
             </div>
           ))}
         </section>
 
         <footer className="welcome-foot">
-          <span>Terrako v{__APP_VERSION__}</span>
+          <span>{t("welcome.version", { version: __APP_VERSION__ })}</span>
           <span className="dot" aria-hidden="true" />
-          <span>Open source · Apache-2.0</span>
+          <span>{t("welcome.license")}</span>
           <span className="dot" aria-hidden="true" />
-          <span>{isDesktop ? "Native engine" : "WebAssembly engine"}</span>
+          <span>{isDesktop ? t("welcome.engine.native") : t("welcome.engine.wasm")}</span>
         </footer>
       </main>
     </div>

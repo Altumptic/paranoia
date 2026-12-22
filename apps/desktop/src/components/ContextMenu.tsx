@@ -23,6 +23,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { debug } from "../debug";
+import { useT } from "../i18n";
 import { hasNumber, openEnumDialog, setOperand, toggleHex } from "../operands";
 import { fmtAddr, useStore } from "../store";
 
@@ -45,6 +46,7 @@ function focusItem(menu: HTMLElement | null, dir: 1 | -1 | "first" | "last") {
 
 /** Right-click menu for listing and graph lines, with the IDA commands in one place. */
 export function ContextMenu() {
+  const t = useT();
   const menu = useStore((s) => s.contextMenu);
   const info = useStore((s) => s.info);
   const ref = useRef<HTMLDivElement>(null);
@@ -101,48 +103,48 @@ export function ContextMenu() {
 
   const groups: Entry[][] = [
     [
-      { icon: PenLine, label: "Rename…", keys: "N", run: () => st().set("dialog", { kind: "rename", va, initial: ins?.label ?? "" }) },
-      { icon: MessageSquare, label: "Comment…", keys: ";", run: () => st().set("dialog", { kind: "comment", va, initial: ins?.user_comment ?? "" }) },
-      { icon: Bookmark, label: "Bookmark…", keys: "Alt M", run: () => st().set("dialog", { kind: "bookmark", va, initial: st().annotations.bookmarks?.[String(va)] ?? "" }) },
-      { icon: Share2, label: "Cross references…", keys: "X", run: () => st().set("xrefsFor", va) },
-      ...(ins?.target != null ? [{ icon: SkipForward, label: "Follow operand", keys: "Enter", run: () => st().goto(ins.target!) }] : []),
+      { icon: PenLine, label: t("m.rename"), keys: "N", run: () => st().set("dialog", { kind: "rename", va, initial: ins?.label ?? "" }) },
+      { icon: MessageSquare, label: t("m.comment"), keys: ";", run: () => st().set("dialog", { kind: "comment", va, initial: ins?.user_comment ?? "" }) },
+      { icon: Bookmark, label: t("m.bookmark"), keys: "Alt M", run: () => st().set("dialog", { kind: "bookmark", va, initial: st().annotations.bookmarks?.[String(va)] ?? "" }) },
+      { icon: Share2, label: t("m.xrefs"), keys: "X", run: () => st().set("xrefsFor", va) },
+      ...(ins?.target != null ? [{ icon: SkipForward, label: t("cx.follow"), keys: "Enter", run: () => st().goto(ins.target!) }] : []),
     ],
     [
       ...(isCode && hasNumber(ins)
         ? [
-            { icon: Hash, label: "Operand: hex ↔ decimal", keys: "H", run: () => toggleHex(ins!) },
-            { icon: Type, label: "Operand: character", keys: "R", run: () => setOperand(ins!, "char") },
-            { icon: Binary, label: "Operand: binary", keys: "B", run: () => setOperand(ins!, "bin") },
-            { icon: Sigma, label: "Operand: symbolic constant…", keys: "M", run: () => openEnumDialog(ins!) },
-            { icon: Eraser, label: "Operand: default", run: () => setOperand(ins!, "default") },
+            { icon: Hash, label: t("cx.opHex"), keys: "H", run: () => toggleHex(ins!) },
+            { icon: Type, label: t("cx.opChar"), keys: "R", run: () => setOperand(ins!, "char") },
+            { icon: Binary, label: t("cx.opBin"), keys: "B", run: () => setOperand(ins!, "bin") },
+            { icon: Sigma, label: t("cx.opEnum"), keys: "M", run: () => openEnumDialog(ins!) },
+            { icon: Eraser, label: t("cx.opDefault"), run: () => setOperand(ins!, "default") },
           ]
         : []),
     ],
     [
-      { icon: Code2, label: "Code", keys: "C", run: () => st().item("code", va) },
-      { icon: Hash, label: "Data (cycle size)", keys: "D", run: () => st().item("data", va) },
-      { icon: Type, label: "String", keys: "A", run: () => st().item("string", va) },
-      { icon: Shapes, label: "Apply struct…", keys: "Alt Q", run: () => st().set("dialog", { kind: "struct", va, initial: "" }) },
-      { icon: Eraser, label: "Undefine", keys: "U", run: () => st().item("undefine", va) },
-      { icon: Braces, label: "Create function", keys: "P", run: () => st().makeFunction(va), disabled: isData },
+      { icon: Code2, label: t("m.asCode"), keys: "C", run: () => st().item("code", va) },
+      { icon: Hash, label: t("m.asData"), keys: "D", run: () => st().item("data", va) },
+      { icon: Type, label: t("m.asString"), keys: "A", run: () => st().item("string", va) },
+      { icon: Shapes, label: t("m.applyStruct"), keys: "Alt Q", run: () => st().set("dialog", { kind: "struct", va, initial: "" }) },
+      { icon: Eraser, label: t("m.undefine"), keys: "U", run: () => st().item("undefine", va) },
+      { icon: Braces, label: t("m.makeFunction"), keys: "P", run: () => st().makeFunction(va), disabled: isData },
     ],
     [
-      { icon: Eraser, label: "Patch: replace with NOPs", run: () => st().patchInsn(va, "nop"), disabled: !isCode },
-      { icon: ArrowRightLeft, label: "Patch: invert condition", run: () => st().patchInsn(va, "invert"), disabled: !isCond },
-      { icon: SkipForward, label: "Patch: make jump unconditional", run: () => st().patchInsn(va, "jmp"), disabled: !isCond },
+      { icon: Eraser, label: t("cx.patchNop"), run: () => st().patchInsn(va, "nop"), disabled: !isCode },
+      { icon: ArrowRightLeft, label: t("cx.patchInvert"), run: () => st().patchInsn(va, "invert"), disabled: !isCond },
+      { icon: SkipForward, label: t("cx.patchJmp"), run: () => st().patchInsn(va, "jmp"), disabled: !isCond },
     ],
     [
-      { icon: CircleDot, label: st().breakpoints.has(va) ? "Remove breakpoint" : "Add breakpoint", keys: "F2", run: () => debug.toggleBreakpoint(va), disabled: !isCode },
-      { icon: CornerDownRight, label: "Run to cursor", keys: "F4", run: () => debug.runTo(va), disabled: st().debug?.state !== "paused" },
+      { icon: CircleDot, label: st().breakpoints.has(va) ? t("cx.bpRemove") : t("cx.bpAdd"), keys: "F2", run: () => debug.toggleBreakpoint(va), disabled: !isCode },
+      { icon: CornerDownRight, label: t("m.dbgRunTo"), keys: "F4", run: () => debug.runTo(va), disabled: st().debug?.state !== "paused" },
     ],
     [
-      { icon: GitBranch, label: "Open in graph", keys: "Space", run: () => st().goto(va, { tab: "graph" }), disabled: !isCode },
-      { icon: FileText, label: "Open pseudocode", keys: "Tab", run: () => st().goto(va, { tab: "pseudo" }), disabled: !isCode },
-      { icon: Binary, label: "Open in hex", run: () => st().goto(va, { tab: "hex" }) },
+      { icon: GitBranch, label: t("cx.openGraph"), keys: "Space", run: () => st().goto(va, { tab: "graph" }), disabled: !isCode },
+      { icon: FileText, label: t("cx.openPseudo"), keys: "Tab", run: () => st().goto(va, { tab: "pseudo" }), disabled: !isCode },
+      { icon: Binary, label: t("cx.openHex"), run: () => st().goto(va, { tab: "hex" }) },
       {
         icon: Copy,
-        label: `Copy address ${fmtAddr(va, info)}`,
-        run: () => navigator.clipboard.writeText(`0x${va.toString(16).toUpperCase()}`).catch(() => st().toast("Clipboard is not available", "error")),
+        label: t("cx.copyAddr", { addr: fmtAddr(va, info) }),
+        run: () => navigator.clipboard.writeText(`0x${va.toString(16).toUpperCase()}`).catch(() => st().toast(t("common.copyFailed"), "error")),
       },
     ],
   ];
@@ -153,7 +155,7 @@ export function ContextMenu() {
       className="menu ctx-menu"
       style={{ left: (pos ?? menu).x, top: (pos ?? menu).y, maxHeight: pos?.maxHeight, overflowY: "auto" }}
       role="menu"
-      aria-label="Actions"
+      aria-label={t("cx.label")}
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
         if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
