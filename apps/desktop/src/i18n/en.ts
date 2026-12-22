@@ -625,6 +625,7 @@ export const en: Record<Key, Entry> = {
   "about.protection.arc": "Automatic memory management",
   "about.entropy": "Entropy",
   "about.entropy.explain": "High where data is compressed or encrypted. No such areas are visible in this file.",
+  "about.entropy.explainDense": "High where data is compressed or encrypted. Here it is high only in some sections ({names}), not the whole file; ordinary tables look like this too.",
   "about.entropy.explainPacked": "High where data is compressed or encrypted. Most of this file looks random: it may be compressed or encrypted.",
   "about.entropy.start": "start of file",
   "about.entropy.end": "end",

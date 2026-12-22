@@ -58,12 +58,21 @@ async function open(win) {
 
 /** Goes to a function of moderate size (8 - 30 blocks) that other code calls, so the graph, the C view and the right column all have content. The row tooltip holds the counts in either language. */
 async function pickFunction(win) {
+  // The list is virtualised, so it is scrolled a screen at a time until a fitting row is mounted.
   await js(win, `
-    const rows = [...document.querySelectorAll(".fn-row")];
+    let good = null;
+    const list = document.querySelector(".fn-row").closest(".side-body") || document.querySelector(".side-body");
+    const scroller = [list, ...list.querySelectorAll("*")].find((e) => e.scrollHeight > e.clientHeight + 40) || list;
     const calls = (r) => +(((/посилань: (\\d+)/.exec(r.title) || /(\\d+) xrefs/.exec(r.title)) || [])[1] || 0);
     const size = (r) => +(((/блоків: (\\d+)/.exec(r.title) || /(\\d+) blocks/.exec(r.title)) || [])[1] || 0);
-    const good = rows.find((r) => size(r) >= 8 && size(r) <= 30 && calls(r) > 0) || rows.find((r) => size(r) >= 8 && size(r) <= 30) || rows.sort((a, b) => size(b) - size(a))[0];
-    good.click();
+    for (let i = 0; i < 40 && !good; i++) {
+      good = [...document.querySelectorAll(".fn-row")].find((r) => size(r) >= 8 && size(r) <= 30 && calls(r) > 0);
+      if (!good) {
+        scroller.scrollTop += scroller.clientHeight;
+        await new Promise((r) => setTimeout(r, 150));
+      }
+    }
+    (good || document.querySelector(".fn-row")).click();
   `);
   await sleep(900);
 }

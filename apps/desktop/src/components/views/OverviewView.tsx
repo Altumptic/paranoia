@@ -78,7 +78,9 @@ export function OverviewView({ heading = true }: { heading?: boolean }) {
   // Blue part of the chart: the section under the pointer in the table, else the one that holds the cursor.
   const regionSec = hoverSec != null ? info.sections[hoverSec] : sectionAt(info.sections, cursor);
   const region = regionSec && regionSec.raw_size > 0 ? { name: regionSec.name, offset: regionSec.offset, length: regionSec.raw_size } : null;
-  const packed = info.entropy >= ENTROPY_PACKED || info.sections.some((s) => s.raw_size > 0 && s.entropy >= ENTROPY_PACKED);
+  // "Most of the file" is said only for the whole-file figure; high sections are named, not generalised.
+  const packed = info.entropy >= ENTROPY_PACKED;
+  const dense = info.sections.filter((s) => s.raw_size > 0 && s.entropy >= ENTROPY_PACKED).map((s) => s.name);
 
   const open = (r: SectionRow) => r.vaddr && goto(r.vaddr, { tab: r.perms.x ? "disasm" : "hex" });
   const num = (v: number | undefined) => (v == null ? "—" : v.toLocaleString(lang === "uk" ? "uk-UA" : "en-US"));
@@ -138,7 +140,7 @@ export function OverviewView({ heading = true }: { heading?: boolean }) {
           <h2 id="ab-ent-h" className="ab-h">
             {t("about.entropy")}
           </h2>
-          <p className="ab-explain">{packed ? t("about.entropy.explainPacked") : t("about.entropy.explain")}</p>
+          <p className="ab-explain">{packed ? t("about.entropy.explainPacked") : dense.length ? t("about.entropy.explainDense", { names: dense.slice(0, 3).join(", ") }) : t("about.entropy.explain")}</p>
           <EntropyChart info={info} region={region} />
         </section>
       </div>
