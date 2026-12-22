@@ -58,6 +58,19 @@ ACCEPTED["GHSA-c6wh-w8c3-cv3g"] = {
     "dependencies and app.asar contains no node_modules (PSB-EX-8).",
 };
 
+// plist 3.1.0 (pinned exactly by app-builder-lib; ^3 by @electron/osx-sign and @electron/universal): deep recursion in the binary
+// property-list parser. The fix is plist 5.0.1, a major version (ESM only from 5) that these tools do not accept.
+ACCEPTED["GHSA-rwwr-mcmf-whxp"] = {
+  pkg: "plist",
+  until: "2027-01-31",
+  reason:
+    "plist <5.0.1 recurses without a limit when it parses a crafted binary property list. The copy in the lockfile is " +
+    "3.1.0, used on the build machine by app-builder-lib, @electron/osx-sign and @electron/universal to read and write " +
+    "the Info.plist and entitlements of the Electron bundle and of our own configuration; nothing a user opens is " +
+    "parsed with it. The fixed 5.x is a major version (ESM only) they do not accept. The app has no runtime " +
+    "dependencies and app.asar contains no node_modules (PSB-EX-10).",
+};
+
 const today = new Date().toISOString().slice(0, 10);
 const r = spawnSync("npm", ["audit", "--json"], { encoding: "utf8", shell: process.platform === "win32", maxBuffer: 64 * 1024 * 1024 });
 let report;
