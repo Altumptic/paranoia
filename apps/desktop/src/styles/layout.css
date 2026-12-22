@@ -307,7 +307,7 @@
   align-items: center;
   gap: 8px;
   padding: 30px 44px;
-  border-radius: 14px;
+  border-radius: var(--radius-panel);
   background: var(--bg-2);
   border: 1px solid var(--line-2);
   box-shadow: none;
@@ -339,7 +339,7 @@
   align-items: center;
   gap: 10px;
   padding: 50px 80px;
-  border-radius: 14px;
+  border-radius: var(--radius-panel);
   border: 2px dashed var(--accent);
   background: color-mix(in srgb, var(--accent) 6%, transparent);
   font-size: 20px;
@@ -454,7 +454,7 @@
   max-width: 24ch;
   padding: 4px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-ctl);
   background: transparent;
   color: var(--text-2);
   font-size: var(--fs-md);
@@ -537,7 +537,7 @@
   overflow: auto;
   padding: 6px;
   border: 1px solid var(--line-strong);
-  border-radius: 14px;
+  border-radius: var(--radius-panel);
   background: var(--bg-panel);
 }
 .sm-head {
@@ -626,7 +626,7 @@
   gap: 20px;
   flex: 1;
   min-height: 0;
-  padding: 0 20px 20px;
+  padding: 0 20px 12px;
 }
 .shell.no-side {
   grid-template-columns: minmax(0, 1fr) var(--col-right);
@@ -645,6 +645,7 @@
   min-height: 0;
   min-width: 0;
   gap: 8px;
+  padding-top: 5px;
   container-type: inline-size;
 }
 .segment {
@@ -970,72 +971,9 @@
   white-space: nowrap;
   min-width: 0;
 }
-.types-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 0 0 8px;
-}
-.types-editor textarea {
-  min-height: 140px;
-  resize: vertical;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: var(--radius-btn);
-  background: var(--bg-field);
-  color: var(--text);
-  font-size: var(--fs-xs);
-}
-.types-list {
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-height: 0;
-}
-.type-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--radius-ctl);
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-.type-head:hover {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-}
-.type-name {
-  color: var(--accent-light);
-}
-.types-sub {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding: 12px 8px 4px;
-  font-weight: 600;
-}
-.frame-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--fs-xs);
-}
-.frame-table td {
-  padding: 2px 6px;
-}
-.frame-table tr:hover {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-}
 .fr-off,
 .fr-size {
   color: var(--text-addr);
-}
-.fr-name {
-  color: var(--text);
 }
 .xk-call {
   color: var(--syn-call);
@@ -1176,7 +1114,7 @@
   min-height: 0;
   min-width: 0;
   overflow: auto;
-  padding: 0 0 8px;
+  padding: 16px 0 8px;
 }
 .insp-empty {
   padding: 8px 0;
@@ -1356,18 +1294,6 @@
   font-size: var(--fs-sm);
   white-space: pre-wrap;
 }
-.insp-reg {
-  margin-top: 10px;
-}
-.insp-fields {
-  margin-top: 4px;
-}
-.insp-fields td {
-  padding: 1px 8px 1px 0;
-}
-.insp-fields td:first-child {
-  color: var(--text-addr);
-}
 .btn.sm.on {
   background: var(--sel);
 }
@@ -1406,17 +1332,6 @@
 
 /* ================= Palette / modals / toasts ================= */
 
-.modal-veil {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 14vh;
-  background: color-mix(in srgb, var(--veil) 28%, transparent);
-  animation: fade-in 0.12s ease-out;
-}
 .palette {
   width: min(640px, 92vw);
   border-radius: var(--radius-panel);
@@ -1453,7 +1368,7 @@
   gap: 10px;
   height: 36px;
   padding: 0 10px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-ctl);
   cursor: pointer;
 }
 /* The result Enter opens: the fill alone is 1.07:1 in dark, so it also gets the 2 px Clay edge bar the
@@ -1503,47 +1418,10 @@
   color: var(--muted);
 }
 
-.modal {
-  width: min(480px, 92vw);
-  padding: 20px;
-  border-radius: 14px;
-  border: 1px solid var(--line-2);
-  background: var(--bg-2);
-  box-shadow: none;
-}
-/* One title style for every dialog: Source Serif 4, sentence case. */
-.modal-title {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  min-width: 0;
-  margin: 0 0 12px;
-  font-family: var(--font-serif);
-  font-weight: 500;
-  font-size: 18px;
-  line-height: 1.3;
-}
-.modal-title .mono {
-  font-size: 13px;
-}
 .textarea {
   height: auto;
   padding: 8px 10px;
   resize: vertical;
-}
-/* One footer: hint on the left, secondary buttons, the single Clay primary action at the far right. */
-.modal-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 16px;
-}
-.modal-actions .muted {
-  flex: 1;
-  text-align: left;
-}
-.modal-actions .btn.primary:last-child {
-  margin-left: auto;
 }
 
 .toasts,
@@ -1593,12 +1471,6 @@
 }
 .toast-error svg {
   color: var(--danger);
-}
-.toast-success svg {
-  color: var(--ok);
-}
-.toast-info svg {
-  color: var(--accent);
 }
 .toast-error .toast-close {
   color: var(--text-2);
@@ -1725,8 +1597,8 @@
   margin: 8px 0;
   max-height: 340px;
   overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-ctl);
+  background: var(--bg-field);
 }
 .batch-row {
   display: grid;
@@ -1754,7 +1626,7 @@
   padding: 1px 6px 1px 0;
 }
 .insp-fields td:first-child {
-  color: var(--muted);
+  color: var(--text-addr);
   white-space: nowrap;
 }
 
@@ -1768,8 +1640,8 @@
 .raw-guess {
   margin: 8px 0 0;
   padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-ctl);
+  background: var(--bg-field);
   line-height: 1.45;
 }
 
@@ -1781,8 +1653,8 @@
   min-height: 44px;
   margin-top: 12px;
   padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-ctl);
+  background: var(--bg-field);
   background: var(--bg-1);
   display: flex;
   flex-direction: column;
@@ -1802,6 +1674,7 @@
 }
 .ai-presets {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin: 4px 0 8px;
 }
@@ -1826,26 +1699,6 @@
   margin-top: 2px;
   flex: none;
 }
-/* A warning the user must notice (code would leave the machine; a memory error): bordered box with the
-   2 px warning edge bar BRAND.md allows, and an icon, so it does not rest on colour. */
-.ai-warn {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 8px 0;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--line-2);
-  border-left: 2px solid var(--warn);
-  background: var(--bg-hover);
-  color: var(--text);
-  font-size: 12px;
-}
-.ai-warn svg {
-  flex: none;
-  margin-top: 1px;
-  color: var(--warn);
-}
 .ai-answer {
   max-height: 50vh;
   overflow: auto;
@@ -1864,12 +1717,6 @@
 .ai-foot {
   margin-top: 6px;
 }
-.ai-presets {
-  flex-wrap: wrap;
-}
-.ai-presets-head {
-  margin-top: 6px;
-}
 
 /* ---- Function memory ---- */
 .mem-modal {
@@ -1885,8 +1732,8 @@
   max-height: 160px;
   overflow: auto;
   margin: 4px 0 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-ctl);
+  background: var(--bg-field);
 }
 .mem-source {
   display: grid;
@@ -1924,6 +1771,7 @@
   gap: 8px;
   align-items: center;
   padding: 3px 8px;
+  border-radius: var(--radius-ctl);
 }
 .mem-row-head {
   color: var(--muted);
@@ -1932,17 +1780,6 @@
 .mem-list {
   max-height: 38vh;
   overflow: auto;
-}
-.mem-list .mem-row:hover {
-  background: var(--bg-hover);
-  border-radius: var(--radius-sm);
-}
-.mem-score {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.mem-score.exact {
-  color: var(--ok);
 }
 .mem-note {
   margin-top: 8px;
@@ -1984,8 +1821,8 @@
 .cmp-list {
   flex: 1;
   overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-ctl);
+  background: var(--bg-field);
 }
 .cmp-row {
   display: grid;
@@ -2029,8 +1866,8 @@
 }
 .cmp-code {
   overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-ctl);
+  background: var(--bg-field);
   padding: 6px 0;
   font-size: 12px;
   line-height: 1.55;
@@ -2091,56 +1928,6 @@
   border-radius: 999px;
   color: var(--muted);
   font-size: 11px;
-}
-.modal.prefs {
-  width: min(460px, 92vw);
-  max-height: 88vh;
-  overflow-y: auto;
-}
-.pref-section {
-  margin: 16px 0 0;
-  font-size: 13px;
-  color: var(--text);
-}
-.pref-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
-}
-/* Preference choices: separate buttons that may wrap (nothing is clipped). The chosen one has a Clay
-   border (3.90:1 light, 4.24:1 dark against the dialog), heavier text and the selection fill, so the state
-   does not rest on a fill difference. */
-.pref-seg {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px;
-  min-width: 0;
-}
-.pref-seg-btn {
-  min-width: 32px;
-  height: 26px;
-  padding: 0 7px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-sm);
-  background: var(--bg-2);
-  color: var(--text-2);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.pref-seg-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-.pref-seg-btn.on {
-  border-color: var(--accent);
-  background: var(--bg-active);
-  color: var(--text);
-  font-weight: 600;
 }
 html[data-motion="reduce"] *,
 html[data-motion="reduce"] *::before,

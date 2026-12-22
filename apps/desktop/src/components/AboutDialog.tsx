@@ -59,8 +59,8 @@ export function AboutDialog() {
         </div>
         {tab === "about" && (
           <div className="about-pane">
-            <p className="about-text">{DESCRIPTION}</p>
-            <p className="about-text muted small">{NAME_NOTE}</p>
+            <p className="about-text">{t(DESCRIPTION)}</p>
+            <p className="about-text muted small">{t(NAME_NOTE)}</p>
             <dl className="about-kv">
               <dt>{t("about.engine")}</dt>
               <dd>{desktop ? t("about.engine.native") : t("about.engine.wasm")}</dd>
@@ -100,11 +100,11 @@ export function AboutDialog() {
             <p className="muted small">{t("about.standards.note")} {link(LINKS.standards, "STANDARDS.md")}, {link(LINKS.psb, "PSB.md")}, {link(LINKS.altumptic, t("about.link.altumptic"))}.</p>
             <ul className="about-list">
               {STANDARDS.map((s) => (
-                <li key={s.name}>
+                <li key={s.note}>
                   <div>
-                    <strong>{s.name}</strong> <span className="about-badge">{s.status}</span>
+                    <strong>{t(s.name)}</strong> <span className="about-badge">{t(s.status)}</span>
                   </div>
-                  <div className="muted small">{s.note}</div>
+                  <div className="muted small">{t(s.note)}</div>
                 </li>
               ))}
             </ul>
@@ -114,11 +114,11 @@ export function AboutDialog() {
           <div className="about-pane">
             <ul className="about-list">
               {CREDITS.map((c) => (
-                <li key={c.name}>
+                <li key={c.what}>
                   <div>
-                    <strong>{c.name}</strong> <span className="about-badge">{c.licence}</span>
+                    <strong>{t(c.name)}</strong> <span className="about-badge">{c.licence}</span>
                   </div>
-                  <div className="muted small">{c.what}</div>
+                  <div className="muted small">{t(c.what)}</div>
                 </li>
               ))}
             </ul>

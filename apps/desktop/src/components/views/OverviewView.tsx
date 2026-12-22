@@ -2,13 +2,54 @@ import { AlertTriangle, Check, Minus } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { BinaryInfo } from "../../engine/types";
-import { useLang, useT } from "../../i18n";
+import { useLang, useT, type Key } from "../../i18n";
 import { fmtAddr, useStore } from "../../store";
 import { AboutHeading } from "../overview/AboutHeading";
 import { EntropyChart } from "../overview/EntropyChart";
 import { ENTROPY_PACKED, accessWords, functionCounts, mainSections, protectionCount, protections, sectionAt, type SectionRow } from "../overview/logic";
 import { useFormatSize } from "../overview/shared";
 import "../overview/overview.css";
+
+/** Header fields come from the loaders in English; known names are shown in plain Ukrainian. */
+const HEADER_KEYS: Record<string, Key> = {
+  "COFF symbols": "hdr.coff_symbols",
+  "CPU": "hdr.cpu",
+  "Characteristics": "hdr.characteristics",
+  "Checksum": "hdr.checksum",
+  "Class": "hdr.class",
+  "DLL characteristics": "hdr.dll_characteristics",
+  "Data": "hdr.data",
+  "Entry point (RVA)": "hdr.entry_point_rva",
+  "Entry point": "hdr.entry_point",
+  "File type": "hdr.file_type",
+  "Flags": "hdr.flags",
+  "Image base": "hdr.image_base",
+  "Image": "hdr.image",
+  "Install name": "hdr.install_name",
+  "Internal name": "hdr.internal_name",
+  "Interpreter": "hdr.interpreter",
+  "Linker": "hdr.linker",
+  "Load commands": "hdr.load_commands",
+  "Machine": "hdr.machine",
+  "Minimum OS": "hdr.minimum_os",
+  "OS version": "hdr.os_version",
+  "OS/ABI": "hdr.os_abi",
+  "PDB GUID": "hdr.pdb_guid",
+  "PDB path": "hdr.pdb_path",
+  "Program headers": "hdr.program_headers",
+  "RPATH": "hdr.rpath",
+  "RUNPATH": "hdr.runpath",
+  "Rich header": "hdr.rich_header",
+  "SONAME": "hdr.soname",
+  "Section headers": "hdr.section_headers",
+  "Sections": "hdr.sections",
+  "Size of image": "hdr.size_of_image",
+  "Subsystem": "hdr.subsystem",
+  "Timestamp": "hdr.timestamp",
+  "Type": "hdr.type",
+  "UUID": "hdr.uuid",
+  "Vector table": "hdr.vector_table",
+};
 
 /**
  * "Про файл": plain facts about the opened file. `heading` is false when the shell already shows the file
@@ -185,7 +226,7 @@ function Details({ info }: { info: BinaryInfo }) {
         <dl className="ab-kv">
           {info.headers.map((h) => (
             <div key={h.key}>
-              <dt>{h.key}</dt>
+              <dt>{HEADER_KEYS[h.key] ? t(HEADER_KEYS[h.key]) : h.key}</dt>
               <dd className="mono selectable">{h.value}</dd>
             </div>
           ))}
