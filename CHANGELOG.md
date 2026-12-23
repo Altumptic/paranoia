@@ -16,6 +16,7 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - Decompilation of large functions is faster: GNU `ls` goes from 11.4 s to 4.5 s for all three views of every function; the text is byte-identical on 19 000 functions from nine binaries.
 
 ### Fixed
+- Benchmark: Ghidra's addresses for position-independent ELF files are shifted back from its 0x100000 load address, so they compare with the ground truth. A second benchmark run on 11 ELF files is in [docs/BENCHMARK.md](docs/BENCHMARK.md).
 - The analysis-options test no longer fails when the test binary holds more strings than the list keeps.
 
 ## 0.11.0 — 2026-12-22

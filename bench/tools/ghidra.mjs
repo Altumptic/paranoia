@@ -197,12 +197,28 @@ export async function loadOrRun({ repoRoot, binaryPath, sha256, workDir, force =
         fs.writeFileSync(adapterPath, JSON.stringify(timing, null, 2) + '\n');
     }
 
-    const records = fs
+    const rows = fs
         .readFileSync(jsonlPath, 'utf8')
         .split(/\r?\n/)
         .filter((l) => l.trim())
-        .map((l) => JSON.parse(l))
-        .filter((r) => r.kind === 'function');
+        .map((l) => JSON.parse(l));
+    const records = rows.filter((r) => r.kind === 'function');
+    // Ghidra loads a position-independent ELF (e_type ET_DYN) at 0x100000; the ground truth and
+    // Paranoia use the file's own addresses (base 0). Shift Ghidra's addresses back so the two
+    // compare (without this every function of a PIE counted as not found).
+    const header = rows.find((r) => r.kind === 'header');
+    const bytes = fs.readFileSync(binaryPath);
+    const pieElf = bytes.length > 18 && bytes.readUInt32BE(0) === 0x7f454c46 && bytes.readUInt16LE(16) === 3;
+    const delta = pieElf && header?.imageBase ? BigInt('0x' + header.imageBase) : 0n;
+    if (delta !== 0n) {
+        const back = (a) => (a ? '0x' + (BigInt(a) - delta).toString(16) : a);
+        for (const f of records) {
+            f.entry = back(f.entry);
+            for (const c of f.calls ?? []) {
+                if (c.entry) c.entry = back(c.entry);
+            }
+        }
+    }
 
     const callsByAddr = new Map();
     for (const f of records) {

@@ -1,0 +1,150 @@
+{
+  "schema": "paranoia-bench-corpus/1",
+  "corpusVersion": 1,
+  "host": {
+    "platform": "linux",
+    "arch": "x64",
+    "note": "System DLL/ELF bytes depend on the host OS build; Go/Rust bytes depend on the pinned toolchain versions."
+  },
+  "toolchain": {
+    "go": "go version go1.27.5 linux/amd64",
+    "goRoot": "/usr/local/go1.27.5",
+    "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+    "rustSysroot": "/root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu",
+    "node": "v22.24.0"
+  },
+  "entries": [
+    {
+      "id": "gofmt_go123_amd64v1",
+      "file": "gofmt_go123_amd64v1.exe",
+      "sha256": "4ec641c76604b4b0414f907bf418f893788c455a52ca435d47b909b51bd59fab",
+      "size": 4398314,
+      "format": "elf",
+      "arch": "x86_64",
+      "bits": 64,
+      "category": "go",
+      "gtSource": "go-pclntab",
+      "provenance": "built by GOAMD64=v1 with go version go1.27.5 linux/amd64: go build -trimpath  -o gofmt_go123_amd64v1.exe cmd/gofmt (cwd $GOROOT/src)"
+    },
+    {
+      "id": "gofmt_go123_amd64v1_stripped",
+      "file": "gofmt_go123_amd64v1_stripped.exe",
+      "sha256": "f906e6b88e23ae2aea7b4c8edac53c889b82b1b9a3936c891ace24d4a961250b",
+      "size": 2916512,
+      "format": "elf",
+      "arch": "x86_64",
+      "bits": 64,
+      "category": "go",
+      "gtSource": "go-pclntab",
+      "provenance": "built by GOAMD64=v1, -ldflags \"-s -w\" with go version go1.27.5 linux/amd64: go build -trimpath -ldflags -s -w -o gofmt_go123_amd64v1_stripped.exe cmd/gofmt (cwd $GOROOT/src)"
+    },
+    {
+      "id": "gofmt_go123_amd64v3",
+      "file": "gofmt_go123_amd64v3.exe",
+      "sha256": "1f0cd68646b2b781b6c2337afa62534edc1a5c69c3349d53e600a2467103e145",
+      "size": 4383448,
+      "format": "elf",
+      "arch": "x86_64",
+      "bits": 64,
+      "category": "go",
+      "gtSource": "go-pclntab",
+      "provenance": "built by GOAMD64=v3 with go version go1.27.5 linux/amd64: go build -trimpath  -o gofmt_go123_amd64v3.exe cmd/gofmt (cwd $GOROOT/src)"
+    },
+    {
+      "id": "gofmt_go123_amd64v3_stripped",
+      "file": "gofmt_go123_amd64v3_stripped.exe",
+      "sha256": "208d15641565b60ff55b7dcda7684e36c5c906e6e02df1a52fc1e65fa8e7f2ea",
+      "size": 2908320,
+      "format": "elf",
+      "arch": "x86_64",
+      "bits": 64,
+      "category": "go",
+      "gtSource": "go-pclntab",
+      "provenance": "built by GOAMD64=v3, -ldflags \"-s -w\" with go version go1.27.5 linux/amd64: go build -trimpath -ldflags -s -w -o gofmt_go123_amd64v3_stripped.exe cmd/gofmt (cwd $GOROOT/src)"
+    },
+    {
+      "id": "gojson_go123_amd64v1",
+      "file": "gojson_go123_amd64v1.exe",
+      "sha256": "3968d04ef62714a9e86283aa9a4a41135e59ae930d7e8bdd22e8f2a857db58e1",
+      "size": 3956689,
+      "format": "elf",
+      "arch": "x86_64",
+      "bits": 64,
+      "category": "go",
+      "gtSource": "go-pclntab",
+      "provenance": "built from bench/corpus/src/gojson.go (default flags) with go version go1.27.5 linux/amd64"
+    },
+    {
+      "id": "gojson_go123_amd64v1_stripped",
+      "file": "gojson_go123_amd64v1_stripped.exe",
+      "sha256": "50530718f06e7ec97f62845aa8e810093abaf01dfa6195f0f4fac656d9043864",
+      "size": 2597024,
+      "format": "elf",
+      "arch": "x86_64",
+      "bits": 64,
+      "category": "go",
+      "gtSource": "go-pclntab",
+      "provenance": "built from bench/corpus/src/gojson.go (-ldflags \"-s -w\") with go version go1.27.5 linux/amd64"
+    },
+    {
+      "id": "rust_algo_gnu",
+      "file": "rust_algo_gnu.exe",
+      "sha256": "49c4d3a817a727a636e3463e0ec5336e658b4f60e688994f39f3003d3f260020",
+      "size": 4425272,
+      "format": "elf",
+      "arch": "x86_64",
+      "bits": 64,
+      "category": "rust",
+      "gtSource": "coff-symbols",
+      "provenance": "built from bench/corpus/src/rust-algo.rs with rustc 1.97.0 (2d8144b78 2026-07-07): rustc -O -C debuginfo=0 -C codegen-units=1"
+    },
+    {
+      "id": "rust_hello_gnu",
+      "file": "rust_hello_gnu.exe",
+      "sha256": "3cc5aeae7775b479ca302319522629599f6c3e51972fb297589d2995295f1afa",
+      "size": 4361776,
+      "format": "elf",
+      "arch": "x86_64",
+      "bits": 64,
+      "category": "rust",
+      "gtSource": "coff-symbols",
+      "provenance": "built from bench/corpus/src/rust-hello.rs with rustc 1.97.0 (2d8144b78 2026-07-07): rustc -O -C debuginfo=0"
+    },
+    {
+      "id": "sys_cat",
+      "file": "sys_cat",
+      "sha256": "0d5c6788b9e87eb2f6672ae7dd1fb1fc9e4d13b930d988f28e4c040ff5b79c19",
+      "size": 39384,
+      "format": "elf",
+      "arch": "x86_64",
+      "bits": 64,
+      "category": "system-elf",
+      "gtSource": "none",
+      "provenance": "copied unmodified from /bin/cat"
+    },
+    {
+      "id": "sys_ls",
+      "file": "sys_ls",
+      "sha256": "2726eb35864608ff34969fbf45ef4afcbba95eefed5ce5653c9c0124c4cd26cf",
+      "size": 142312,
+      "format": "elf",
+      "arch": "x86_64",
+      "bits": 64,
+      "category": "system-elf",
+      "gtSource": "none",
+      "provenance": "copied unmodified from /usr/bin/ls"
+    },
+    {
+      "id": "sys_true",
+      "file": "sys_true",
+      "sha256": "8a63c98320173f79e263115e10cefc170155e47d1fd4b5a70e4429d2699cae28",
+      "size": 26936,
+      "format": "elf",
+      "arch": "x86_64",
+      "bits": 64,
+      "category": "system-elf",
+      "gtSource": "none",
+      "provenance": "copied unmodified from /usr/bin/true"
+    }
+  ]
+}
