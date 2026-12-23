@@ -19,6 +19,9 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - CI installs the `.deb`, unpacks the AppImage, mounts the `.dmg` and runs the command-line tool on every system before a release ([docs/VALIDATION-MATRIX.md](docs/VALIDATION-MATRIX.md)). Signing of the Windows and macOS command-line tools is wired and waits for certificates ([docs/SIGNING.md](docs/SIGNING.md)).
 
 ### Fixed
+- Imported functions keep their names in programs built with CET landing marks (the default on Ubuntu) and in AArch64 ELF files. Their stubs begin with `endbr64` or `adrp`, were not recognised, and calls showed as `sub_3500` instead of `free`; code after a call to `abort` or `exit` was also read as if the call returned. In the `gzip` of Ubuntu 24.04, 67 stubs are now named, before none were.
+- A `switch` ends where its range check says. The check sits in the block in front of the jump and was not found, so the entries of the next tables were followed too, often into the middle of instructions; one function of the same `gzip` had 154 such blocks. Tables whose address is loaded in front of a loop are now recovered as well. On five programs (`gzip` 1.12 twice, 1.13, `ls`, `xz`) every block now starts on an instruction that `objdump` also lists.
+- `paranoia … | head` ends quietly instead of printing a Rust panic.
 - Help → Check for updates works again. The repository was renamed on 21 December 2026, GitHub now answers with the new address, and the check refused it. Versions 0.10.0 and 0.11.0 still have the old check: on those, open the [Releases page](https://github.com/Altumptic/Terrako/releases) yourself.
 
 ## 0.11.0 — 2026-12-22

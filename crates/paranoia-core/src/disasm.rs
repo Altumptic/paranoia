@@ -33,6 +33,11 @@ pub struct Decoded {
     pub valid: bool,
 }
 
+/// `endbr64` / `endbr32`, the landing mark of CET's indirect branch tracking.
+fn is_endbr(bytes: &[u8]) -> bool {
+    matches!(bytes, [0xf3, 0x0f, 0x1e, 0xfa | 0xfb, ..])
+}
+
 impl Decoded {
     fn invalid() -> Self {
         Decoded { len: 1, flow: Flow::None, target: None, data_ref: None, mem_size: 0, indirect_slot: None, valid: false }
@@ -108,6 +113,37 @@ impl Disassembler {
     pub fn reset(&mut self) {
         self.adrp = [None; 32];
         self.pending = None;
+    }
+
+    /// The import slot the code at `start` jumps through, when that is all it does: `jmp [slot]`, the same after
+    /// `endbr64` (the `.plt.sec` stubs of toolchains that enable CET, such as Ubuntu's), or AArch64's
+    /// `adrp` / `ldr` / `add` / `br`, with or without `bti` first. Register state of the caller is kept.
+    pub fn import_stub(&mut self, src: &dyn crate::analysis::CodeSource, start: u64) -> Option<u64> {
+        let longest = match self.arch {
+            Arch::X86 | Arch::X86_64 => 2,
+            Arch::Arm64 => 5,
+            _ => 1,
+        };
+        let saved = (self.adrp, self.pending);
+        self.reset();
+        let mut va = start;
+        let mut slot = None;
+        let mut found = None;
+        for _ in 0..longest {
+            let Some(bytes) = src.code_at(va) else { break };
+            let d = self.decode(bytes, va);
+            slot = d.indirect_slot.or(d.data_ref).filter(|s| src.import_at(*s).is_some()).or(slot);
+            match d.flow {
+                Flow::Jump if d.valid && d.target.is_none() => {
+                    found = slot;
+                    break;
+                }
+                Flow::None if d.valid && (self.arch == Arch::Arm64 || is_endbr(bytes)) => va += d.len as u64,
+                _ => break,
+            }
+        }
+        (self.adrp, self.pending) = saved;
+        found
     }
 
     pub fn decode(&mut self, bytes: &[u8], va: u64) -> Decoded {

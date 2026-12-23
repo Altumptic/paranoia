@@ -663,7 +663,7 @@ impl Binary {
             blocks.insert(b.start, (v, b.succs.clone()));
         }
         let args = ssa_args(bits, self.info.format);
-        let (switches, index) = self.jump_tables(&blocks, bits);
+        let (switches, index) = self.jump_tables(&blocks);
         let s = crate::ssa::build_switches(f.address, &blocks, bits, ssa_volatile(bits, self.info.format), args, &index);
         let lookup = |a: u64| self.name_at(a);
         let returns = blocks.values().flat_map(|(v, _)| v.iter()).any(|i| i.mnemonic() == Mnemonic::Ret) && writes_rax_before_ret(&blocks);
@@ -683,18 +683,15 @@ impl Binary {
 
     /// The jump tables of a function: for every block that ends in an indirect jump through a recovered
     /// table, the targets in table order and the register that indexes the table.
-    fn jump_tables(
-        &self,
-        blocks: &BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)>,
-        bits: u32,
-    ) -> (HashMap<u64, Vec<u64>>, HashMap<u64, Register>) {
+    fn jump_tables(&self, blocks: &BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)>) -> (HashMap<u64, Vec<u64>>, HashMap<u64, Register>) {
         let (mut targets, mut index) = (HashMap::new(), HashMap::new());
-        for (start, (insns, _)) in blocks {
+        let Some(a) = &self.analysis else { return (targets, index) };
+        for (insns, _) in blocks.values() {
             let Some(jmp) = insns.last().filter(|i| i.mnemonic() == Mnemonic::Jmp && i.flow_control() == FlowControl::IndirectBranch)
             else {
                 continue;
             };
-            let Some(sw) = crate::switch::recover(&crate::Source(self), bits, *start, jmp.ip(), jmp.len() as u64) else { continue };
+            let Some(sw) = a.switches.get(&jmp.ip()) else { continue };
             // The scaled index of the table load is the switch variable.
             let Some(idx) = insns
                 .iter()
@@ -708,7 +705,7 @@ impl Binary {
             else {
                 continue;
             };
-            targets.insert(jmp.ip(), sw.targets);
+            targets.insert(jmp.ip(), sw.targets.clone());
             index.insert(jmp.ip(), idx);
         }
         (targets, index)
@@ -1952,8 +1949,7 @@ fn dividend_is_accumulator(before: &[Ins], div: &Ins) -> bool {
 
 /// `switch (idx) { case …: goto …; }` for a jump through a recovered table.
 fn switch_lines(ctx: &Ctx<'_>, insns: &[Ins], jmp: &Ins, indent: u8) -> Option<Vec<PseudoLine>> {
-    let start = insns.first()?.ip();
-    let sw = crate::switch::recover(&crate::Source(ctx.bin), ctx.bits, start, jmp.ip(), jmp.len() as u64)?;
+    let sw = ctx.bin.analysis.as_ref()?.switches.get(&jmp.ip())?;
     // The scaled index of the table load is the switch variable.
     let idx = insns
         .iter()

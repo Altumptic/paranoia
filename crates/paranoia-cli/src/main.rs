@@ -380,7 +380,22 @@ fn print_json<T: serde::Serialize + ?Sized>(v: &T) -> Result<()> {
     Ok(())
 }
 
+/// `paranoia … | head` closes our output early, which makes `println!` panic. End quietly then, with the exit code a
+/// shell gives a program stopped by SIGPIPE; every other panic is reported as usual (a full disk, for example).
+fn end_quietly_on_closed_output() {
+    const CLOSED: &str = if cfg!(windows) { "(os error 232)" } else { "(os error 32)" };
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |p| {
+        let text = p.payload().downcast_ref::<String>().map_or("", |s| s.as_str());
+        if text.starts_with("failed printing to stdout") && text.ends_with(CLOSED) {
+            std::process::exit(141);
+        }
+        report(p);
+    }));
+}
+
 fn main() -> Result<()> {
+    end_quietly_on_closed_output();
     let cli = Cli::parse();
     if let Some(s) = &cli.svd {
         let _ = SVD.set(s.clone());

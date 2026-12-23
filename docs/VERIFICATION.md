@@ -119,7 +119,7 @@ Line-based C view: sign extension from memory or a narrow register read the valu
 - The reference is this CPU (the GitHub runner or the local one), not every x86-64 CPU; the instructions used are architecturally defined, except that the flags the architecture leaves undefined are never read.
 - It checks that the C computes what the code computes, not that it is readable or that variables and types are the ones a programmer wrote.
 
-> Note: On Linux x86-64, you can also point `PARANOIA_X86_RUN` at Anthropic Rattle's formal x86-64 model runner (`x86-run` from `anthropics/rattle`) to cross-check the assembled test binaries against a formal processor semantics model in addition to native CPU execution.
+> `PARANOIA_X86_RUN` takes any command that runs a Linux program given its path. [`x86-run`](https://github.com/anthropics/rattle/tree/main/x86-model) from Anthropic's Rattle, which runs programs on a formal model of the processor, has that shape. We have not run the comparison with it; every number on this page comes from a real CPU or QEMU.
 
 ### Compiler output (gcc)
 

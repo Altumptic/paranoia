@@ -116,6 +116,13 @@ try {
   if (!ver.startsWith(`Terrako ${version}`)) throw new Error(`unexpected --version output: "${ver}" (expected prefix "Terrako ${version}")`);
   console.log(`smoke-cli: version ok (${ver})`);
 
+  // A reader that closes our output early (`| head`) is not an error to print about.
+  if (process.platform !== "win32") {
+    const piped = spawnSync("sh", ["-c", '"$0" functions "$1" | head -n 1', bin, sample], { encoding: "utf8" });
+    if (!piped.stdout.trim() || piped.stderr.trim()) throw new Error(`output closed early by head: ${piped.stderr}`);
+    console.log("smoke-cli: closed output ok");
+  }
+
   // 2. info
   const info = run(["info", sample]);
   if (!info.trim()) throw new Error("paranoia info produced empty output");
