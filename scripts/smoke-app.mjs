@@ -4,20 +4,18 @@
 //   node scripts/smoke-app.mjs --dir apps/desktop/out/win-unpacked --file target/release/paranoia-engine.exe \
 //        --version 0.10.0 [--shot smoke.png] [--no-sandbox] [--timeout 120]
 //
-// It drives the window over the Chrome DevTools protocol (the page itself has DevTools disabled,
-// but the remote-debugging port is still served). Checks, in order:
+// It drives the window with app-driver.mjs. Checks, in order:
 //   - the window opens and the desktop bridge is there;
 //   - the app's version is the package version and the engine is the one shipped in the package;
 //   - the file given on the command line is analysed: the list column, the work panel and a function list with rows;
-//   - no uncaught exception or console error on the way.
+//   - no uncaught exception or console error on the way, and no network request at all.
 // Then it asks the app to close (Browser.close) and waits for it to exit.
 //
 // Needs Node 22 (global WebSocket and fetch). On Linux run it under xvfb-run with --no-sandbox
 // (CI runners cannot give chrome-sandbox the setuid bit).
-import { spawn } from "node:child_process";
-import { existsSync, readdirSync, statSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { writeFileSync } from "node:fs";
+
+import { launch, sleep } from "./app-driver.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -35,91 +33,16 @@ if (!dir || !sample || !version) {
   process.exit(2);
 }
 
-/** The app's executable inside an electron-builder "unpacked" directory. */
-function findApp(d) {
-  if (process.platform === "win32") return join(d, "Paranoia.exe");
-  if (process.platform === "darwin") {
-    const macos = join(d, "Paranoia.app", "Contents", "MacOS");
-    return join(macos, readdirSync(macos)[0]);
-  }
-  // Linux: the Electron binary is by far the largest file at the top of the folder.
-  const files = readdirSync(d).map((n) => join(d, n)).filter((p) => statSync(p).isFile());
-  return files.sort((a, b) => statSync(b).size - statSync(a).size)[0];
-}
-
-const exe = findApp(resolve(dir));
-if (!existsSync(exe)) {
-  console.error(`smoke: no app at ${exe}`);
-  process.exit(2);
-}
-const port = 9300 + Math.floor(Math.random() * 500);
-const profile = mkdtempSync(join(tmpdir(), "paranoia-smoke-"));
 const problems = [];
 const fail = (m) => problems.push(m);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const deadline = Date.now() + timeoutS * 1000;
 
-const appArgs = [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`];
-if (flag("--no-sandbox")) appArgs.push("--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage");
-appArgs.push(resolve(sample));
-console.log(`smoke: ${exe}`);
-const child = spawn(exe, appArgs, { stdio: ["ignore", "pipe", "pipe"] });
-let output = "";
-child.stdout.on("data", (d) => (output += d));
-child.stderr.on("data", (d) => (output += d));
-let exited = null;
-child.on("exit", (code, sig) => (exited = { code, sig }));
-
-async function targets() {
-  const r = await fetch(`http://127.0.0.1:${port}/json`);
-  return r.json();
-}
+let app;
 
 async function main() {
-  let page;
-  while (Date.now() < deadline) {
-    if (exited) throw new Error(`the app exited before showing a window (code ${exited.code}, signal ${exited.sig})\n${output.slice(-2000)}`);
-    try {
-      page = (await targets()).find((t) => t.type === "page");
-      if (page) break;
-    } catch {
-      /* not listening yet */
-    }
-    await sleep(500);
-  }
-  if (!page) throw new Error("no window appeared before the timeout");
-
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((res, rej) => {
-    ws.onopen = res;
-    ws.onerror = () => rej(new Error("could not attach to the window"));
-  });
-  let id = 0;
-  const pending = new Map();
-  const logs = [];
-  ws.onmessage = (m) => {
-    const d = JSON.parse(m.data);
-    if (d.id && pending.has(d.id)) {
-      pending.get(d.id)(d);
-      pending.delete(d.id);
-    } else if (d.method === "Runtime.exceptionThrown") {
-      logs.push(`exception: ${d.params.exceptionDetails.text} ${(d.params.exceptionDetails.exception?.description ?? "").slice(0, 300)}`);
-    } else if (d.method === "Runtime.consoleAPICalled" && d.params.type === "error") {
-      logs.push(`console.error: ${d.params.args.map((a) => a.value ?? a.description).join(" ").slice(0, 300)}`);
-    }
-  };
-  const send = (method, params = {}) =>
-    new Promise((res) => {
-      const i = ++id;
-      pending.set(i, res);
-      ws.send(JSON.stringify({ id: i, method, params }));
-    });
-  const ev = async (expression) => {
-    const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
-    if (r.result?.exceptionDetails) throw new Error(`page script failed: ${r.result.exceptionDetails.text}`);
-    return r.result?.result?.value;
-  };
-  await send("Runtime.enable");
+  app = await launch({ dir, file: sample, sandbox: !flag("--no-sandbox"), deadline });
+  console.log(`smoke: ${app.exe}`);
+  const { ev, send } = app;
 
   // The desktop bridge and the engine.
   const bridge = await ev(`!!window.paranoia && typeof window.paranoia.info === "function"`);
@@ -179,44 +102,26 @@ async function main() {
     if (s.result?.data) writeFileSync(shot, Buffer.from(s.result.data, "base64"));
   }
   await sleep(500); // let late errors arrive
-  for (const l of logs) fail(l);
-
-  try {
-    ws.close();
-  } catch {
-    /* already closed */
-  }
-  // Ask the whole browser to close; it never answers, because the connection goes away with it.
-  const meta = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
-  const control = new WebSocket(meta.webSocketDebuggerUrl);
-  await new Promise((res) => {
-    control.onopen = () => {
-      control.send(JSON.stringify({ id: 1, method: "Browser.close" }));
-      res();
-    };
-    control.onerror = res;
-  });
+  for (const l of app.errors) fail(l);
+  await app.close();
 }
 
-let code = 0;
 try {
   await main();
 } catch (e) {
   fail(String(e.message ?? e));
 }
-// The app should leave by itself after Browser.close; ours is the only process we end by force.
-for (let i = 0; i < 20 && !exited; i++) await sleep(500);
-if (!exited) {
-  fail("the app did not exit after being asked to close");
-  child.kill();
+// The app should leave by itself after being asked to close.
+if (app) {
+  const { left, requests } = await app.cleanup();
+  if (!left) fail("the app did not exit after being asked to close");
+  for (const url of requests) fail(`the app asked the network for ${url} by itself`);
+  console.log(`smoke: network requests ${requests.length}`);
 }
-rmSync(profile, { recursive: true, force: true });
 if (problems.length) {
   console.error("smoke: FAILED");
   for (const p of problems) console.error(`  - ${p}`);
-  if (output.trim()) console.error(`--- app output (tail) ---\n${output.slice(-3000)}`);
-  code = 1;
-} else {
-  console.log("smoke: ok");
+  if (app?.output().trim()) console.error(`--- app output (tail) ---\n${app.output().slice(-3000)}`);
+  process.exit(1);
 }
-process.exit(code);
+console.log("smoke: ok");

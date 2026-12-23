@@ -11,9 +11,7 @@ The product is called **Terrako** (formerly Paranoia) from 21 December 2026. Nam
 | The data and configuration folders: `%APPDATA%\Paranoia`, `~/.config/Paranoia`, `~/Library/Application Support/Paranoia`, and the plugins folder inside them | [PLUGINS.md](PLUGINS.md), [MCP.md](MCP.md), [PRIVACY.md](PRIVACY.md) |
 | Plugin API and namespace identifiers | [PLUGINS.md](PLUGINS.md) |
 | Environment variables (`PARANOIA_*`) | [CONTRIBUTING.md](../CONTRIBUTING.md) |
-| The update feed | Help → Check for updates |
-| The GitHub repository `Altumptic/paranoia`, git tags, and the signing identity (`.github/workflows/ci.yml` on `refs/tags/v…`) | Verification commands, [VERIFY.md](VERIFY.md) |
 
-Past CHANGELOG entries and release notes keep the name they were published under. Builds up to 21 December 2026 are verified with `--repo Altumptic/paranoia`; see [RELEASING.md](RELEASING.md).
+Past CHANGELOG entries and release notes keep the name they were published under.
 
-The rename was announced by Altumptic on 21 December 2026 in [note ALT-164](https://altumptic.com/research/phobia-wallet-lemonsees-paranoia-renamed-noro-glinko-terrako). The GitHub repository is now `Altumptic/Terrako`; the old address redirects, but build provenance records the repository name at build time, so a release built before the rename verifies with `--repo Altumptic/paranoia` and fails with `--repo Altumptic/Terrako`. No release has been built under the new name yet, so this document does not say how one will verify.
+The rename was announced by Altumptic on 21 December 2026 in [note ALT-164](https://altumptic.com/research/phobia-wallet-lemonsees-paranoia-renamed-noro-glinko-terrako). The GitHub repository is now `Altumptic/Terrako`; the old address redirects, but signatures and build provenance record the repository name at build time. v0.10.0 and earlier verify with `Altumptic/paranoia`, v0.11.0 and later with `Altumptic/Terrako`. Checked on the v0.11.0 files: the signature names `https://github.com/Altumptic/Terrako/.github/workflows/ci.yml@refs/tags/v0.11.0` ([VERIFY.md](VERIFY.md)).

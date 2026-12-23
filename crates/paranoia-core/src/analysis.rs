@@ -216,6 +216,11 @@ pub fn run(
         a.functions.push(f);
     }
     a.functions.iter_mut().for_each(|f| f.calls.sort_unstable());
+    // Code that several functions reach was walked once for each of them; a reference in it counts once.
+    for refs in a.xrefs.values_mut() {
+        refs.sort_by_key(|r| (r.from, r.kind as u8));
+        refs.dedup_by_key(|r| (r.from, r.kind as u8));
+    }
     a
 }
 
@@ -554,6 +559,21 @@ mod tests {
     }
 
     /// The stubs of toolchains that enable CET begin with `endbr64`; the call to one that does not return ends the block.
+    #[test]
+    fn a_reference_in_shared_code_counts_once() {
+        // 0x1010 and 0x1020 both jump to 0x1030, which calls 0x1040.
+        let code = code(&[
+            (0x1000, "call 0x1010; call 0x1020; ret"),
+            (0x1010, "jmp 0x1030"),
+            (0x1020, "jmp 0x1030"),
+            (0x1030, "call 0x1040; ret"),
+            (0x1040, "ret"),
+        ]);
+        let a = analyse(&Mem { code, data: Vec::new(), imports: Vec::new() }, crate::Arch::X86_64, 64);
+        assert_eq!(a.functions.iter().filter(|f| f.calls.contains(&0x1040)).count(), 2, "both functions reach the call");
+        assert_eq!(a.xrefs[&0x1040].iter().map(|r| r.from).collect::<Vec<_>>(), [0x1030]);
+    }
+
     #[test]
     fn import_stubs_behind_a_landing_mark_are_thunks() {
         let mut bytes = code(&[(0x1000, "call 0x1020")]);

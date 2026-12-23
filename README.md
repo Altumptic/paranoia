@@ -20,7 +20,7 @@ An [Altumptic](https://altumptic.com/products/terrako) project · [analysis docu
 
 Terrako (formerly Paranoia) does disassembly, control-flow graphs, decompilation, debugging and scripting, with keys and scripting names that IDA users will recognise. It remembers the functions you name and recognises them in the next file you open, and it compares two versions of a program function by function. It runs entirely on your machine: no account, no telemetry, no background network traffic. The engine is written in Rust and the same engine is used by the desktop app, the command-line tool, an MCP server for AI agents and a WebAssembly build (`crates/paranoia-wasm`, not released as a separate product).
 
-**The name.** From the Latin *terra*, earth, and terracotta. Said with the stress on the second syllable (te-RRA-ko). The mark is a sun rising over layers of earth: the arcs are strata, the circle is the dawn, and a horizon line sits under it. The command-line tool, the release file names and the configuration folders still carry the old name for now; see [docs/RENAME.md](docs/RENAME.md). The rename was announced on 21 December 2026 in [note ALT-164](https://altumptic.com/research/phobia-wallet-lemonsees-paranoia-renamed-noro-glinko-terrako). Releases built before that date are verified with `--repo Altumptic/paranoia` ([how](#check-a-download)).
+**The name.** From the Latin *terra*, earth, and terracotta. Said with the stress on the second syllable (te-RRA-ko). The mark is a sun rising over layers of earth: the arcs are strata, the circle is the dawn, and a horizon line sits under it. The command-line tool, the release file names and the configuration folders still carry the old name for now; see [docs/RENAME.md](docs/RENAME.md). The rename was announced on 21 December 2026 in [note ALT-164](https://altumptic.com/research/phobia-wallet-lemonsees-paranoia-renamed-noro-glinko-terrako). Releases built before that date (v0.10.0 and earlier) are verified with `--repo Altumptic/paranoia` ([how](#check-a-download)).
 
 **Get started:** download the file for your system from [Releases](https://github.com/Altumptic/Terrako/releases/latest), check it against `SHA256SUMS` ([how](#check-a-download)), then run it. Platform notes are in [Install](#install).
 
@@ -31,18 +31,20 @@ Terrako (formerly Paranoia) does disassembly, control-flow graphs, decompilation
 - People who meet the same code again: names, comments and struct types you set are kept per function and carried over to the next sample or version ([docs/FUNCTION-MEMORY.md](docs/FUNCTION-MEMORY.md)).
 
 <p align="center">
-  <img src="docs/screenshots/pseudocode-dark.png" alt="The Як на C tab (pseudocode) with the function list on the left and the plain-language explanation on the right" width="49%" />
-  <img src="docs/screenshots/graph-dark.png" alt="The Схема tab: control-flow graph of a function" width="49%" />
+  <img src="docs/screenshots/pseudocode-dark.png" alt="The As C tab: pseudocode of a function, with the function list on the left and a plain-language explanation on the right" width="49%" />
+  <img src="docs/screenshots/graph-dark.png" alt="The Graph tab: control-flow graph of a function" width="49%" />
 </p>
 <p align="center">
-  <img src="docs/screenshots/listing-light.png" alt="The Код tab (listing) in the light theme" width="49%" />
-  <img src="docs/screenshots/overview-dark.png" alt="The Про файл tab: what the file is, protections, entropy and main sections" width="49%" />
+  <img src="docs/screenshots/walkthrough-3-side-by-side.png" alt="Two versions of gzip compared: four functions changed, and the new lines of one of them are marked in green" width="49%" />
+  <img src="docs/screenshots/overview-dark.png" alt="The About the file tab: what the file is, protections, entropy and main sections" width="49%" />
 </p>
 <p align="center">
-  <img src="docs/screenshots/welcome-light.png" alt="Welcome screen in the light theme" width="49%" />
-  <img src="docs/screenshots/settings-menu-dark.png" alt="The settings menu in the header, which holds every command" width="49%" />
+  <img src="docs/screenshots/listing-light.png" alt="The Code tab (listing) in the light theme" width="49%" />
+  <img src="docs/screenshots/overview-uk-light.png" alt="The same About the file tab with the interface in Ukrainian" width="49%" />
 </p>
-<p align="center"><sub>Screenshots of the current build, taken by <code>scripts/screenshots.cjs</code> (gzip as the sample). The interface is in Ukrainian by default; English is one choice away (Мова / Language in the preferences). Tabs: Про файл (About the file), Код (code), Схема (graph), Як на C (pseudocode), Байти (bytes). The old menu bar is gone: every command is in the settings menu at the right end of the header, and the menu paths in these documents (for example Help → Check for updates) name its groups.</sub></p>
+<p align="center"><sub>The packaged app on Linux with the <code>gzip</code> of Ubuntu 24.04, taken by <a href="scripts/screenshots.mjs"><code>scripts/screenshots.mjs</code></a>. The interface starts in Ukrainian; for English open the settings menu at the right end of the header and choose <b>Мова / Language</b>. Every command is in that menu, and the menu paths in these documents (for example Help → Check for updates) name its groups.</sub></p>
+
+**See it at work:** [what did a security update change?](docs/WALKTHROUGH.md) takes a real Ubuntu fix for `gzip` and finds it in the program without the source, step by step, with the files and hashes to repeat it.
 
 ## Features
 
@@ -62,7 +64,7 @@ Terrako (formerly Paranoia) does disassembly, control-flow graphs, decompilation
 
 ## Limits
 
-- Pseudocode exists for x86/x64, and as experimental output for AArch64 and Thumb-2. RISC-V, MIPS, PowerPC and 32-bit ARM have disassembly and graphs only. Do not trust x86 pseudocode without the listing: C·SSA is the default x86 view. Compared with the processor on 3 000 random integer leaf functions, C·SSA agrees on 99.6 % and the older line-based view, one click away, on 19 %. The comparison does not generate calls, stack variables or jump tables, nor `rol`, `adc`, string instructions and 8-bit shifts, which C·SSA still writes as `__asm`, and real binaries use all of these, so these shares do not describe compiled programs and the listing stays the reference. CI runs the comparison on every push ([docs/VERIFICATION.md](docs/VERIFICATION.md#x86-64)).
+- Pseudocode exists for x86/x64, and as experimental output for AArch64 and Thumb-2. RISC-V, MIPS, PowerPC and 32-bit ARM have disassembly and graphs only. Do not trust x86 pseudocode without the listing: C·SSA is the default x86 view. C·SSA agrees with the processor on all of 20 000 random integer leaf functions. Of 900 functions compiled by gcc, 801 agree, none differ and 99 could not be compared, because they use instructions C·SSA still writes as `__asm`: string instructions, SSE, some `setcc` and `div` forms. The older line-based view, one click away, agrees on 18 % of the random functions. The random functions have no calls, stack variables or jump tables, and real programs have all of these, so the listing stays the reference. CI runs both comparisons on every push ([docs/VERIFICATION.md](docs/VERIFICATION.md#x86-64)).
 - AArch64 and Thumb-2 pseudocode is executed against QEMU and agrees on 60 000 and 40 000 random functions of the supported instructions ([docs/VERIFICATION.md](docs/VERIFICATION.md#aarch64)). Neither has been compared with real firmware, Thumb `it` blocks stay as text, and AArch64 has been measured on Go binaries only and tested on system programs on CI's ARM runners.
 - MIPS has only been tested on known instruction encodings, not on a full binary.
 - On a 32-bit PE, functions that nothing calls are found by a scan for prologues and relocation targets, not from an unwind table, so that list is a heuristic. Against the functions Microsoft's public symbols name it finds 99.3 % on four system DLLs and 81.7 % on a fifth (`ole32`, whose misses are a table of a thousand tiny stubs), and it agrees with Ghidra's list at about 98 % in both directions. Public symbols do not name static functions, so extra functions are not counted as errors ([docs/BENCHMARK.md](docs/BENCHMARK.md)).
@@ -114,12 +116,12 @@ Get-FileHash .\Paranoia-<version>-portable.exe -Algorithm SHA256   # compare wit
 
 ```bash
 cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/Altumptic/paranoia/\.github/workflows/ci\.yml@refs/tags/v' \
+  --certificate-identity-regexp '^https://github\.com/Altumptic/Terrako/\.github/workflows/ci\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify Paranoia-<version>-portable.exe --repo Altumptic/paranoia
+gh attestation verify Paranoia-<version>-portable.exe --repo Altumptic/Terrako
 ```
 
-More in [docs/VERIFY.md](docs/VERIFY.md).
+For v0.10.0 and earlier, built before the rename, write `Altumptic/paranoia` in both commands. More in [docs/VERIFY.md](docs/VERIFY.md).
 
 The command-line tool for Linux and macOS is in the same release, as `paranoia-cli-<version>-<os>-<arch>.tar.gz` (Linux x64 and ARM64, macOS ARM64 and x64), checked the same way:
 

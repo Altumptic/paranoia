@@ -633,13 +633,13 @@ handle("plugins:hook", (_e, id, event, data) => {
 });
 
 handle("dialog:open", async () => {
+  const known = { name: "Executables & libraries", extensions: ["exe", "dll", "sys", "ocx", "efi", "so", "o", "ko", "dylib", "bundle", "elf", "bin", "out"] };
+  const all = { name: "All files", extensions: ["*"] };
   const r = await dialog.showOpenDialog(win, {
     title: "Open binary",
     properties: ["openFile"],
-    filters: [
-      { name: "Executables & libraries", extensions: ["exe", "dll", "sys", "ocx", "efi", "so", "o", "ko", "dylib", "bundle", "elf", "bin", "out"] },
-      { name: "All files", extensions: ["*"] },
-    ],
+    // The first filter is the one in effect. Programs have no extension on Linux and macOS, so there it must show every file.
+    filters: process.platform === "win32" ? [known, all] : [all, known],
   });
   if (r.canceled) return null;
   allowPath(r.filePaths[0]);
@@ -745,6 +745,9 @@ if (!app.requestSingleInstanceLock()) {
       });
     }
     // No camera, microphone, notifications, geolocation, …: the app needs none.
+    // Chromium fetches a spelling dictionary from Google at start-up for every language listed here, whatever the window's
+    // `spellcheck` says. smoke-app.mjs fails on any request the app makes by itself.
+    session.defaultSession.setSpellCheckerLanguages([]);
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
     session.defaultSession.setPermissionCheckHandler(() => false);
 

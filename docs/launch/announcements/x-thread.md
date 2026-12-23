@@ -8,9 +8,9 @@ Re-check before posting: character limits for the account type, the release link
 
 2/ Decompiler output can look right and compute something else. So we run it: random functions go to QEMU (Thumb-2, AArch64) or the real CPU (x86-64), and the generated C is executed and compared.
 
-3/ Results from docs/VERIFICATION.md. Thumb-2: 40 000 random functions agree. AArch64: 60 000 agree. x86-64 line-based view: 19 % of 3 000. x86-64 C-SSA view: 99.6 %.
+3/ Results from docs/VERIFICATION.md. Thumb-2: 40 000 random functions agree. AArch64: 60 000 agree. x86-64: 20 000 agree; of 900 compiled by gcc, 801 agree, 0 differ, 99 could not be compared.
 
-4/ Read those with the limits: the functions are random leaf functions with a limited instruction set. No calls, no stack variables, no jump tables. They say little about compiled programs. The x86 check is not in CI yet.
+4/ Read those with the limits: the functions are random leaf functions with a limited instruction set. No calls, no stack variables, no jump tables. They say little about compiled programs. CI repeats the x86 check on every push.
 
 5/ Also in the repo: function memory (names, comments and types you set are recognised in the next file, from a local database) and a benchmark against Ghidra 12.2 on 13 binaries with failures listed. Ghidra is ahead on some of them.
 

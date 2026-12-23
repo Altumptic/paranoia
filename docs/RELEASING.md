@@ -46,7 +46,7 @@ If a published release turns out to be broken: do not delete or retag it. Mark i
 
 ## Renaming
 
-The product is now called Terrako (formerly Paranoia). Builds up to 21 December 2026 verify with `--repo Altumptic/paranoia` and the existing identity regexp (see [VERIFY.md](VERIFY.md)). The new name is documented here and in VERIFY.md only after a release has been built and verified under it. Which identifiers still carry the old name is in [RENAME.md](RENAME.md). The title of a GitHub release is `Terrako <tag>` (set in `.github/workflows/ci.yml`), while its files keep the names `Paranoia-<version>-*` and `paranoia-cli-*`.
+The product is now called Terrako (formerly Paranoia). v0.10.0 and earlier verify with `Altumptic/paranoia`, v0.11.0 and later with `Altumptic/Terrako` (see [VERIFY.md](VERIFY.md)). Which identifiers still carry the old name is in [RENAME.md](RENAME.md). The title of a GitHub release is `Terrako <tag>` (set in `.github/workflows/ci.yml`), while its files keep the names `Paranoia-<version>-*` and `paranoia-cli-*`.
 
 ## Why the files are checked
 

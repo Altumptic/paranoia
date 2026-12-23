@@ -15,6 +15,7 @@ Read [checklist.md](checklist.md) first. It says what must be true before anythi
 | [demo-storyboard.md](demo-storyboard.md) | 60-90 second screencast and 20-second GIF plan |
 | [outreach.md](outreach.md) | Communities, newsletters, podcasts, conferences (verify each) |
 | [metrics.md](metrics.md) | Privacy-respecting measurement; 30, 60, 90 day targets |
+| [announcements/product-hunt.md](announcements/product-hunt.md) | Product Hunt fields, gallery and first comment |
 | [announcements/show-hn.md](announcements/show-hn.md) | Show HN title and first comment |
 | [announcements/reddit-reverseengineering.md](announcements/reddit-reverseengineering.md) | r/ReverseEngineering post |
 | [announcements/reddit-malware.md](announcements/reddit-malware.md) | r/Malware post |

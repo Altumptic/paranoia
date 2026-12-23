@@ -16,11 +16,19 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - Generators for WinGet, Homebrew and AUR manifests from a release's `SHA256SUMS`. Nothing has been submitted to those package managers yet.
 
 ### Changed
+- The Linux menu entry says Terrako, as the Windows shortcut does. The command and the package are still `paranoia`.
+- README and site screenshots are taken in the packaged app (`scripts/screenshots.mjs`), and [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) follows a real security update of `gzip` through it.
+- Compare with another file: a new variable no longer marks every line after it as changed.
 - CI installs the `.deb`, unpacks the AppImage, mounts the `.dmg` and runs the command-line tool on every system before a release ([docs/VALIDATION-MATRIX.md](docs/VALIDATION-MATRIX.md)). Signing of the Windows and macOS command-line tools is wired and waits for certificates ([docs/SIGNING.md](docs/SIGNING.md)).
 
 ### Fixed
+- The desktop app no longer asks Google's servers for a spelling dictionary when it starts. Chromium, which Electron is built on, does this on its own; we had switched off spell checking for the window, and that does not stop the download. So our statement that the app makes no network connection by itself was wrong: we measured the request in the published Linux packages of 0.10.0 and 0.11.0. By Electron's documentation Windows does the same and macOS does not. The request names the language of the system and carries nothing about the files you open. The launch test in CI now reads Chromium's network log and fails on any request.
+- The commands that check a download name the repository as it is called now. The signatures of 0.11.0 carry the new name, so the commands printed in its release notes fail; use the ones in [docs/VERIFY.md](docs/VERIFY.md).
 - Imported functions keep their names in programs built with CET landing marks (the default on Ubuntu) and in AArch64 ELF files. Their stubs begin with `endbr64` or `adrp`, were not recognised, and calls showed as `sub_3500` instead of `free`; code after a call to `abort` or `exit` was also read as if the call returned. In the `gzip` of Ubuntu 24.04, 67 stubs are now named, before none were.
 - A `switch` ends where its range check says. The check sits in the block in front of the jump and was not found, so the entries of the next tables were followed too, often into the middle of instructions; one function of the same `gzip` had 154 such blocks. Tables whose address is loaded in front of a loop are now recovered as well. On five programs (`gzip` 1.12 twice, 1.13, `ls`, `xz`) every block now starts on an instruction that `objdump` also lists.
+- References in code that several functions share were counted once for each function, so "called from 8 places" could stand next to a list of four. They count once now.
+- A function that is only called through a pointer no longer reads "nothing calls it". The panel says that no direct call was found and lists the places that take its address.
+- The file dialog on Linux and macOS lists every file at first. It listed only names with an extension such as `.so` or `.bin`, which hid most programs there.
 - `paranoia … | head` ends quietly instead of printing a Rust panic.
 - Help → Check for updates works again. The repository was renamed on 21 December 2026, GitHub now answers with the new address, and the check refused it. Versions 0.10.0 and 0.11.0 still have the old check: on those, open the [Releases page](https://github.com/Altumptic/Terrako/releases) yourself.
 

@@ -81,7 +81,7 @@ Terrako doesn't encrypt anything and has no accounts or keys of its own.
 
 ## Network
 
-The app and the engine make no network connections by themselves: no telemetry, crash reports, fonts or scripts from CDNs, and nothing at start-up. The page CSP limits connections to the app itself. What can reach the network: your own Python scripts, your own code in the script worker, the AI assistant once you've set it up, the update check when you press its button, and a GDB server you connect the debugger to.
+The app and the engine make no network connections by themselves: no telemetry, crash reports, fonts or scripts from CDNs, and nothing at start-up. The page CSP limits connections to the app itself. What can reach the network: your own Python scripts, your own code in the script worker, the AI assistant once you've set it up, the update check when you press its button, and a GDB server you connect the debugger to. CI starts the packaged app (all but the Intel macOS one) with `scripts/smoke-app.mjs`, which reads Chromium's network log and fails on any request.
 
 ### Remote debugging
 

@@ -36,16 +36,20 @@ The first Thumb run agreed on 39 of 60 functions. The failures were concrete, an
 
 x86 and AArch64 pseudocode share code, so the fixes helped both. After the fixes, 40 000 random Thumb-2 functions agree (40 seeds of 1 000), and 60 000 random AArch64 functions agree (60 seeds of 1 000). A CI job runs 3 000 AArch64 functions on each push.
 
-## x86-64: the result that is not good
+## x86-64: the result that was not good
 
-For x86-64 no emulator is needed: random functions are assembled into a small static ELF that runs on the CPU itself, and the same file is decompiled and the C executed by the interpreter. On 3 000 functions, ten inputs each:
+For x86-64 no emulator is needed: random functions are assembled into a small static ELF that runs on the CPU itself, and the same file is decompiled and the C executed by the interpreter. The first results, on 3 000 functions with ten inputs each:
 
 | View | agree | differ | not comparable |
 | --- | --- | --- | --- |
 | Line-based C view | 19 % | 27 % | 54 % |
 | C-SSA view | 99.6 % | 0.3 % (9 functions) | 0.07 % |
 
-The line-based view agrees on about a fifth. It ignores operand width in places (a 32-bit move between registers keeps all 64 bits), does not model partial registers or flags that survive a branch, and writes shifts by a register without the CPU's mask. The C-SSA view follows the same width rules as the AArch64 output and agrees on 99.6 %. It still writes what it does not model, such as `rol`, `adc`, string instructions and 8-bit shifts, as `__asm`, and the generator does not produce those yet, so the table says nothing about them.
+The line-based view agrees on about a fifth. It ignores operand width in places (a 32-bit move between registers keeps all 64 bits), does not model partial registers or flags that survive a branch, and writes shifts by a register without the CPU's mask. The C-SSA view follows the same width rules as the AArch64 output.
+
+The nine differences were real mistakes, for example an unsigned comparison with `0x80000000` that came out signed. After fixing them, and after teaching both the generator and the C-SSA view rotates, carries, 8- and 16-bit arithmetic and bit instructions, 20 000 random functions of 20 seeds agree.
+
+Random functions are not what compilers write, so a second test compiles random C with gcc at `-O1`, `-O2` and `-Os` and compares the same way. Of 900 functions, 801 agree, none differ and 99 could not be compared, because the pseudocode still leaves an instruction in them as `__asm`.
 
 C·SSA is the default x86 view on main since #64, and the line-based C view is one click away. Whether a particular release has that default is stated in its `CHANGELOG.md` section: check it for the version you run. The default was chosen because C·SSA agrees with the processor far more often on these functions; it also shows more casts.
 
@@ -53,14 +57,14 @@ C·SSA is the default x86 view on main since #64, and the line-based C view is o
 
 This matters more than the numbers.
 
-- The test functions are leaves of 5 to 40 instructions. No calls, no jump tables, no floating point, no function pointers. Real compiled code mixes all of these.
+- The random functions are leaves of 5 to 40 instructions. No calls, no jump tables, no floating point, no function pointers. The compiled ones are small too. Real compiled code mixes all of these.
 - On x86 the functions are deliberately hostile: many narrow and partial register operations and flags read across instructions. The shares are not what compiled programs would show.
 - Only the listed instructions are compared. Others are kept as text and not checked.
 - Shifts by a register are left out of the Thumb test: shifting by 32 or more is defined on the machine and undefined in C.
 - A function whose return register is not written last is decompiled as `void`, so only its memory effects are compared.
 - QEMU models the core, it is not silicon.
 - The check says the C computes what the code computes. It does not say the C is readable, or that variable names and types are the ones a programmer wrote.
-- The x86 comparison does not run in CI, because x86 does not pass yet. Run it by hand with the environment variables in `docs/VERIFICATION.md`.
+- CI runs both x86 comparisons of the C-SSA view on every push and fails on any difference. The line-based view does not pass and is not run.
 
 So the practical advice in the README stays: read x86 pseudocode next to the listing. A green comparison is evidence about a defined set of instructions, not a guarantee.
 

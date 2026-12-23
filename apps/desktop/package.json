@@ -44,6 +44,7 @@
   "main": "electron/main.cjs",
   "build": {
     "appId": "app.paranoia.desktop",
+    "publish": null,
     "productName": "Paranoia",
     "copyright": "Copyright © 2026 Terrako contributors",
     "directories": {
@@ -112,6 +113,11 @@
       "icon": "build/icon.png",
       "category": "Development",
       "executableName": "paranoia",
+      "desktop": {
+        "entry": {
+          "Name": "Terrako"
+        }
+      },
       "maintainer": "Terrako contributors <altumptic@gmail.com>",
       "synopsis": "Local-first reverse-engineering tool for PE, ELF and Mach-O",
       "artifactName": "Paranoia-${version}-linux-${arch}.${ext}",
