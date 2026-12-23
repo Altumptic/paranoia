@@ -509,7 +509,7 @@ mod tests {
 
     #[test]
     fn triage_runs_on_current_test_binary() {
-        let exe = ["C:/Windows/System32/notepad.exe", "/bin/ls"]
+        let exe = ["C:/Windows/System32/notepad.exe", "/bin/gzip", "/bin/ls"]
             .iter()
             .map(std::path::PathBuf::from)
             .find(|p| p.is_file())

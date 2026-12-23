@@ -3,6 +3,10 @@
 
 use paranoia_core::{Arch, Binary, Format};
 
+/// A small program of the system the tests run on. Not a coreutils one on Linux: Ubuntu 26.04 puts them all in one
+/// 10 MB file, on which these tests take minutes each.
+const HOST: &str = if cfg!(target_os = "linux") { "/bin/gzip" } else { "/bin/ls" };
+
 fn sample(paths: &[&str]) -> Option<(String, Vec<u8>)> {
     paths.iter().find_map(|p| std::fs::read(p).ok().map(|b| (p.to_string(), b)))
 }
@@ -79,14 +83,14 @@ fn windows_pe32() {
 
 #[test]
 fn linux_elf() {
-    if let Some((p, b)) = sample(&["/bin/ls", "/usr/bin/ls"]).filter(|_| cfg!(target_os = "linux")) {
+    if let Some((p, b)) = sample(&[HOST]).filter(|_| cfg!(target_os = "linux")) {
         check(&p, b, Format::Elf);
     }
 }
 
 #[test]
 fn macos_macho() {
-    if let Some((p, b)) = sample(&["/bin/ls", "/usr/bin/true"]).filter(|_| cfg!(target_os = "macos")) {
+    if let Some((p, b)) = sample(&[HOST, "/usr/bin/true"]).filter(|_| cfg!(target_os = "macos")) {
         check(&p, b, Format::MachO);
     }
 }
@@ -104,7 +108,7 @@ fn rejects_garbage() {
 #[test]
 fn corrupted_inputs_do_not_panic() {
     let custom = std::env::var("PARANOIA_FUZZ_FILE").ok();
-    let paths: Vec<&str> = custom.iter().map(String::as_str).chain(["C:/Windows/System32/notepad.exe", "/bin/ls"]).collect();
+    let paths: Vec<&str> = custom.iter().map(String::as_str).chain(["C:/Windows/System32/notepad.exe", HOST]).collect();
     let Some((_, base)) = sample(&paths) else { return };
     let iterations = std::env::var("PARANOIA_FUZZ_ITERS").ok().and_then(|v| v.parse().ok()).unwrap_or(25);
     let mut seed = std::env::var("PARANOIA_FUZZ_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(0x9e37_79b9_7f4a_7c15u64);
@@ -809,7 +813,7 @@ fn c_from_ssa_on_real_code() {
 #[test]
 fn function_matching_finds_one_edit() {
     use paranoia_core::memory::{diff, DiffOptions};
-    let Some((p, bytes)) = sample(&["C:/Windows/System32/notepad.exe", "/bin/ls", "/usr/bin/ls"]) else { return };
+    let Some((p, bytes)) = sample(&["C:/Windows/System32/notepad.exe", HOST]) else { return };
     let mut a = Binary::load(&p, bytes.clone()).unwrap();
     a.analyze();
     let prints_a = a.fingerprints();
@@ -845,7 +849,7 @@ fn function_matching_finds_one_edit() {
 #[test]
 fn function_memory_carries_struct_types() {
     use paranoia_core::memory::{best_known, LearnFrom, RECALL_MIN_SCORE};
-    let Some((p, bytes)) = sample(&["C:/Windows/System32/notepad.exe", "/bin/ls", "/usr/bin/ls"]) else { return };
+    let Some((p, bytes)) = sample(&["C:/Windows/System32/notepad.exe", HOST]) else { return };
     let mut a = Binary::load(&p, bytes.clone()).unwrap();
     a.analyze();
     a.set_types("typedef struct _PARANOIA_CTX { DWORD magic; DWORD count; char *name; } PARANOIA_CTX;").unwrap();
@@ -918,7 +922,7 @@ fn arm64_samples() -> Vec<(String, Vec<u8>)> {
             }
         }
     }
-    for p in ["/bin/ls", "/usr/bin/ls", "/bin/cat", "/usr/bin/env", "/bin/bash"] {
+    for p in [HOST, "/usr/bin/find", "/bin/bash"] {
         if let Ok(b) = std::fs::read(p) {
             out.push((p.to_string(), b));
         }
@@ -1006,7 +1010,7 @@ fn arm64_pseudocode_applies_user_types() {
 #[test]
 fn user_prototype_rewrites_the_signature_and_travels_with_function_memory() {
     use paranoia_core::memory::{best_known, LearnFrom, RECALL_MIN_SCORE};
-    let Some((p, bytes)) = sample(&["C:/Windows/System32/notepad.exe", "/bin/ls", "/usr/bin/ls"]) else { return };
+    let Some((p, bytes)) = sample(&["C:/Windows/System32/notepad.exe", HOST]) else { return };
     let text = |pc: &paranoia_core::Pseudocode| {
         pc.lines.iter().map(|l| l.tokens.iter().map(|t| t.t.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n")
     };
@@ -1076,7 +1080,7 @@ fn arch_guess_on_real_code() {
             }
         }
     }
-    for p in ["C:/Windows/System32/notepad.exe", "C:/Windows/SysWOW64/comctl32.dll", "/bin/ls", "/usr/bin/env", "/bin/bash"] {
+    for p in ["C:/Windows/System32/notepad.exe", "C:/Windows/SysWOW64/comctl32.dll", HOST, "/usr/bin/find", "/bin/bash"] {
         if let Ok(b) = std::fs::read(p) {
             files.push((p.to_string(), b));
         }
@@ -1219,9 +1223,7 @@ fn arm64_types_flow_from_caller_to_callee() {
 fn c_ssa_structure_is_well_formed_on_real_code() {
     let (mut n, mut with_else, mut with_switch, mut line_switch, mut inline_case) = (0usize, 0usize, 0usize, 0usize, 0usize);
     let mut files = 0;
-    for path in
-        ["C:/Windows/System32/notepad.exe", "C:/Windows/System32/msvcrt.dll", "C:/Windows/System32/ucrtbase.dll", "/bin/ls", "/usr/bin/ls"]
-    {
+    for path in ["C:/Windows/System32/notepad.exe", "C:/Windows/System32/msvcrt.dll", "C:/Windows/System32/ucrtbase.dll", HOST] {
         let Ok(bytes) = std::fs::read(path) else { continue };
         let Ok(mut bin) = Binary::load(path, bytes) else { continue };
         if !matches!(bin.info().arch, Arch::X86 | Arch::X86_64) {
@@ -1275,7 +1277,7 @@ fn c_ssa_structure_is_well_formed_on_real_code() {
 /// Analysis options change what analysis finds, and going back to the defaults restores it.
 #[test]
 fn analysis_options_apply_and_revert() {
-    let exe = sample(&["C:/Windows/System32/notepad.exe", "/bin/ls"]).unwrap_or_else(|| {
+    let exe = sample(&["C:/Windows/System32/notepad.exe", HOST]).unwrap_or_else(|| {
         let p = std::env::current_exe().expect("test binary");
         let b = std::fs::read(&p).expect("read");
         (p.to_string_lossy().into_owned(), b)

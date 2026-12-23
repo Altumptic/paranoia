@@ -1203,7 +1203,7 @@ mod tests {
     fn server(writes: bool) -> (Server, PathBuf) {
         // A small system executable keeps the test fast; the test binary itself (large, with
         // debug info) is the fallback, so the test never skips.
-        let exe = ["C:/Windows/System32/notepad.exe", "/bin/ls", "/usr/bin/true"]
+        let exe = ["C:/Windows/System32/notepad.exe", "/bin/gzip", "/bin/ls", "/usr/bin/true"]
             .iter()
             .map(PathBuf::from)
             .find(|p| p.is_file())
@@ -1237,7 +1237,7 @@ mod tests {
 
     #[test]
     fn redaction_and_ledger() {
-        let exe = ["C:/Windows/System32/notepad.exe", "/bin/ls", "/usr/bin/true"]
+        let exe = ["C:/Windows/System32/notepad.exe", "/bin/gzip", "/bin/ls", "/usr/bin/true"]
             .iter()
             .map(PathBuf::from)
             .find(|p| p.is_file())

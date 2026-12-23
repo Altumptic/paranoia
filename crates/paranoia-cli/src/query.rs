@@ -390,7 +390,7 @@ mod tests {
     use super::*;
 
     fn sample() -> Binary {
-        let exe = ["C:/Windows/System32/notepad.exe", "/bin/ls", "/usr/bin/true"]
+        let exe = ["C:/Windows/System32/notepad.exe", "/bin/gzip", "/bin/ls", "/usr/bin/true"]
             .iter()
             .map(std::path::PathBuf::from)
             .find(|p| p.is_file())
