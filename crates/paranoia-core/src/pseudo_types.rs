@@ -11,6 +11,18 @@ use crate::model::{Token, TokenKind};
 use crate::pseudo::PseudoLine;
 use crate::pseudo_opt::{assignment, call_at, family, has_kw, is_label};
 
+/// `text(toks) == want`, without building the text.
+fn text_is(toks: &[Token], want: &str) -> bool {
+    let mut rest = want;
+    for t in toks {
+        match rest.strip_prefix(t.t.as_str()) {
+            Some(r) => rest = r,
+            None => return false,
+        }
+    }
+    rest.is_empty()
+}
+
 fn text(toks: &[Token]) -> String {
     toks.iter().map(|t| t.t.as_str()).collect()
 }
@@ -155,13 +167,16 @@ pub(crate) fn recover_goto_loops(lines: &mut Vec<PseudoLine>) {
         }
         let head = lines[h].tokens[0].t.clone();
         let d = lines[h].indent + 1;
-        // The back edge: the last `goto head;` at depth d inside the same block.
+        // The back edge: the last `goto head;` at depth d inside the same block. Compared without
+        // building each line's text: this runs for every label over the rest of the block, which
+        // made large functions quadratic in allocations.
+        let want = format!("goto {head};");
         let mut back = None;
         for (j, l) in lines.iter().enumerate().skip(h + 1) {
             if l.indent < d - 1 || (l.indent == d - 1 && !is_label(l)) {
                 break;
             }
-            if l.indent == d && text(&l.tokens) == format!("goto {head};") {
+            if l.indent == d && text_is(&l.tokens, &want) {
                 back = Some(j);
             }
         }

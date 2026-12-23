@@ -1702,46 +1702,72 @@ impl SsaFunction {
     }
 
     /// Dead code: pure definitions without uses, iterated (a dead use frees its inputs).
+    ///
+    /// A worklist over use counts, so a chain of n copies costs O(n): removing one unused
+    /// definition per pass over the function took quadratic time, and a 64 KiB run of zeros in
+    /// a Thumb image (32 768 `movs r0, r0`) needed minutes.
     fn mark_dead(&mut self) {
-        loop {
-            let mut used: HashSet<(Var, u32)> = HashSet::new();
-            for b in &self.blocks {
-                for p in b.phis.iter().filter(|p| !p.dead) {
-                    for (_, n) in &p.args {
-                        used.insert((p.var, *n));
-                    }
+        #[derive(Clone, Copy)]
+        enum Item {
+            Phi(usize, usize),
+            Stmt(usize, usize),
+        }
+        // Use counts over the live code, and the definitions that may die (pure, not rsp, not a load).
+        let mut count: HashMap<(Var, u32), usize> = HashMap::new();
+        let mut defined_by: HashMap<(Var, u32), Vec<Item>> = HashMap::new();
+        let mut uses_of: Vec<Vec<(Var, u32)>> = Vec::new();
+        let mut stmt_uses: HashMap<(usize, usize), usize> = HashMap::new();
+        for (bi, b) in self.blocks.iter().enumerate() {
+            for (pi, p) in b.phis.iter().enumerate().filter(|(_, p)| !p.dead) {
+                for (_, n) in &p.args {
+                    *count.entry((p.var, *n)).or_default() += 1;
                 }
-                for s in b.stmts.iter().filter(|s| !s.dead) {
-                    used.extend(s.kind.uses());
+                defined_by.entry((p.var, p.ver)).or_default().push(Item::Phi(bi, pi));
+            }
+            for (si, s) in b.stmts.iter().enumerate().filter(|(_, s)| !s.dead) {
+                let uses = s.kind.uses();
+                for u in &uses {
+                    *count.entry(*u).or_default() += 1;
                 }
-                // A conditional branch reads the flags: the result of the instruction that set them is used,
-                // even when nothing else reads it (`sub eax, 5; jz`, `subs r2, r2, #5; bne`).
-                if matches!(b.stmts.last().map(|s| &s.kind), Some(Kind::Branch { cond: Some(_), .. })) {
-                    if let Some(Stmt { kind: Kind::Assign { def, ver, .. }, dead: false, .. }) = b.stmts.iter().rev().find(|s| s.flags) {
-                        used.insert((*def, *ver));
+                if let Kind::Assign { def, ver, expr, .. } = &s.kind {
+                    // rsp updates and loads stay: the stack and memory are not modelled.
+                    if *def != RSP && !matches!(expr, Expr::Load(..)) {
+                        defined_by.entry((*def, *ver)).or_default().push(Item::Stmt(bi, si));
+                        stmt_uses.insert((bi, si), uses_of.len());
+                        uses_of.push(uses);
                     }
                 }
             }
-            let mut killed = false;
-            for b in &mut self.blocks {
-                for p in b.phis.iter_mut().filter(|p| !p.dead) {
-                    if !used.contains(&(p.var, p.ver)) {
-                        p.dead = true;
-                        killed = true;
-                    }
+            // A conditional branch reads the flags: the result of the instruction that set them is used,
+            // even when nothing else reads it (`sub eax, 5; jz`, `subs r2, r2, #5; bne`).
+            if matches!(b.stmts.last().map(|s| &s.kind), Some(Kind::Branch { cond: Some(_), .. })) {
+                if let Some(Stmt { kind: Kind::Assign { def, ver, .. }, dead: false, .. }) = b.stmts.iter().rev().find(|s| s.flags) {
+                    *count.entry((*def, *ver)).or_default() += 1;
                 }
-                for s in b.stmts.iter_mut().filter(|s| !s.dead) {
-                    if let Kind::Assign { def, ver, expr, .. } = &s.kind {
-                        // rsp updates and loads stay: the stack and memory are not modelled.
-                        if *def != RSP && !matches!(expr, Expr::Load(..)) && !used.contains(&(*def, *ver)) {
-                            s.dead = true;
-                            killed = true;
+            }
+        }
+        let mut work: Vec<(Var, u32)> = defined_by.keys().filter(|k| count.get(k).copied().unwrap_or(0) == 0).copied().collect();
+        while let Some(key) = work.pop() {
+            for item in defined_by.remove(&key).unwrap_or_default() {
+                let freed: Vec<(Var, u32)> = match item {
+                    Item::Phi(bi, pi) => {
+                        let p = &mut self.blocks[bi].phis[pi];
+                        p.dead = true;
+                        p.args.iter().map(|(_, n)| (p.var, *n)).collect()
+                    }
+                    Item::Stmt(bi, si) => {
+                        self.blocks[bi].stmts[si].dead = true;
+                        std::mem::take(&mut uses_of[stmt_uses[&(bi, si)]])
+                    }
+                };
+                for u in freed {
+                    if let Some(c) = count.get_mut(&u) {
+                        *c -= 1;
+                        if *c == 0 && defined_by.contains_key(&u) {
+                            work.push(u);
                         }
                     }
                 }
-            }
-            if !killed {
-                break;
             }
         }
     }
