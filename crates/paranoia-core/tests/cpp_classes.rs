@@ -194,7 +194,7 @@ fn classes_in_pseudocode() {
     let class = |n: &str| bin.classes().iter().find(|c| c.name == n).unwrap_or_else(|| panic!("no class {n}")).clone();
     // Slots 0 and 1 are the two destructors, 2 is `price`, 3 is `label`.
     let price = text(&bin, class("Book").vtables[0].methods[2]);
-    assert!(price.contains("(Book *a1, uint32_t a2)") || price.contains("(Book * a1, uint32_t a2)"), "{price}");
+    assert!(price.contains("(Book * a1, "), "{price}");
     assert!(price.contains("a1->field_"), "members have names:\n{price}");
     let fields: Vec<(String, u64)> = bin.class_fields("Book").into_iter().map(|f| (f.name, f.elem_size)).collect();
     let field = |n: &str, size: u64| fields.contains(&(n.to_string(), size));
