@@ -922,7 +922,7 @@ impl Gen<'_> {
                     if matches!(cc, "s" | "ns" | "le" | "g") && (self.has_big_const(a) || self.has_big_const(b)) {
                         out.push(tok(self.signed_cast(), TokenKind::Keyword));
                     }
-                    if same {
+                    if same || matches!(b, Expr::Const(-1)) {
                         self.operand(a, &mut out);
                     } else {
                         out.push(tok("(", TokenKind::Punct));
@@ -2768,6 +2768,18 @@ mod tests {
         );
         let t = c(64, &b, true);
         assert!(t.contains("v3 = (int)v1;\n        v1 = 0;\n        if (v3 < -0xff) {"), "{t}");
+    }
+
+    #[test]
+    fn a_signed_test_after_a_byte_decrement_compares_the_old_value() {
+        // `dl > 1` as gcc -Os writes it. For dl = -128 the result is 127, but the overflow flag says less.
+        let b = func(64, &[(0x100, &["dec dl", "setg al", "movzx eax, al", "ret"], &[])]);
+        let t = c(64, &b, true);
+        assert!(t.contains("> 1"), "{t}");
+        // After an addition that may overflow only the zero and sign flags are read from the result.
+        let b = func(64, &[(0x100, &["add dl, 5", "setg al", "movzx eax, al", "ret"], &[])]);
+        let t = c(64, &b, true);
+        assert!(t.contains("__flags_g") && !t.contains("> 0"), "{t}");
     }
 
     #[test]

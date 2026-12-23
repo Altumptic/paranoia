@@ -530,9 +530,25 @@ impl Lifter {
         let mut out = vec![Kind::Assign { def: v, ver: 0, expr: Bin("|", Box::new(keep), Box::new(low)), width: self.bits as u8 }];
         if flags {
             let value = a64::sign_extend(Bin("&", Box::new(Use(v, 0)), Box::new(Const(mask))), bits as u8, 64);
-            out.push(Kind::Flags { test: true, a: value.clone(), b: value });
+            // (arithmetic may overflow: against all ones, so that only the conditions on ZF and SF are taken from it)
+            out.push(Kind::Flags { test: true, a: value, b: Const(-1) });
         }
         Some(out)
+    }
+
+    /// An 8- or 16-bit `sub` or `dec` of a register whose flags the code after it reads as a signed comparison: what it
+    /// compares, sign-extended.
+    fn signed_compare(&self, i: &Ins, after: &[Ins]) -> Option<(Expr, Expr)> {
+        use iced_x86::ConditionCode as C;
+        if self.bits != 64 || !matches!(i.mnemonic(), Mnemonic::Sub | Mnemonic::Dec) || i.op_kind(0) != OpKind::Register {
+            return None;
+        }
+        if !matches!(i.op_register(0).size(), 1 | 2) {
+            return None;
+        }
+        let reads = after.iter().find(|n| n.condition_code() != C::None || n.rflags_modified() != 0)?;
+        let signed = matches!(reads.condition_code(), C::g | C::ge | C::l | C::le);
+        signed.then(|| (self.operand_as(i, 0, true), if i.op_count() == 2 { self.operand_as(i, 1, true) } else { Expr::Const(1) }))
     }
 
     /// The count of a shift or rotate reduced the way the processor does (`modulo` is a power of two).
@@ -785,10 +801,9 @@ impl Lifter {
                 let result = Bin("|", Box::new(keep), Box::new(low));
                 // the flags describe the narrow result: sign-extended, so a zero or negative test reads right
                 let narrow_value = a64::sign_extend(Bin("&", Box::new(Use(v, 0)), Box::new(Const(mask))), bits as u8, 64);
-                return Some(vec![
-                    assign(v, self.bits as u8, result),
-                    Kind::Flags { test: true, a: narrow_value.clone(), b: narrow_value },
-                ]);
+                // `add` and `sub` may overflow: see `narrow`
+                let with = if matches!(op, "+" | "-") { Const(-1) } else { narrow_value.clone() };
+                return Some(vec![assign(v, self.bits as u8, result), Kind::Flags { test: true, a: narrow_value, b: with }]);
             };
             Some(vec![assign(v, w, Bin(op, Box::new(self.operand(i, 0)), Box::new(self.operand(i, 1))))])
         };
@@ -1349,6 +1364,19 @@ pub(crate) fn build_switches(
                         Kind::Flags { test, a: Expr::Use(SHADOW_A, 0), b: Expr::Use(SHADOW_B, 0) },
                     ];
                 }
+            }
+            // `dec dl; setg al` asks whether the old `dl` was greater than 1: the compare is of the old value
+            let compared = lifter.signed_compare(i, &insns[at + 1..]);
+            if let (Some((a, b)), Some(Kind::Flags { .. })) = (compared, lifted_now.last()) {
+                lifted_now.pop();
+                lifted_now.splice(
+                    0..0,
+                    [
+                        Kind::Assign { def: SHADOW_A, ver: 0, expr: a, width: 64 },
+                        Kind::Assign { def: SHADOW_B, ver: 0, expr: b, width: 64 },
+                    ],
+                );
+                lifted_now.push(Kind::Flags { test: false, a: Expr::Use(SHADOW_A, 0), b: Expr::Use(SHADOW_B, 0) });
             }
             // the carry flag after this instruction
             if let Some(source) = lifter.carry_source(i) {
