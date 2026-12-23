@@ -578,7 +578,7 @@ handle("dialog:open", async () => {
 
 /** The most recent path the user confirmed in a save dialog; it allows exactly one write. */
 let lastSavePath = null;
-/** Files written after a save dialog, which the page may later show in the file manager. */
+/** Files written after a save dialog. */
 const writtenPaths = new Set();
 
 handle("dialog:save", async (_e, defaultName, filters) => {
@@ -627,12 +627,6 @@ ipcMain.on("app:titlebar", (e, c) => {
     if (policy.titleBarOverlaySupported(process.platform)) win.setTitleBarOverlay({ color: c.color, symbolColor: c.symbolColor, height: 38 });
     win.setBackgroundColor(c.color);
   }
-});
-
-// Show a file in the file manager: only files the user opened or saved.
-handle("app:reveal", (_e, p) => {
-  if (typeof p !== "string" || !(allowedPaths.has(normPath(p)) || writtenPaths.has(normPath(p)))) return;
-  if (fs.existsSync(p)) shell.showItemInFolder(p);
 });
 
 // ---------------------------------------------------------------------------------------------

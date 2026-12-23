@@ -1,18 +1,6 @@
 import { useId } from "react";
 
-import { MARK_CREAM, MARK_PATHS, MARK_PEACH, MARK_STOPS, MARK_TILE_RX, MARK_VIEWBOX } from "../brand/terrako";
-
-/**
- * The mark as a quiet, single-colour glyph for the title bar (like the small icon in an
- * editor's title bar): it takes the surrounding text colour and has no wordmark.
- */
-export function Mark({ size = 18, className }: { size?: number; className?: string }) {
-  return (
-    <svg className={className} width={size} height={(size * 210) / 344} viewBox={MARK_VIEWBOX} role="img" aria-label="Terrako">
-      <MarkShapes strata="currentColor" dawn="currentColor" dawnOpacity={0.55} />
-    </svg>
-  );
-}
+import { MARK_CREAM, MARK_PATHS, MARK_PEACH, MARK_STOPS, MARK_TILE_RX } from "../brand/terrako";
 
 /** The app icon: terracotta tile with the mark (matches assets/brand/terrako-mark.svg). The icon tile is the one gradient in the brand. */
 export function AppIcon({ size = 64, className }: { size?: number; className?: string }) {
@@ -36,12 +24,12 @@ export function AppIcon({ size = 64, className }: { size?: number; className?: s
   );
 }
 
-function MarkShapes({ strata, dawn, dawnOpacity }: { strata: string; dawn: string; dawnOpacity?: number }) {
+function MarkShapes({ strata, dawn }: { strata: string; dawn: string }) {
   const h = MARK_PATHS.horizon;
   return (
     <>
       <path d={MARK_PATHS.outer} fill="none" stroke={strata} strokeWidth="36" />
-      <path d={MARK_PATHS.inner} fill="none" stroke={dawn} strokeOpacity={dawnOpacity} strokeWidth="36" />
+      <path d={MARK_PATHS.inner} fill="none" stroke={dawn} strokeWidth="36" />
       <path d={MARK_PATHS.sun} fill={strata} />
       <rect x={h.x} y={h.y} width={h.width} height={h.height} rx={h.rx} fill={strata} />
     </>

@@ -217,7 +217,6 @@ export interface DesktopBridge {
   checkForUpdates(): Promise<UpdateResult>;
   /** `process.platform` of the shell, available before the first paint. */
   platform: string;
-  reveal(path: string): Promise<void>;
   saveDialog(defaultName: string, filters: { name: string; extensions: string[] }[]): Promise<string | null>;
   writeText(path: string, text: string): Promise<void>;
   setTitleBar(color: string, symbolColor: string): void;

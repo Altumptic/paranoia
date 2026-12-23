@@ -83,18 +83,6 @@ async function openSettingsMenu(win) {
   await sleep(500);
 }
 
-/** Opens the preferences dialog from the "settings" group of the settings menu. */
-async function openPreferences(win) {
-  await openSettingsMenu(win);
-  await js(win, `
-    const head = document.querySelector('.sm-head[data-group="settings"]');
-    if (head.getAttribute("aria-expanded") !== "true") head.click(); // a click on an open group would close it
-    await new Promise((r) => setTimeout(r, 300));
-    document.querySelector('.sm-items [role="menuitem"]').click();
-  `);
-  await sleep(700);
-}
-
 async function shot(win, name) {
   await js(win, `document.activeElement && document.activeElement.blur && document.activeElement.blur();`);
   await sleep(300);
@@ -115,28 +103,23 @@ app.whenReady().then(async () => {
     await fresh(win, "light");
     await shot(win, "welcome-light.png");
 
-    // Dark theme, the main screens: Про файл, Код, Схема, Як на C, Байти.
+    // Dark theme, the main screens: Про файл, Код, Схема, Як на C.
     await fresh(win, "dark");
     await open(win);
     await tab(win, "overview");
     await shot(win, "overview-dark.png");
     await pickFunction(win);
     await tab(win, "disasm");
-    await shot(win, "listing-dark.png");
     await tab(win, "graph");
     await shot(win, "graph-dark.png");
     await tab(win, "pseudo");
     await shot(win, "pseudocode-dark.png");
-    await tab(win, "hex");
-    await shot(win, "bytes-dark.png");
 
-    // The settings menu (every command of the old menu bar) and the preferences dialog (language, theme, sizes).
+    // The settings menu (every command of the old menu bar).
     await tab(win, "disasm");
     await openSettingsMenu(win);
     await shot(win, "settings-menu-dark.png");
     await key(win, "Escape");
-    await openPreferences(win);
-    await shot(win, "preferences-dark.png");
 
     // One light shot of the code screen.
     await fresh(win, "light");

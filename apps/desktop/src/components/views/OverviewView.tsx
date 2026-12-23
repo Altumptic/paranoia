@@ -57,7 +57,7 @@ const HEADER_KEYS: Record<string, Key> = {
 /**
  * "Про файл": plain facts about the opened file. `heading` is false when the shell already shows the file
  * name and sentence (AboutHeading) above its tabs. The right-hand column ("З чого почати", "Відбиток файлу")
- * belongs to the shell's Inspector (Fingerprint, startFacts).
+ * belongs to the shell's Inspector (startFacts).
  */
 export function OverviewView({ heading = true }: { heading?: boolean }) {
   const t = useT();

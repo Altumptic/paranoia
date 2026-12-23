@@ -11,5 +11,3 @@ export const MARK_PATHS = {
   sun: "M214 318 A42 42 0 0 1 298 318 Z",
   horizon: { x: 92, y: 338, width: 328, height: 28, rx: 14 },
 } as const;
-/** Tight box around the tile-less mark. */
-export const MARK_VIEWBOX = "84 164 344 210";

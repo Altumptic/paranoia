@@ -84,6 +84,4 @@ test("sizes and hashes", () => {
   assert.equal(L.formatSize(97690, u, "en-US"), "95.4 КБ");
   assert.equal(L.shortHash("c2580b15aaaaaaaaaaaaaaaaaaaa3753e"), "c2580b15…3753e");
   assert.equal(L.shortHash("abcd"), "abcd");
-  assert.deepEqual(L.fingerprint({ sha256: "", md5: "" }), []);
-  assert.equal(L.fingerprint({ sha256: "a".repeat(64), md5: "b".repeat(32) }).length, 2);
 });
