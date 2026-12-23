@@ -37,7 +37,7 @@ When two things compete, they're done in this order:
 | Analysis options | 🟡 | Unreferenced-function search, built-in signatures, shortest string and the C view's SSA passes, in the app and (first three) on the command line. No per-function options yet, and no user list of non-returning functions |
 | Function memory | ✅ | Binary diff and a local knowledge base of named functions, with measured accuracy. Remembers the struct types its typed variables need. See [FUNCTION-MEMORY.md](FUNCTION-MEMORY.md) |
 | Switch tables | ✅ | Absolute, MSVC RVA and PIC relative tables |
-| C++ classes | 🟡 | MSVC RTTI in PE (x86, x64): class names, bases, virtual tables, virtual functions named by class, also when stripped. Itanium from `vtable for` symbols only. No member layout, no `obj->vfunc()` in pseudocode yet. See [CPP.md](CPP.md) |
+| C++ classes | 🟡 | MSVC RTTI in PE (x86, x64): class names, bases, virtual tables, virtual functions named by class, also when stripped. Itanium (GCC, Clang) from symbols or, when stripped, from `type_info` objects through relative relocations (x86-64, AArch64). No member layout, no `obj->vfunc()` in pseudocode yet. See [CPP.md](CPP.md) |
 | Listing, graph, cross references | ✅ | |
 | Rename, comments, bookmarks | ✅ | Also pseudocode variables (`N` on a selected variable) |
 | Define code, data, strings; create functions | ✅ | |

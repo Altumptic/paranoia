@@ -8,9 +8,11 @@ Terrako reads the classes of a C++ program from what the compiler leaves in it, 
 
 - each class gets its readable name (`ns::Widget`, templates such as `Box<int>` through the demangler) and its base classes, nearest first as the compiler lists them;
 - each virtual table is named (`Widget::vftable`; a secondary table under multiple inheritance carries its offset, `Tracked::vftable_10`);
-- every function in a table becomes a function, even when nothing calls it directly, and one without a better name (symbol, signature, your own) is named after the most basic class whose table holds it: `Widget::vfunc_2` is slot 2, `Tracked::vfunc_10_0` is slot 0 of the table at offset 0x10.
+- every function in a table becomes a function, even when nothing calls it directly, and one without a better name (symbol, signature, your own) is named after its class (below): `Widget::vfunc_2` is slot 2, `Tracked::vfunc_10_0` is slot 0 of the table at offset 0x10.
 
-**Itanium (GCC, Clang: ELF and Mach-O).** Classes come from `vtable for X` symbols where the binary keeps them. A stripped Itanium binary keeps its type names but not those symbols, and its table pointers are filled in by relocations the loader does not apply yet, so no classes are listed for it.
+**Itanium (GCC, Clang: ELF and Mach-O).** Where the binary keeps `vtable for X` symbols they name the tables. Without them (a stripped program), each `type_info` object is found by its pointer to the mangled type name, which the demangler must accept; a single base adds a pointer to the base's `type_info`, several bases a count and an array, and a virtual table is `offset_to_top`, a pointer to a `type_info`, then the functions. In a position-independent file those pointers are zeros on disk and filled by relative relocations, which Terrako applies when it reads these tables (x86-64 and AArch64). Class names, bases, tables and virtual function names follow as for MSVC.
+
+A virtual function is named after the most derived class that every class holding it inherits from (or is): a function in the tables of `Rect`, `Square` and `Tracked` belongs to `Rect`, and one shared by every shape belongs to their common base even when that base has no table of its own.
 
 ```bash
 paranoia classes sample.exe
@@ -19,7 +21,13 @@ paranoia --json classes sample.exe
 
 ## How it is checked
 
-[`crates/paranoia-core/tests/cpp_classes.rs`](../crates/paranoia-core/tests/cpp_classes.rs) builds [`tests/data/classes.cpp`](../crates/paranoia-core/tests/data/classes.cpp) (single, multiple and template inheritance, an abstract base, a namespace) with clang for Windows x64 and x86, stripped and with a PDB, and with the host's C++ compiler. On the stripped builds every class, its bases and both tables of the class with two polymorphic bases must be found, and every slot must be a function. With the PDB loaded, the class each virtual function is named after must be the class the PDB says defines it: on both targets every compared function agrees. CI runs the test on every push (the `cpp-classes` job).
+[`crates/paranoia-core/tests/cpp_classes.rs`](../crates/paranoia-core/tests/cpp_classes.rs) builds [`tests/data/classes.cpp`](../crates/paranoia-core/tests/data/classes.cpp) (single, multiple and template inheritance, an abstract base, a namespace) three ways, and CI runs it on every push (the `cpp-classes` job):
+
+- **MSVC ABI, clang for Windows x64 and x86.** On the stripped builds every class, its bases and both tables of the class with two polymorphic bases must be found, and every slot must be a function. With the PDB loaded, the class each virtual function is named after must be the class the PDB says defines it: on both targets every compared function agrees.
+- **Itanium, stripped position-independent build of the host compiler.** Same classes, bases and tables; the owner of each virtual function is compared with the symbols of the unstripped twin. 10 of 11 agree; the eleventh is defined by an abstract base whose table the compiler left out, so no table shows who defines it (the test allows exactly that case).
+- **Itanium with symbols.** Classes from `vtable for` symbols.
+
+On a real program: Ubuntu 24.04's stripped `gdb` (GNU gdb 15.1, SHA-256 starting `3832cc070ae1716e`) gives 374 classes and 166 more functions (16 506 to 16 672) in 1.8 s, with hierarchies such as `process_stratum_target : target_ops, refcounted_object`. That run was not compared with debug information.
 
 ## Limits
 
@@ -27,4 +35,4 @@ paranoia --json classes sample.exe
 - A class whose table the optimiser removed (an abstract class nothing instantiates, for example) is listed only as a base of others.
 - Methods are named by slot, not by their source name: RTTI does not carry method names.
 - No class layout (member offsets and types) is recovered, and the pseudocode does not yet turn calls through a table into `obj->vfunc_2()`.
-- Stripped Itanium binaries (most Linux and macOS C++ programs) get no classes yet.
+- Relative relocations are applied for x86-64 and AArch64 ELF only; a stripped position-independent 32-bit ELF or a Mach-O whose tables are filled by chained fixups gives no classes.

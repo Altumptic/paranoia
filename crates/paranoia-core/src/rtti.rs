@@ -60,14 +60,22 @@ impl Binary {
     pub(crate) fn build_classes(&mut self) {
         let classes = match (self.info.format, self.info.arch) {
             (Format::Pe, Arch::X86 | Arch::X86_64) => self.msvc_classes(),
-            _ => self.itanium_classes_from_symbols(),
+            _ => {
+                // Symbols where the binary has them, type_info objects for the rest (a program often
+                // keeps a few library vtable symbols and none of its own).
+                let mut all = self.itanium_classes_from_symbols();
+                let known: std::collections::HashSet<String> = all.iter().map(|c| c.name.clone()).collect();
+                all.extend(self.itanium_classes_from_type_info().into_iter().filter(|c| !known.contains(&c.name)));
+                all
+            }
         };
         let mut names = HashMap::new();
         let mut taken = std::collections::HashSet::new();
-        // Virtual functions without a better name: `Class::vfunc_N`, from the most basic class
-        // whose table holds it at that slot (fewest bases first, then by name, so it is stable).
+        // Tables first, from the most basic class (fewest bases, then by name, so it is stable).
         let mut order: Vec<&CppClass> = classes.iter().collect();
         order.sort_by(|a, b| a.bases.len().cmp(&b.bases.len()).then_with(|| a.name.cmp(&b.name)));
+        // Where each function sits: (class, table offset, slot), in that order.
+        let mut sites: BTreeMap<u64, Vec<(&CppClass, u32, usize)>> = BTreeMap::new();
         for c in &order {
             for (k, t) in c.vtables.iter().enumerate() {
                 let label = if c.vtables.len() > 1 && t.offset != 0 {
@@ -79,18 +87,34 @@ impl Binary {
                 };
                 names.entry(t.address).or_insert(label);
                 for (i, m) in t.methods.iter().enumerate() {
-                    // A secondary table (multiple inheritance) numbers its slots after its offset,
-                    // so `Tracked::vfunc_0` and `Tracked::vfunc_8_0` stay apart.
-                    let name =
-                        if t.offset == 0 { format!("{}::vfunc_{i}", c.name) } else { format!("{}::vfunc_{:X}_{i}", c.name, t.offset) };
-                    if !taken.contains(&name) && !names.contains_key(m) {
-                        taken.insert(name.clone());
-                        names.insert(*m, name);
-                    }
+                    sites.entry(*m).or_default().push((c, t.offset, i));
                 }
             }
             if !c.decorated.is_empty() {
                 names.entry(c.type_info).or_insert_with(|| format!("{}::`RTTI Type Descriptor'", c.name));
+            }
+        }
+        // A virtual function is named after the class that defines it as far as the tables tell:
+        // the most derived class that every class holding it inherits from (or is). A function in
+        // the tables of `Rect`, `Square` and `Tracked` belongs to `Rect`; one shared by every
+        // shape to their common base, even when that base has no table of its own.
+        let lineage = |c: &CppClass| -> Vec<String> { std::iter::once(c.name.clone()).chain(c.bases.iter().cloned()).collect() };
+        let by_name: HashMap<&str, &CppClass> = classes.iter().map(|c| (c.name.as_str(), c)).collect();
+        for (m, at) in &sites {
+            let mut common = lineage(at[0].0);
+            for (c, _, _) in &at[1..] {
+                let l = lineage(c);
+                common.retain(|n| l.contains(n));
+            }
+            // Most derived of the common classes: the one with the most bases (it has the others among them).
+            let depth = |n: &String| by_name.get(n.as_str()).map_or(0, |c| c.bases.len());
+            let owner = common.iter().max_by(|a, b| depth(a).cmp(&depth(b)).then_with(|| b.cmp(a))).cloned();
+            let (first, offset, slot) = at[0];
+            let owner = owner.unwrap_or_else(|| first.name.clone());
+            let name = if offset == 0 { format!("{owner}::vfunc_{slot}") } else { format!("{owner}::vfunc_{offset:X}_{slot}") };
+            if !taken.contains(&name) {
+                taken.insert(name.clone());
+                names.insert(*m, name);
             }
         }
         self.class_names = names;
@@ -102,7 +126,12 @@ impl Binary {
         Some(u32::from_le_bytes(b.get(..4)?.try_into().ok()?))
     }
 
+    /// A pointer as the program sees it once loaded: a relocated slot's value wins over the
+    /// bytes on disk (zeros in a position-independent file).
     fn read_ptr(&self, va: u64) -> Option<u64> {
+        if let Some(v) = self.relocated.get(&va) {
+            return Some(*v);
+        }
         if self.ptr_size() == 8 {
             let b = self.bytes_at(va)?;
             Some(u64::from_le_bytes(b.get(..8)?.try_into().ok()?))
@@ -260,6 +289,115 @@ impl Binary {
             });
         }
         out.into_values().collect()
+    }
+}
+
+impl Binary {
+    /// Itanium classes without symbols: a `type_info` object is a vtable pointer followed by a
+    /// pointer to the mangled type name (`N3geo4RectE`), which the demangler must accept; a single
+    /// base adds a pointer to the base's `type_info`, several bases a count and an array. A virtual
+    /// table is `offset_to_top`, a pointer to a `type_info`, then the functions.
+    fn itanium_classes_from_type_info(&self) -> Vec<CppClass> {
+        if !matches!(self.info.format, Format::Elf | Format::MachO) {
+            return Vec::new();
+        }
+        let ptr = self.ptr_size();
+        let slots: Vec<u64> = self
+            .data_ranges()
+            .iter()
+            .flat_map(|(base, bytes)| {
+                let first = base.div_ceil(ptr) * ptr;
+                (first..base + bytes.len() as u64).step_by(ptr as usize).filter(move |s| s + ptr <= base + bytes.len() as u64)
+            })
+            .collect();
+        // type_info objects and their names.
+        let mut infos: BTreeMap<u64, String> = BTreeMap::new();
+        for &s in &slots {
+            let Some(name_at) = self.read_ptr(s + ptr) else { continue };
+            if name_at == 0 || self.is_executable(name_at) {
+                continue;
+            }
+            let Some(bytes) = self.bytes_at(name_at) else { continue };
+            let Some(len) = bytes.iter().take(MAX_NAME).position(|&c| c == 0) else { continue };
+            let Ok(text) = std::str::from_utf8(&bytes[..len]) else { continue };
+            if len < 2 || !(text.as_bytes()[0].is_ascii_digit() || text.starts_with('N')) || !text.bytes().all(|c| c.is_ascii_graphic()) {
+                continue;
+            }
+            let Some(d) = crate::demangle::demangle(&format!("_ZTS{text}")) else { continue };
+            let Some(name) = d.strip_prefix("typeinfo name for ") else { continue };
+            infos.insert(s, name.to_string());
+        }
+        if infos.is_empty() {
+            return Vec::new();
+        }
+        // Virtual tables: the slot after `offset_to_top` names a type_info.
+        let mut tables: BTreeMap<u64, Vec<VTable>> = BTreeMap::new();
+        for &s in &slots {
+            let Some(ti) = self.read_ptr(s) else { continue };
+            if !infos.contains_key(&ti) || infos.contains_key(&s) {
+                continue;
+            }
+            let top = self.read_ptr(s - ptr).unwrap_or(1);
+            let top = if ptr == 8 { top as i64 } else { i64::from(top as u32 as i32) };
+            if !(-0x10_0000..=0).contains(&top) || top % ptr as i64 != 0 {
+                continue;
+            }
+            let mut methods = Vec::new();
+            let mut slot = s + ptr;
+            while methods.len() < MAX_SLOTS {
+                match self.read_ptr(slot) {
+                    Some(f) if f != 0 && self.is_executable(f) => methods.push(f),
+                    _ => break,
+                }
+                slot += ptr;
+            }
+            if !methods.is_empty() {
+                tables.entry(ti).or_default().push(VTable { address: s + ptr, offset: (-top) as u32, methods });
+            }
+        }
+        let mut out = Vec::new();
+        for (ti, name) in &infos {
+            let Some(mut vtables) = tables.remove(ti) else { continue };
+            vtables.sort_by_key(|t| (t.offset, t.address));
+            vtables.dedup_by_key(|t| t.address);
+            out.push(CppClass {
+                name: name.clone(),
+                decorated: String::new(),
+                type_info: *ti,
+                bases: self.itanium_bases(*ti, &infos),
+                vtables,
+            });
+        }
+        out
+    }
+
+    /// Bases from a `__si_class_type_info` (one pointer) or `__vmi_class_type_info` (flags, count,
+    /// then `{type_info *, offset_flags}` pairs). Transitive, nearest first.
+    fn itanium_bases(&self, ti: u64, infos: &BTreeMap<u64, String>) -> Vec<String> {
+        let ptr = self.ptr_size();
+        let direct = |t: u64| -> Vec<u64> {
+            if let Some(b) = self.read_ptr(t + 2 * ptr).filter(|b| infos.contains_key(b)) {
+                return vec![b];
+            }
+            let Some(count) = self.read_u32(t + 2 * ptr + 4) else { return Vec::new() };
+            if count == 0 || count > MAX_BASES as u32 {
+                return Vec::new();
+            }
+            let first = t + 2 * ptr + 8;
+            (0..u64::from(count)).filter_map(|i| self.read_ptr(first + i * 2 * ptr).filter(|b| infos.contains_key(b))).collect()
+        };
+        let mut out = Vec::new();
+        let mut queue = direct(ti);
+        let mut seen = std::collections::HashSet::new();
+        while !queue.is_empty() && out.len() < MAX_BASES {
+            let b = queue.remove(0);
+            if !seen.insert(b) {
+                continue;
+            }
+            out.push(infos[&b].clone());
+            queue.extend(direct(b));
+        }
+        out
     }
 }
 

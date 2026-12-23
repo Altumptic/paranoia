@@ -66,4 +66,6 @@ extern "C" int start() {
     return sum;
 }
 
-extern "C" int main() { return start(); }
+#ifdef TERRAKO_HOSTED
+int main() { return start(); }
+#endif

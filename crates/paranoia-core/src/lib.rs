@@ -216,6 +216,8 @@ pub struct Binary {
     /// (recomputed by every analysis; see `rtti`).
     classes: Vec<CppClass>,
     class_names: HashMap<u64, String>,
+    /// Pointer slots the dynamic loader fills (`R_*_RELATIVE`), for reading tables of a PIE.
+    relocated: HashMap<u64, u64>,
     /// Annotation snapshots for undo / redo.
     undo_stack: Vec<Annotations>,
     redo_stack: Vec<Annotations>,
@@ -274,6 +276,7 @@ impl Binary {
         }
         let arm_modes: BTreeMap<u64, bool> = loaded.arm_modes.iter().copied().collect();
         let code_pointers = std::mem::take(&mut loaded.pointers);
+        let relocated: HashMap<u64, u64> = std::mem::take(&mut loaded.relocated).into_iter().collect();
         let slice = loaded.slice.unwrap_or((0, bytes.len()));
         let data = &bytes[slice.0..slice.0 + slice.1];
 
@@ -435,6 +438,7 @@ impl Binary {
             lib_names: HashMap::new(),
             classes: Vec::new(),
             class_names: HashMap::new(),
+            relocated,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             options: AnalysisOptions::default(),
