@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use yaxpeax_arm::armv7::{ConditionCode, Instruction, Opcode, Operand, RegShiftStyle, ShiftStyle};
 
-use super::{build_lifted, Expr, Isa, Kind, SsaFunction, Stmt, Var, RSP};
+use super::{build_lifted, Expr, Isa, Kind, Select, SsaFunction, Stmt, Var, RSP, SHADOW_A, SHADOW_B};
 use crate::model::Edge;
 
 /// Argument registers `r0`–`r3` (AAPCS), as variables.
@@ -511,9 +511,12 @@ fn generic(i: &Instruction, under: Option<ConditionCode>) -> Lifted {
 pub(crate) fn build(entry: u64, blocks: &Blocks) -> SsaFunction {
     let mut lifted: BTreeMap<u64, (Vec<Stmt>, Vec<Edge>)> = BTreeMap::new();
     for (start, (insns, succs)) in blocks {
-        let mut stmts = Vec::new();
+        let mut stmts: Vec<Stmt> = Vec::new();
         // The `it` block in progress: the condition of each of its remaining instructions.
         let mut under: Vec<ConditionCode> = Vec::new();
+        // The statement that set the flags last, when it is a compare the IR models (`cmp`, `tst`,
+        // `cbz`), and whether its operands are already kept in the hidden variables.
+        let mut compare: Option<(usize, bool)> = None;
         for (ip, i) in insns {
             let it = if under.is_empty() { None } else { Some(under.remove(0)) };
             if i.opcode == Opcode::IT {
@@ -529,13 +532,66 @@ pub(crate) fn build(entry: u64, blocks: &Blocks) -> SsaFunction {
                         .collect();
                 }
             }
-            for (kind, flags) in lift(i, *ip, it) {
+            let mut out = match it {
+                Some(c) => conditional(i, *ip, c, &mut stmts, &mut compare),
+                None => lift(i, *ip, None),
+            };
+            // Inside an `it` block the 16-bit data instructions do not set the flags (`movs` there is `mov`).
+            if it.is_some() && !i.wide && !matches!(i.opcode, Opcode::CMP | Opcode::CMN | Opcode::TST | Opcode::TEQ) {
+                out.iter_mut().for_each(|(_, flags)| *flags = false);
+            }
+            for (kind, flags) in out {
+                if flags {
+                    compare = matches!(kind, Kind::Flags { .. }).then_some((stmts.len(), false));
+                }
                 stmts.push(Stmt { address: *ip, kind, dead: false, flags, push: false });
             }
         }
         lifted.insert(*start, (stmts, succs.clone()));
     }
     build_lifted(entry, lifted, 32, Isa::Thumb, &ARGS)
+}
+
+/// An instruction inside an `it` block. One that the IR models as a single assignment becomes
+/// `rd = cond ? value : rd`, read from the compare that set the flags; anything else is kept as
+/// text with its condition. The compare's operands are first copied to the hidden variables, so an
+/// earlier instruction of the block that changes one of them does not change the condition
+/// (`cmp r0, #0; ite eq; moveq r0, #1; movne r0, #2`).
+fn conditional(i: &Instruction, ip: u64, c: ConditionCode, stmts: &mut Vec<Stmt>, compare: &mut Option<(usize, bool)>) -> Lifted {
+    if i.opcode == Opcode::B {
+        return lift(i, ip, Some(c));
+    }
+    let plain = lift(i, ip, None);
+    let sets_flags = i.wide && i.s || matches!(i.opcode, Opcode::CMP | Opcode::CMN | Opcode::TST | Opcode::TEQ);
+    let (Some(cc), Some((at, shadowed)), false, [(Kind::Assign { def, expr, width, .. }, _)]) =
+        (cond_name(c), *compare, sets_flags, plain.as_slice())
+    else {
+        return lift(i, ip, Some(c));
+    };
+    if *def == RSP || *def == PC {
+        return lift(i, ip, Some(c));
+    }
+    let Kind::Flags { test, a, b } = stmts[at].kind.clone() else { return lift(i, ip, Some(c)) };
+    let (test, a, b) = if shadowed {
+        (test, a, b)
+    } else {
+        let address = stmts[at].address;
+        let keep = |def: Var, e: Expr| Stmt {
+            address,
+            kind: Kind::Assign { def, ver: 0, expr: e, width: 32 },
+            dead: false,
+            flags: false,
+            push: false,
+        };
+        stmts.insert(at, keep(SHADOW_B, b));
+        stmts.insert(at, keep(SHADOW_A, a));
+        let (a, b) = (Expr::Use(SHADOW_A, 0), Expr::Use(SHADOW_B, 0));
+        stmts[at + 2].kind = Kind::Flags { test, a: a.clone(), b: b.clone() };
+        *compare = Some((at + 2, true));
+        (test, a, b)
+    };
+    let pick = Select { cc: cc.to_string(), test, a, b, then: expr.clone(), otherwise: Expr::Use(*def, 0) };
+    vec![(Kind::Assign { def: *def, ver: 0, expr: Expr::Select(Box::new(pick)), width: *width }, false)]
 }
 
 /// Whether the function leaves a value in `r0`: a `bx lr` / `pop {…, pc}` shortly after something writes `r0`.
@@ -691,12 +747,26 @@ mod tests {
     }
 
     #[test]
-    fn an_it_block_keeps_its_instructions_as_text_with_the_condition() {
+    fn an_it_block_becomes_conditional_values() {
         // cmp r0, #0; it eq; moveq r0, #1; bx lr
         let b = blocks(&[(0x1000, &[0x2800, 0xbf08, 0x2001, 0x4770], &[])]);
         let c = c_text(&build(0x1000, &b), true);
-        assert!(c.contains("if e"), "the conditional move says under which condition it runs: {c}");
-        assert!(!c.contains("= 1;") || c.contains("__asm"), "it is not turned into an unconditional assignment: {c}");
+        assert!(c.contains("a1 == 0 ? 1 : a1"), "a conditional move is a conditional value: {c}");
+        // cmp r0, #0; ite eq; moveq r0, #1; movne r0, #2; bx lr: the second condition still reads the
+        // compared value, not the r0 the first instruction wrote.
+        let b = blocks(&[(0x1000, &[0x2800, 0xbf0c, 0x2001, 0x2002, 0x4770], &[])]);
+        let c = c_text(&build(0x1000, &b), true);
+        assert!(!c.contains("__asm"), "both instructions are modelled: {c}");
+        assert!(c.contains("a1 != 0 ? 2"), "the else branch tests the original value: {c}");
+        // An instruction without a single-assignment model stays text with its condition: str inside it.
+        let b = blocks(&[(0x1000, &[0x2800, 0xbf08, 0x6008, 0x4770], &[])]);
+        let c = c_text(&build(0x1000, &b), true);
+        assert!(c.contains("if e"), "an unmodelled instruction says under which condition it runs: {c}");
+        // cmp r1, r0; ite ge; lsrs r0, r2, #3; mov r0, r1; asrs r0, r0, #1; bx lr: `c ? (unsigned)x >> 3 : y`
+        // is unsigned in C, so the arithmetic shift of it needs a signed cast (QEMU seed 17 found this).
+        let b = blocks(&[(0x1000, &[0x4281, 0xbfac, 0x08d0, 0x4608, 0x1040, 0x4770], &[])]);
+        let c = c_text(&build(0x1000, &b), true);
+        assert!(c.contains("(int)("), "the shift of an unsigned conditional value is cast to signed: {c}");
     }
 
     #[test]

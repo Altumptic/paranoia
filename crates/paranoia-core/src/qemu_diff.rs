@@ -121,9 +121,15 @@ fn div_w(signed: bool, rd: u16, rn: u16, rm: u16) -> Vec<u16> {
     wide(if signed { 0xFB90 } else { 0xFBB0 } | rn, 0xF0F0 | rd << 8 | rm)
 }
 /// `cbz`/`cbnz rn` over `skip` halfwords (1..=64).
+/// `cbz`/`cbnz` over `skip` halfwords (1 to 64): the offset is `i:imm5`, with `i` in bit 9.
 fn cbz(nonzero: bool, rn: u16, skip: usize) -> u16 {
-    0xB100 | (nonzero as u16) << 11 | (skip as u16 - 1) << 3 | rn
+    let off = skip as u16 - 1;
+    0xB100 | (nonzero as u16) << 11 | (off >> 5) << 9 | (off & 31) << 3 | rn
 }
+
+/// How far the short branches reach forward, in halfwords: `cbz` 64, a 16-bit `b<cc>` 128.
+const CBZ_REACH: usize = 64;
+const BCC_REACH: usize = 128;
 
 /// Conditions after which the lifter's reading of the flags is exact. After `cmp` every condition; after other
 /// flag-setting instructions only the ones the result alone decides.
@@ -138,6 +144,9 @@ struct Gen<'a> {
     rng: &'a mut Rng,
     /// `r4` is a variable of this function (it has a frame that saves it and has been set).
     r4: bool,
+    /// Generate `it` blocks too (off for the seeds measured before they were modelled, so those keep
+    /// producing the same functions).
+    it_blocks: bool,
 }
 
 impl Gen<'_> {
@@ -254,18 +263,63 @@ impl Gen<'_> {
         }
     }
 
-    /// A sequence of statements: plain instructions, `if`, `if`/`else`, and counting loops (when `r4` is free to
-    /// count). `depth` limits nesting.
+    /// An instruction that is allowed inside an `it` block and that the lifter models as one assignment:
+    /// the 16-bit data instructions, which do not set the flags there (`movs` is `mov` inside the block).
+    fn in_it(&mut self) -> u16 {
+        let (rd, rn, rm) = (self.dst(), self.src(), self.src());
+        match self.rng.below(6) {
+            0 => movs_imm(rd, self.rng.below(256) as u16),
+            1 => add_sub_reg(self.rng.chance(50), rd, rn, rm),
+            2 => add_sub_imm3(self.rng.chance(50), rd, rn, self.rng.below(8) as u16),
+            3 => add_sub_imm8(self.rng.chance(50), rd, self.rng.below(256) as u16),
+            4 => {
+                let op = self.rng.below(3) as u16;
+                shift_imm(op, rd, rn, 1 + self.rng.below(31) as u16)
+            }
+            _ => alu([0, 1, 12, 14, 13, 15][self.rng.below(6)], rd, rn),
+        }
+    }
+
+    /// `cmp`/`tst`, then `it`, `itt` or `ite` over one or two instructions.
+    fn it_block(&mut self) -> Vec<u16> {
+        let rn = self.src();
+        let (t, conds) = match self.rng.below(3) {
+            0 => (cmp_imm(rn, self.rng.below(256) as u16), ALL_CONDS.to_vec()),
+            1 => (alu(10, rn, self.src()), ALL_CONDS.to_vec()),
+            _ => (alu(8, rn, self.src()), vec![COND_EQ, COND_NE, COND_MI, COND_PL]),
+        };
+        let first = conds[self.rng.below(conds.len())];
+        let mut code = vec![t];
+        match self.rng.below(3) {
+            0 => code.push(0xBF00 | first << 4 | 0b1000),
+            // itt: the second runs on the same condition; ite: on its inverse.
+            1 => code.push(0xBF00 | first << 4 | (first & 1) << 3 | 0b0100),
+            _ => code.push(0xBF00 | first << 4 | ((first & 1) ^ 1) << 3 | 0b0100),
+        }
+        let n = if code[1] & 0b1000 != 0 && code[1] & 0b0111 == 0 { 1 } else { 2 };
+        for _ in 0..n {
+            code.push(self.in_it());
+        }
+        code
+    }
+
+    /// A sequence of statements: plain instructions, `if`, `if`/`else`, `it` blocks, and counting loops (when
+    /// `r4` is free to count). `depth` limits nesting.
     fn block(&mut self, len: usize, depth: usize) -> Vec<u16> {
         let mut code = Vec::new();
         for _ in 0..len {
             match if depth == 0 { 0 } else { self.rng.below(12) } {
+                0 if self.it_blocks && self.rng.chance(35) => code.extend(self.it_block()),
                 0..=6 => code.extend(self.plain()),
                 7 | 8 => {
                     let (t, conds) = self.test();
                     let cond = conds[self.rng.below(conds.len())];
                     let n = 1 + self.rng.below(3);
                     let body = self.block(n, depth - 1);
+                    if body.len() > BCC_REACH {
+                        code.extend(body);
+                        continue;
+                    }
                     code.extend(t);
                     code.push(bcc(cond, body.len()));
                     code.extend(body);
@@ -274,6 +328,10 @@ impl Gen<'_> {
                     let n = 1 + self.rng.below(3);
                     let body = self.block(n, depth - 1);
                     let rn = self.rng.below(3) as u16;
+                    if body.len() > CBZ_REACH {
+                        code.extend(body);
+                        continue;
+                    }
                     code.push(cbz(self.rng.chance(50), rn, body.len()));
                     code.extend(body);
                 }
@@ -282,6 +340,11 @@ impl Gen<'_> {
                     let cond = conds[self.rng.below(conds.len())];
                     let (na, ne) = (1 + self.rng.below(3), 1 + self.rng.below(3));
                     let (a, e) = (self.block(na, depth - 1), self.block(ne, depth - 1));
+                    if a.len() + 1 > BCC_REACH || e.len() > 1024 {
+                        code.extend(a);
+                        code.extend(e);
+                        continue;
+                    }
                     code.extend(t);
                     code.push(bcc(cond, a.len() + 1));
                     code.extend(a);
@@ -1432,7 +1495,9 @@ mod tests {
         let n: usize = std::env::var("PARANOIA_QEMU_FUNCS").ok().and_then(|v| v.parse().ok()).unwrap_or(120);
         let seed: u64 = std::env::var("PARANOIA_QEMU_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(0x7a3c_91d5_2b4e_6f08);
         let mut rng = Rng(seed);
-        let funcs: Vec<Vec<u16>> = (0..n).map(|_| Gen { rng: &mut rng, r4: false }.function()).collect();
+        // `PARANOIA_QEMU_IT=1` adds `it` blocks (conditional instructions) to the generated functions.
+        let it_blocks = std::env::var_os("PARANOIA_QEMU_IT").is_some();
+        let funcs: Vec<Vec<u16>> = (0..n).map(|_| Gen { rng: &mut rng, r4: false, it_blocks }.function()).collect();
         // Inputs: edge values and random ones; r3 is the address of the scratch buffer.
         let edge = [0u32, 1, 2, 3, 7, 0x7f, 0x80, 0xff, 0x100, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff, 0xffff_fffe, 0x1234_5678];
         let cases: Vec<[u32; 4]> = (0..10)
@@ -1542,7 +1607,11 @@ mod tests {
                 }
             }
         }
-        eprintln!("Thumb vs QEMU: {n} functions, {} cases each: {ok} agree, {wrong} differ, {skipped} not comparable ({void} void case runs skipped); {reasons:?}", cases.len());
+        let with_it = funcs.iter().filter(|f| f.iter().any(|h| h & 0xff00 == 0xbf00 && h & 0x000f != 0)).count();
+        eprintln!(
+            "Thumb vs QEMU: {n} functions ({with_it} with it blocks), {} cases each: {ok} agree, {wrong} differ, {skipped} not comparable ({void} void case runs skipped); {reasons:?}",
+            cases.len()
+        );
         assert_eq!(wrong, 0, "pseudocode and machine code disagree");
     }
 }

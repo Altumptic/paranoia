@@ -45,7 +45,7 @@ When two things compete, they're done in this order:
 | Search | ✅ | Bytes, text, immediates |
 | Hex view, patching, assembler | ✅ | NOP/invert/force-jump on x86 and AArch64; an x86 assembler for anything else |
 | Pseudocode, x86/x64 | 🟡 | Typed variables, API constants, loops and `switch`, struct member access, types across calls. The default C view is built from SSA (C·SSA: `if`/`else`, loops, `switch` with case bodies, types you set, struct members, API constants); the line-based C view stays one click away |
-| Pseudocode, Thumb-2 | 🟡 | Experimental, same engine as AArch64 (AAPCS: `r0`–`r3`). `it` blocks are kept as text with their condition. Compared with QEMU's Cortex-M model on 40 000 random functions of the supported instructions ([VERIFICATION.md](VERIFICATION.md)); not compared with real firmware |
+| Pseudocode, Thumb-2 | 🟡 | Experimental, same engine as AArch64 (AAPCS: `r0`–`r3`). Single assignments in `it` blocks are conditional values (`a1 == 0 ? 1 : a1`); stores in them stay as text. Compared with QEMU's Cortex-M model on 40 000 random functions of the supported instructions and 52 000 more, 41 048 of them with `it` blocks ([VERIFICATION.md](VERIFICATION.md)); not compared with real firmware |
 | Pseudocode, AArch64 | 🟡 | Experimental, built from the SSA form. Types come from the prototypes of called libc and WinAPI functions and from the types you set (`Y`: signature, declaration, `->field`), and they follow calls (a caller's typed argument types the callee's parameter, a callee's result type types the variable that stores it). Compared with QEMU on 60 000 random functions of the supported instructions ([VERIFICATION.md](VERIFICATION.md#aarch64)) |
 | Operand display (`H` `R` `B` `M`) | ✅ | Windows and POSIX enums applied to API arguments |
 | Local types, structs, enums | ✅ | C declarations; apply a struct to data |
@@ -127,7 +127,7 @@ Moved to the next releases: redaction of symbol and function names on request. S
 - [x] Guess the CPU of other raw images from machine-code patterns (36 of 37 real files right, none wrong; MIPS, PowerPC, RISC-V, ARM and Thumb only on synthetic data)
 - [x] Function discovery in raw x86-64, AArch64, ARM and Thumb images: 94.8–99.8 % of the functions on six of the seven dumps measured (x86-64 and AArch64), 63.7 % on MinGW Rust ([FIRMWARE.md](FIRMWARE.md))
 - [ ] Measure the base-address guess and the Cortex-M logic on real firmware images
-- [x] Thumb-2 pseudocode, experimental, built from the SSA form like AArch64's (`it` blocks and unmodelled instructions stay as text). Checked by executing it against QEMU's Cortex-M model: 40 000 random functions of the supported instructions agree ([VERIFICATION.md](VERIFICATION.md)); not yet compared with real firmware source ([FIRMWARE.md](FIRMWARE.md))
+- [x] Thumb-2 pseudocode, experimental, built from the SSA form like AArch64's (unmodelled instructions stay as text; single assignments in `it` blocks became conditional values in December 2026). Checked by executing it against QEMU's Cortex-M model: 40 000 random functions of the supported instructions agree ([VERIFICATION.md](VERIFICATION.md)); not yet compared with real firmware source ([FIRMWARE.md](FIRMWARE.md))
 - [x] SVD files: peripheral and register names in ARM / Thumb listings ([FIRMWARE.md](FIRMWARE.md)); tested on a hand-written file, not yet on vendors' files
 - [x] Named memory regions (yours, plus the Cortex-M map), the Cortex-M system registers, and SVD bit-field names in the Inspector
 

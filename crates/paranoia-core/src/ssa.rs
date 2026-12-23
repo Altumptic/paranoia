@@ -60,8 +60,8 @@ const VARS: usize = 34;
 
 /// Two hidden variables that keep the operands of a `cmp` / `test` for a later `cmovcc` / `setcc`, when the compiler
 /// changes one of those registers in between (`cmp edx, edi; mov edx, 0; cmovle …`: `mov` leaves the flags alone).
-const SHADOW_A: Var = 32;
-const SHADOW_B: Var = 33;
+pub(crate) const SHADOW_A: Var = 32;
+pub(crate) const SHADOW_B: Var = 33;
 
 /// Whether the instructions after a `cmp` / `test` use its flags in a `cmovcc` / `setcc` after changing one of the
 /// registers (or the memory) it compared: the operands are then kept in the hidden variables.
@@ -111,6 +111,9 @@ impl Names {
             Isa::A64 => A64_NAMES.get(v as usize).copied().unwrap_or("x?"),
             // `r4` is variable 31 (see above); `r13` (sp) is variable 4, so slot 13 is unused.
             Isa::Thumb if v == 31 => "r4",
+            // The hidden copies of a compare's operands, read by conditional instructions of an `it` block.
+            Isa::Thumb if v == SHADOW_A => "cmp_a",
+            Isa::Thumb if v == SHADOW_B => "cmp_b",
             Isa::Thumb => THUMB_NAMES.get(v as usize).copied().unwrap_or("r?"),
             Isa::X86 if self.bits == 32 && (v as usize) < 8 => NAMES32[v as usize],
             Isa::X86 => NAMES64.get(v as usize).copied().unwrap_or("r?"),
@@ -134,7 +137,7 @@ enum Expr {
 
 /// The parts of a conditional value.
 #[derive(Debug, Clone, PartialEq)]
-struct Select {
+pub(crate) struct Select {
     cc: String,
     test: bool,
     a: Expr,

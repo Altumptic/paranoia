@@ -39,11 +39,13 @@ The first run agreed on 39 of 60 functions. The comparison found, and the fixes 
 
 After the fixes 40 000 random functions (40 seeds of 1 000, ten input sets each) agree.
 
+`it` blocks (`PARANOIA_QEMU_IT=1`, December 2026): `it`, `itt` and `ite` blocks of one or two data instructions after a `cmp`, with any of the fourteen conditions, in about four functions of five. The first runs found two errors in the generator (a `cbz` offset encoded wrongly and branches out of reach) and one in the pseudocode: `c ? (unsigned)x >> 3 : y` is unsigned in C, so an arithmetic shift of it was logical (seed 17); a conditional value with an unsigned arm is now cast like any other unsigned expression. After the fixes 52 000 functions (26 seeds of 2 000, 41 048 of them with `it` blocks) agree; CI runs seven seeds of 2 000.
+
 ## What it does not cover
 
 Honest limits of this check, so a green run is not read as more than it is:
 
-- Only the instructions listed above. `it` blocks, `adc`/`sbc`, `tbb`/`tbh`, `ldm`/`stm` other than `push`/`pop`, `ldrd`/`strd`, `clz`, `rev`, VFP and everything else are kept as text by the lifter and are not compared.
+- Only the instructions listed above. Inside `it` blocks only single assignments are generated (with `PARANOIA_QEMU_IT=1`; stores in a block are not). `adc`/`sbc`, `tbb`/`tbh`, `ldm`/`stm` other than `push`/`pop`, `ldrd`/`strd`, `clz`, `rev`, VFP and everything else are kept as text by the lifter and are not compared.
 - No calls, no stack variables beyond the frame, no function pointers, no jump tables: the functions are leaves of 5–40 instructions. Real compiled code mixes all of these.
 - Shifts by a register are left out: `lsls r0, r1` with an amount of 32 or more gives 0 on the machine and is undefined in C, which the pseudocode prints as `x << y`.
 - Branch conditions after flag-setting instructions other than `cmp`/`tst`/`cmn` are only compared for `eq`, `ne`, `mi` and `pl` (the result alone decides them); overflow conditions (`vs`, `vc`) are written as `__flags_o` and not compared.

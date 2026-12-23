@@ -574,6 +574,8 @@ impl Gen<'_> {
                 // (a narrow load is cast to `uint64_t` when it is an operand, see `operand`)
                 Expr::Load(..) => true,
                 Expr::Use(v, n) => self.inline.get(&(*v, *n)).is_some_and(|x| self.has_big_const(x)),
+                // `c ? x : y` takes the common type of its arms: one unsigned arm makes it unsigned
+                Expr::Select(s) => self.has_big_const(&s.then) || self.has_big_const(&s.otherwise),
                 _ => false,
             };
         }
@@ -587,6 +589,7 @@ impl Gen<'_> {
             Expr::Load(size, _) => *size == 4,
             // A value written in place is printed as its expression.
             Expr::Use(v, n) => self.inline.get(&(*v, *n)).is_some_and(|x| self.has_big_const(x)),
+            Expr::Select(s) => self.has_big_const(&s.then) || self.has_big_const(&s.otherwise),
             _ => false,
         }
     }

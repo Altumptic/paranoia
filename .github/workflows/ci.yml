@@ -99,6 +99,10 @@ jobs:
           for seed in 1 2 3 4 5 6; do
             PARANOIA_QEMU_SEED=$seed PARANOIA_QEMU_FUNCS=600 cargo test --release -p paranoia-core --lib thumb_pseudocode_matches_qemu -- --nocapture
           done
+          # Thumb-2 `it` blocks (about four functions in five contain one); seed 17 once caught a signedness bug in `?:`
+          for seed in 1 2 3 4 5 6 17; do
+            PARANOIA_QEMU_IT=1 PARANOIA_QEMU_SEED=$seed PARANOIA_QEMU_FUNCS=2000 cargo test --release -p paranoia-core --lib thumb_pseudocode_matches_qemu -- --nocapture
+          done
           for seed in 1 2 3 4 5; do
             PARANOIA_QEMU_SEED=$seed PARANOIA_QEMU_FUNCS=600 cargo test --release -p paranoia-core --lib aarch64_pseudocode_matches_qemu -- --nocapture
           done
