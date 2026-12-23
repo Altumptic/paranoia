@@ -12,6 +12,7 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - Coverage-guided fuzzing with cargo-fuzz: targets for executables (`load`), firmware images (`raw`) and the files loaded next to a binary (`sidecar`: PDB, FLIRT, `.pat`, SVD, C types), a seed generator, and a CI job that runs each target for three minutes per push ([docs/FUZZING.md](docs/FUZZING.md)).
 
 ### Changed
+- Function extents: a switch-table case outside a function's known size (from symbols, the PDB or Go's table) is dropped, and a function found inside another one whose size is known ends where that one ends. Wrong table entries had merged whole regions of a program into one function: in a Rust ELF test program the largest function went from 17 575 blocks to 584, and decompiling the benchmark's sampled functions of the two Rust programs from 9.2 minutes to 5.3 s, with the same ground-truth functions found and call-name precision from 33 % to 62 %. Go programs list about 15 % more functions (entry points that other code jumps into, now their own functions) with the same ground truth found.
 - Decompilation of large functions is faster: GNU `ls` goes from 11.4 s to 4.5 s for all three views of every function; the text is byte-identical on 19 000 functions from nine binaries.
 
 ### Fixed

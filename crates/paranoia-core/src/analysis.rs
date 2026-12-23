@@ -119,6 +119,14 @@ pub fn run(src: &dyn CodeSource, dis: &mut Disassembler, seeds: &[Seed], skip: &
     };
     let mut queued: BTreeSet<u64> = known.keys().copied().collect();
     let mut noreturn_funcs: BTreeSet<u64> = BTreeSet::new();
+    // Functions whose extent is known (symbol sizes, PDB, Go's table), by start: a start found
+    // inside one of them (a call into its middle) ends where that function ends, so its flow
+    // cannot run on through the rest of the program.
+    let bounded: BTreeMap<u64, u64> = known.values().filter_map(|s| s.end.filter(|&e| e > s.address).map(|e| (s.address, e))).collect();
+    let containing_end = |va: u64| bounded.range(..=va).next_back().and_then(|(_, &e)| (va < e).then_some(e));
+    for s in queue.iter_mut().filter(|s| s.end.is_none()) {
+        s.end = containing_end(s.address);
+    }
 
     while let Some(seed) = queue.pop_front() {
         if a.functions.len() >= MAX_FUNCTIONS || a.instruction_count >= MAX_TOTAL_INSNS {
@@ -137,7 +145,7 @@ pub fn run(src: &dyn CodeSource, dis: &mut Disassembler, seeds: &[Seed], skip: &
         }
         for &c in &f.calls {
             if !skip.contains(&c) && queued.insert(c) && src.code_at(c).is_some() {
-                queue.push_back(Seed { address: c, source: FunctionSource::Call, end: None });
+                queue.push_back(Seed { address: c, source: FunctionSource::Call, end: containing_end(c) });
             }
         }
         let idx = a.functions.len();
@@ -252,7 +260,8 @@ fn explore(
                         xrefs.entry(sw.table).or_default().push(XrefRec { from: va, kind: XrefKind::Data, size: 4 });
                         let mut seen = BTreeSet::new();
                         for t in sw.targets {
-                            if !seen.insert(t) {
+                            // A case outside the function's known extent is a wrong table entry.
+                            if !seen.insert(t) || !in_bounds(t) {
                                 continue;
                             }
                             xrefs.entry(t).or_default().push(XrefRec { from: va, kind: XrefKind::Jump, size: 0 });
