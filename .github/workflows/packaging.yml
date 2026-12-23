@@ -115,5 +115,5 @@ jobs:
           node scripts/aur-pkgbuild.mjs --tag v0.10.0 --sums "$RUNNER_TEMP/SHA256SUMS" --date 2026-12-01 --out "$RUNNER_TEMP/aur"
           bash -n "$RUNNER_TEMP/aur/paranoia-bin/PKGBUILD"
           bash -n "$RUNNER_TEMP/aur/paranoia-cli-bin/PKGBUILD"
-          grep -q '^pkgver = 0.10.0$' "$RUNNER_TEMP/aur/paranoia-bin/.SRCINFO"
-          grep -q '^pkgver = 0.10.0$' "$RUNNER_TEMP/aur/paranoia-cli-bin/.SRCINFO"
+          grep -qP '^\tpkgver = 0.10.0$' "$RUNNER_TEMP/aur/paranoia-bin/.SRCINFO"
+          grep -qP '^\tpkgver = 0.10.0$' "$RUNNER_TEMP/aur/paranoia-cli-bin/.SRCINFO"
