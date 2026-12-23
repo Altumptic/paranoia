@@ -959,7 +959,7 @@ fn negate(c: &[Token]) -> Vec<Token> {
     let flips = [(" == ", " != "), (" != ", " == "), (" < ", " >= "), (" >= ", " < "), (" > ", " <= "), (" <= ", " > ")];
     let text: String = c.iter().map(|t| t.t.as_str()).collect();
     let mut depth = 0i32;
-    let mut at: Vec<usize> = Vec::new();
+    let mut at: Vec<(usize, usize)> = Vec::new();
     for (i, t) in c.iter().enumerate() {
         if t.k == TokenKind::Punct {
             // A token may hold parentheses on either side of the operator (` == (`, ` == 0)))`).
@@ -967,7 +967,7 @@ fn negate(c: &[Token]) -> Vec<Token> {
                 match ch {
                     '(' => depth += 1,
                     ')' => depth -= 1,
-                    ' ' if depth == 0 && flips.iter().any(|(a, _)| t.t[k..].starts_with(a)) => at.push(i),
+                    ' ' if depth == 0 && flips.iter().any(|(a, _)| t.t[k..].starts_with(a)) => at.push((i, k)),
                     _ => {}
                 }
             }
@@ -975,12 +975,9 @@ fn negate(c: &[Token]) -> Vec<Token> {
     }
     if at.len() == 1 && !text.contains("&&") && !text.contains("||") {
         let mut v = c.to_vec();
-        let t = &mut v[at[0]];
-        for (a, b) in flips {
-            if t.t.contains(a) {
-                t.t = t.t.replacen(a, b, 1);
-                break;
-            }
+        let (i, k) = at[0];
+        if let Some((a, b)) = flips.into_iter().find(|(a, _)| v[i].t[k..].starts_with(a)) {
+            v[i].t.replace_range(k..k + a.len(), b);
         }
         return v;
     }
@@ -2844,6 +2841,16 @@ mod tests {
         ];
         let text = |t: &[Token]| t.iter().map(|t| t.t.as_str()).collect::<String>();
         assert_eq!(text(&negate(&t)), "~a3 != (0 | (a3 == 0))");
+        // `(0 | (a3 != 0)) > a1`: the operator shares its token with the inner one
+        let t = [
+            tok("(", TokenKind::Punct),
+            tok("0", TokenKind::Number),
+            tok(" | (", TokenKind::Punct),
+            tok("a3", TokenKind::Register),
+            tok(" != 0)) > ", TokenKind::Punct),
+            tok("a1", TokenKind::Register),
+        ];
+        assert_eq!(text(&negate(&t)), "(0 | (a3 != 0)) <= a1");
     }
 
     #[test]
