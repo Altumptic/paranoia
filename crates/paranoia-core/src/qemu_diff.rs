@@ -1411,6 +1411,10 @@ fn eval(e: &E, vars: &HashMap<String, V>, mem: &Memory) -> Result<V, String> {
 /// (`None` for `return;`).
 pub(super) fn run(p: &Program, args: &[u64], mem: &mut Memory) -> Result<Option<V>, String> {
     let mut vars: HashMap<String, V> = HashMap::new();
+    // `r8` to `r12` of a program without 64-bit variables are ARM's: 32 bits (see `eval` for why they are read at all).
+    if !p.var_types.is_empty() && p.var_types.values().all(|t| t.w == 32) {
+        vars.extend((8..=12).map(|r| (format!("r{r}"), V::new(0, 32, false))));
+    }
     for (k, name) in p.params.iter().enumerate() {
         let ty = p.var_types.get(name).copied().unwrap_or(CT { w: 32, unsigned: false, narrow: None, narrow_signed: false });
         let raw = *args.get(k).ok_or("more parameters than inputs")?;

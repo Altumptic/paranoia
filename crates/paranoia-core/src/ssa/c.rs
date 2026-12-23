@@ -12,7 +12,7 @@
 //!   the blocks a jump table's cases name move inside their `case`s, and the existing passes recover
 //!   `do`/`while`/`for` loops.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::{Block, Expr, Isa, Kind, SsaFunction, Var, RSP};
 use crate::model::{Token, TokenKind};
@@ -211,6 +211,8 @@ struct Gen<'a> {
     rsp: HashMap<u32, i64>,
     /// Other values that hold a stack address (a frame pointer, `lea rax, [rsp+…]`): their offset.
     ptr: HashMap<(Var, u32), i64>,
+    /// Widest access at each stack offset: the size of the slot there.
+    slots: BTreeMap<i64, u8>,
     /// Value → variable name (out-of-SSA class).
     names: HashMap<(Var, u32), String>,
     /// Values written in place of their use: value → its expression.
@@ -253,6 +255,36 @@ impl Gen<'_> {
             format!("var_{:X}", -off)
         } else {
             format!("arg_{off:X}")
+        }
+    }
+
+    /// An access to the stack: the slot, or the part of a wider one (`(uint16_t)var_2C`), which is written in full when
+    /// it is stored to, does not start where the slot does, or the byte order is not known here.
+    fn slot_access(&self, off: i64, size: u8, store: bool, out: &mut Vec<Token>) {
+        let end = off + i64::from(size);
+        let wider = self.slots.range(..=off).rev().take(8).find(|(at, n)| **n > size && *at + i64::from(**n) >= end);
+        let Some((&at, _)) = wider else {
+            out.push(tok(Self::slot(off), TokenKind::Register));
+            return;
+        };
+        let bits = u32::from(size) * 8;
+        if at == off && !store && matches!(self.f.isa, Isa::X86 | Isa::A64 | Isa::Arm) {
+            out.push(tok(format!("(uint{bits}_t)"), TokenKind::Keyword));
+            out.push(tok(Self::slot(at), TokenKind::Register));
+            return;
+        }
+        out.push(tok(format!("*(uint{bits}_t *)"), TokenKind::Keyword));
+        let from = off - at;
+        if from != 0 {
+            out.push(tok("(", TokenKind::Punct));
+            out.push(tok("(char *)", TokenKind::Keyword));
+        }
+        out.push(tok("&", TokenKind::Punct));
+        out.push(tok(Self::slot(at), TokenKind::Register));
+        if from != 0 {
+            out.push(tok(" + ", TokenKind::Punct));
+            out.push(num(from));
+            out.push(tok(")", TokenKind::Punct));
         }
     }
 
@@ -482,7 +514,7 @@ impl Gen<'_> {
                     }
                 }
                 if let Some(off) = self.stack_off(a) {
-                    out.push(tok(Self::slot(off), TokenKind::Register));
+                    self.slot_access(off, *size, false, out);
                 } else {
                     out.push(tok(format!("*(uint{}_t *)", *size as u32 * 8), TokenKind::Keyword));
                     out.push(tok("(", TokenKind::Punct));
@@ -1183,6 +1215,7 @@ impl SsaFunction {
             o,
             rsp,
             ptr: HashMap::new(),
+            slots: BTreeMap::new(),
             names: HashMap::new(),
             inline: HashMap::new(),
             params: Vec::new(),
@@ -1221,6 +1254,36 @@ impl SsaFunction {
                 }
             }
         }
+
+        let mut slots: BTreeMap<i64, u8> = BTreeMap::new();
+        for s in f.blocks.iter().flat_map(|b| &b.stmts).filter(|s| !s.dead) {
+            fn visit(e: &Expr, note: &mut dyn FnMut(&Expr, u8)) {
+                match e {
+                    Expr::Load(size, a) => {
+                        note(a, *size);
+                        visit(a, note);
+                    }
+                    Expr::Bin(_, a, b) => {
+                        visit(a, note);
+                        visit(b, note);
+                    }
+                    Expr::Un(_, a) => visit(a, note),
+                    Expr::Select(s) => [&s.a, &s.b, &s.then, &s.otherwise].into_iter().for_each(|x| visit(x, note)),
+                    Expr::Use(..) | Expr::Const(_) | Expr::Opaque(_) => {}
+                }
+            }
+            let mut note = |a: &Expr, size: u8| {
+                if let Some(off) = g.stack_off(a) {
+                    let widest = slots.entry(off).or_default();
+                    *widest = size.max(*widest);
+                }
+            };
+            if let Kind::Store { size, addr, .. } = &s.kind {
+                note(addr, *size);
+            }
+            s.kind.clone().exprs_mut(&mut |e| visit(e, &mut note));
+        }
+        g.slots = slots;
 
         // Single-use values written in place: same block, read after, nothing in between that could
         // change what the expression reads (a store or a call, for loads).
@@ -1641,7 +1704,7 @@ impl SsaFunction {
                         }
                         let mut t = Vec::new();
                         match g.stack_off(addr) {
-                            Some(off) => t.push(tok(Gen::slot(off), TokenKind::Register)),
+                            Some(off) => g.slot_access(off, *size, true, &mut t),
                             None => {
                                 t.push(tok(format!("*(uint{}_t *)", *size as u32 * 8), TokenKind::Keyword));
                                 t.push(tok("(", TokenKind::Punct));
@@ -2029,30 +2092,55 @@ fn jumped_to_from_outside<S: AsRef<str>>(totals: &HashMap<String, usize>, inside
 
 /// `if (C) goto L; S…; L:` with no jump into `S` from outside → `if (!C) { S… } L:`.
 fn structure_ifs(lines: &mut Vec<PseudoLine>) {
+    /// What the scan below asks about a line, with labels as numbers from 1 (0: none): it looks at the whole function
+    /// again after every rewrite, and comparing names there took seconds on functions of 8 000 lines.
+    #[derive(Clone, Copy)]
+    struct Shape {
+        label: usize,
+        goto: usize,
+        is_if: bool,
+    }
+    let mut ids: HashMap<String, usize> = HashMap::new();
+    let mut id = |name: Option<&str>| {
+        name.map_or(0, |n| {
+            let next = ids.len() + 1;
+            *ids.entry(n.to_string()).or_insert(next)
+        })
+    };
+    let mut shapes: Vec<Shape> = lines
+        .iter()
+        .map(|l| Shape {
+            label: id(is_label(l).then(|| l.tokens[0].t.as_str())),
+            goto: id(goto_target(l)),
+            is_if: l.tokens.first().is_some_and(|t| t.k == TokenKind::Keyword && t.t == "if"),
+        })
+        .collect();
+    // Jumps to each label: in the function, and in the range being looked at.
+    let mut totals = vec![0usize; ids.len() + 1];
+    shapes.iter().for_each(|s| totals[s.goto] += 1);
+    let mut local = vec![0usize; ids.len() + 1];
+
     let mut changed = true;
     let mut guard = 0;
     while changed && guard < 10_000 {
         changed = false;
         guard += 1;
-        let totals = goto_counts(lines);
         for i in 0..lines.len() {
-            let l = &lines[i];
-            let is_if_goto = l.tokens.first().is_some_and(|t| t.k == TokenKind::Keyword && t.t == "if") && goto_target(l).is_some();
-            if !is_if_goto {
+            let Shape { goto: target, is_if: true, .. } = shapes[i] else { continue };
+            if target == 0 {
                 continue;
             }
-            let target = goto_target(l).unwrap().to_string();
-            let d = l.indent;
+            let d = lines[i].indent;
             // The label at depth d-1 that follows, with only deeper-or-equal lines in between.
             let mut j = i + 1;
             let mut ok = false;
             while j < lines.len() {
-                let x = &lines[j];
-                if is_label(x) && x.tokens[0].t == target && x.indent + 1 == d {
+                let (x, label) = (lines[j].indent, shapes[j].label);
+                if label == target && x + 1 == d {
                     ok = true;
                     break;
                 }
-                if x.indent < d && !(is_label(x) && x.indent + 1 == d) {
+                if x < d && !(label != 0 && x + 1 == d) {
                     break;
                 }
                 j += 1;
@@ -2061,8 +2149,11 @@ fn structure_ifs(lines: &mut Vec<PseudoLine>) {
                 continue;
             }
             // No label inside S may be reached from outside S.
-            let inner: Vec<String> = lines[i + 1..j].iter().filter(|x| is_label(x)).map(|x| x.tokens[0].t.clone()).collect();
-            if jumped_to_from_outside(&totals, &lines[i + 1..j], &inner) {
+            let inside = &shapes[i + 1..j];
+            inside.iter().for_each(|s| local[s.goto] += 1);
+            let entered = inside.iter().any(|s| s.label != 0 && totals[s.label] > local[s.label]);
+            inside.iter().for_each(|s| local[s.goto] = 0);
+            if entered {
                 continue;
             }
             // Build `if (!C) {`.
@@ -2087,6 +2178,9 @@ fn structure_ifs(lines: &mut Vec<PseudoLine>) {
                 x.indent += 1;
             }
             lines.insert(j, line(d, None, vec![tok("}", TokenKind::Punct)]));
+            shapes[i].goto = 0;
+            shapes.insert(j, Shape { label: 0, goto: 0, is_if: false });
+            totals[target] -= 1;
             changed = true;
             break;
         }

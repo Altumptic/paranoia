@@ -19,6 +19,8 @@ use crate::{Arch, Binary, CppClass};
 const MAX_METHODS: usize = 64;
 const MAX_CONSTRUCTORS: usize = 8;
 const MAX_CHAIN: u8 = 8;
+/// Most instructions read for the layout of one class.
+const MAX_LAYOUT_INSTRUCTIONS: usize = 6000;
 
 /// `*(uint64_t *)` → 8.
 fn access_size(t: &Token) -> Option<u64> {
@@ -136,11 +138,23 @@ impl Binary {
         let methods = functions.len();
         functions.extend(primary().flat_map(|t| self.xref_functions(t.address)).take(MAX_CONSTRUCTORS));
         let want = format!("{name} *");
-        for (k, f) in functions.iter().enumerate() {
-            let Some(&index) = self.analysis.as_ref()?.by_start.get(f) else { continue };
+        // The short ones first: they are most of what tells the fields, and a few huge functions would take seconds.
+        let a = self.analysis.as_ref()?;
+        let mut order: Vec<(usize, usize, u64, usize)> = functions
+            .iter()
+            .enumerate()
+            .filter_map(|(k, f)| a.by_start.get(f).map(|&index| (a.functions[index].instructions, k, *f, index)))
+            .collect();
+        order.sort_unstable();
+        let mut budget = MAX_LAYOUT_INSTRUCTIONS;
+        for (size, k, f, index) in order {
+            if size > budget {
+                break;
+            }
+            budget -= size;
             let Some(mut lines) = self.ssa_c(index, "") else { continue };
             crate::pseudo_structs::split_for_types(&mut lines);
-            let vars = self.class_vars(*f, &lines);
+            let vars = self.class_vars(f, &lines);
             let mine = |v: &str| vars.get(v).is_some_and(|t| *t == want || (k < methods && v == "a1"));
             for l in &lines {
                 for p in 0..l.tokens.len() {
