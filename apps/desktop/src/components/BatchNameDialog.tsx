@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { useT } from "../i18n";
 import { useStore } from "../store";
 import { useModal } from "./useModal";
 
@@ -13,6 +14,7 @@ const NAME = /^[A-Za-z_.$@?][\w.$@?:<>~-]*$/;
  * model that is not on this computer the main process asks you to approve the whole batch first.
  */
 export function BatchNameDialog() {
+  const t = useT();
   const b = useStore((s) => s.batchName);
   const [count, setCount] = useState(20);
 
@@ -35,22 +37,21 @@ export function BatchNameDialog() {
     useStore.setState({ batchName: { ...b, items: b.items.map((it) => (it.va === va ? { ...it, ...patch } : it)) } });
   const done = b.items.filter((i) => i.status === "done");
   const picked = done.filter((i) => i.picked && NAME.test(i.suggestion));
-  const where = b.local ? "the model on this computer" : b.host;
+  const where = b.local ? t("dlg.batch.localModel") : b.host;
 
   return (
     <div className="modal-veil" onMouseDown={() => b.phase !== "running" && st().cancelBatchName()}>
       <div ref={ref} className="modal batch-modal" role="dialog" aria-modal="true" aria-labelledby="batch-title" onMouseDown={(e) => e.stopPropagation()}>
         <h2 className="modal-title" id="batch-title">
-          Name many functions
+          {t("dlg.batch.title")}
         </h2>
         {b.phase === "setup" && (
           <>
             <p className="muted small">
-              {b.items.length} functions still have automatic names. Terrako will send the decompiled code of the most-referenced ones, one request each, to {where}
-              {b.local ? "" : " (you will be asked to approve the batch)"}, and show the suggestions for you to review. Nothing is renamed until you apply it.
+              {t(b.local ? "dlg.batch.introLocal" : "dlg.batch.introRemote", { count: b.items.length, where })}
             </p>
             <label className="ai-field">
-              <span>How many functions (1–{Math.min(100, b.items.length)})</span>
+              <span>{t("dlg.batch.howMany", { max: Math.min(100, b.items.length) })}</span>
               <input className="input mono" type="number" min={1} max={Math.min(100, b.items.length)} value={count} onChange={(e) => setCount(Math.max(1, Math.min(Number(e.target.value) || 1, b.items.length, 100)))} />
             </label>
           </>
@@ -58,7 +59,9 @@ export function BatchNameDialog() {
         {b.phase !== "setup" && (
           <>
             <div className="muted small">
-              {b.phase === "running" ? `Asking ${where}… ${done.length + b.items.filter((i) => i.status === "error" || (i.status === "skipped" && i.note !== "not asked")).length} of ${b.count}` : `${done.length} suggestion${done.length === 1 ? "" : "s"} from ${where}. They can be wrong: read the code before you keep one.`}
+              {b.phase === "running"
+                ? t("dlg.batch.running", { where, done: done.length + b.items.filter((i) => i.status === "error" || (i.status === "skipped" && !i.notAsked)).length, total: b.count })
+                : t("dlg.batch.review", { count: done.length, where })}
             </div>
             <div className="batch-list">
               {b.items
@@ -66,7 +69,7 @@ export function BatchNameDialog() {
                 .slice(0, b.count)
                 .map((i) => (
                   <div key={i.va} className="batch-row">
-                    <input type="checkbox" checked={i.picked} disabled={i.status !== "done"} onChange={(e) => set(i.va, { picked: e.target.checked })} aria-label={`Keep the name for ${i.name}`} />
+                    <input type="checkbox" checked={i.picked} disabled={i.status !== "done"} onChange={(e) => set(i.va, { picked: e.target.checked })} aria-label={t("dlg.batch.keep", { name: i.name })} />
                     <span className="mono" title={`0x${hex(i.va)}`}>
                       {i.name}
                     </span>
@@ -79,7 +82,7 @@ export function BatchNameDialog() {
                         disabled={b.phase === "running"}
                       />
                     ) : (
-                      <span className="muted small">{i.status === "busy" ? "asking…" : i.status === "waiting" ? "waiting" : (i.note ?? i.status)}</span>
+                      <span className="muted small">{i.status === "busy" ? t("dlg.batch.asking") : i.status === "waiting" ? t("dlg.batch.waiting") : (i.note ?? i.status)}</span>
                     )}
                   </div>
                 ))}
@@ -87,23 +90,23 @@ export function BatchNameDialog() {
           </>
         )}
         <div className="modal-actions">
-          <span className="muted small">Esc to {b.phase === "running" ? "stop" : "close"}</span>
+          <span className="muted small">{t(b.phase === "running" ? "dlg.batch.escStop" : "dlg.escClose")}</span>
           <button className="btn sm" onClick={() => useStore.setState({ batchName: null })} disabled={b.phase === "running"}>
-            Close
+            {t("common.close")}
           </button>
           {b.phase === "setup" && (
             <button className="btn sm primary" onClick={() => void st().runBatchName(count)}>
-              Ask {count}
+              {t("dlg.batch.ask", { count })}
             </button>
           )}
           {b.phase === "running" && (
             <button className="btn sm" onClick={() => st().cancelBatchName()}>
-              Stop
+              {t("dlg.stop")}
             </button>
           )}
           {b.phase === "review" && (
             <button className="btn sm primary" disabled={picked.length === 0} onClick={() => void st().applyBatchName()}>
-              Rename {picked.length}
+              {t("dlg.batch.apply", { count: picked.length })}
             </button>
           )}
         </div>

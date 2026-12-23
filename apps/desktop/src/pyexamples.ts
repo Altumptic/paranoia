@@ -1,9 +1,12 @@
 // Python console examples. Scripts run in the user's own CPython with the `paranoia`
 // module; IDAPython names (idc, idautils, ida_bytes, …) work for common calls.
 
-export const PY_EXAMPLES: { title: string; code: string }[] = [
+import type { Key } from "./i18n";
+
+export const PY_EXAMPLES: { title: string; titleKey: Key; code: string }[] = [
   {
     title: "Unnamed functions (IDAPython style)",
+    titleKey: "ex.py.0",
     code: `import idautils, idc
 
 count = 0
@@ -18,6 +21,7 @@ print(count, "unnamed functions")
   },
   {
     title: "Who calls an import",
+    titleKey: "ex.py.1",
     code: `import idautils
 
 target = "CreateFileW"
@@ -29,11 +33,13 @@ for imp in info()["imports"]:
   },
   {
     title: "Pseudocode of the function at the cursor",
+    titleKey: "ex.py.2",
     code: `print(decompile(here()))
 `,
   },
   {
     title: "Hash functions with hashlib",
+    titleKey: "ex.py.3",
     code: `import hashlib
 
 for f in functions()[:25]:
@@ -43,6 +49,7 @@ for f in functions()[:25]:
   },
   {
     title: "Rename functions that reference a string",
+    titleKey: "ex.py.4",
     code: `# Names functions after the first "Error: …" string they use.
 for s in strings():
     if not s["value"].startswith("Error"):
@@ -57,6 +64,7 @@ for s in strings():
   },
   {
     title: "Count instructions by mnemonic",
+    titleKey: "ex.py.5",
     code: `from collections import Counter
 
 ea = here()

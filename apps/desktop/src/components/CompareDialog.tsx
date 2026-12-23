@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { kindLabel, memory, type FunctionMatch, type Unmatched } from "../engine/memory";
 import type { PseudoLine, Pseudocode, Token } from "../engine/types";
+import { useT } from "../i18n";
 import { useStore } from "../store";
 import { useModal } from "./useModal";
 
@@ -63,7 +64,8 @@ function lineDiff(a: PseudoLine[], b: PseudoLine[]): [boolean[], boolean[]] {
 }
 
 function Code({ code, marks, side }: { code: Pseudocode | null; marks: boolean[]; side: "a" | "b" }) {
-  if (!code) return <div className="muted small cmp-empty">No pseudocode for this function (pseudocode exists for x86, x64, AArch64 and Thumb-2).</div>;
+  const tr = useT();
+  if (!code) return <div className="muted small cmp-empty">{tr("dlg.cmp.noPseudo")}</div>;
   return (
     <div className="cmp-code mono">
       {code.lines.map((l, i) => (
@@ -84,6 +86,7 @@ function Code({ code, marks, side }: { code: Pseudocode | null; marks: boolean[]
 /** Analysis → Compare with another file: which functions changed, appeared or went away,
  *  with the two versions of a function side by side. */
 export function CompareDialog() {
+  const t = useT();
   const compare = useStore((s) => s.compare);
   const session = useStore((s) => s.session);
   const info = useStore((s) => s.info);
@@ -158,9 +161,9 @@ export function CompareDialog() {
         m.a_name = m.b_name;
         m.a_named = true;
       }
-      st.toast(`Took ${n} name${n === 1 ? "" : "s"} from ${compare.name}. Ctrl+Z undoes it.`, "success");
+      st.toast(t("dlg.cmp.took", { count: n, name: compare.name }), "success");
     } catch (e) {
-      useStore.getState().toast(`Could not take names: ${e instanceof Error ? e.message : String(e)}`, "error");
+      useStore.getState().toast(t("dlg.cmp.tookFail", { error: e instanceof Error ? e.message : String(e) }), "error");
     } finally {
       setBusy(false);
     }
@@ -172,25 +175,24 @@ export function CompareDialog() {
   };
 
   const tabs: [Tab, string, number][] = [
-    ["changed", "Changed", lists.changed.length],
-    ["removed", `Only in ${info.file_name}`, lists.removed.length],
-    ["added", `Only in ${compare.name}`, lists.added.length],
-    ["identical", "Identical", lists.identical.length],
+    ["changed", t("dlg.cmp.changed"), lists.changed.length],
+    ["removed", t("dlg.cmp.onlyIn", { name: info.file_name }), lists.removed.length],
+    ["added", t("dlg.cmp.onlyIn", { name: compare.name }), lists.added.length],
+    ["identical", t("dlg.cmp.identical"), lists.identical.length],
   ];
   const selA = sel && ("a" in sel ? sel.a : tab === "removed" ? sel.address : null);
 
   return (
     <div className="modal-veil cmp-veil" onMouseDown={close}>
-      <div ref={ref} className="modal cmp-modal" role="dialog" aria-modal="true" aria-label="Compare files" onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={ref} className="modal cmp-modal" role="dialog" aria-modal="true" aria-label={t("dlg.cmp.aria")} onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-title">
           <span className="ellipsis">
             {info.file_name} ↔ {compare.name}
           </span>
-          <span className="badge accent">{pct(report.similarity)} shared code</span>
+          <span className="badge accent">{t("dlg.cmp.shared", { pct: pct(report.similarity) })}</span>
         </div>
         <div className="cmp-summary small muted">
-          {report.matches.length} functions matched: {lists.identical.length} identical, {lists.changed.length} changed. {lists.removed.length} only in this
-          file, {lists.added.length} only in the other.
+          {t("dlg.cmp.summary", { matched: report.matches.length, identical: lists.identical.length, changed: lists.changed.length, removed: lists.removed.length, added: lists.added.length })}
         </div>
 
         <div className="seg cmp-tabs">
@@ -203,8 +205,8 @@ export function CompareDialog() {
 
         <div className="cmp-body">
           <div className="cmp-left">
-            <input className="input" aria-label="Filter functions by name or address" placeholder="Filter by name or address" value={filter} onChange={(e) => setFilter(e.target.value)} />
-            <div className="cmp-list" role="listbox" aria-label="Functions">
+            <input className="input" aria-label={t("dlg.cmp.filterLabel")} placeholder={t("dlg.cmp.filter")} value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <div className="cmp-list" role="listbox" aria-label={t("dlg.cmp.functions")}>
               {rows.slice(0, ROWS).map((r) => {
                 const key = "a" in r ? `${r.a}-${r.b}` : String(r.address);
                 const on = sel != null && ("a" in sel && "a" in r ? sel.a === r.a : "address" in sel && "address" in r && sel.address === r.address);
@@ -213,7 +215,7 @@ export function CompareDialog() {
                     {"a" in r ? (
                       <>
                         <span className="cmp-score mono">{r.changed ? pct(r.score) : "="}</span>
-                        <span className="ellipsis mono" title={`${r.a_name} ↔ ${r.b_name} · ${kindLabel[r.kind]}`}>
+                        <span className="ellipsis mono" title={`${r.a_name} ↔ ${r.b_name} · ${t("dlg.cmp.matched", { by: t(kindLabel[r.kind]) })}`}>
                           {r.a_name === r.b_name ? r.a_name : `${r.a_name} ↔ ${r.b_name}`}
                         </span>
                       </>
@@ -226,8 +228,8 @@ export function CompareDialog() {
                   </div>
                 );
               })}
-              {rows.length > ROWS && <div className="muted small cmp-more">{rows.length - ROWS} more; use the filter</div>}
-              {rows.length === 0 && <div className="muted small cmp-more">Nothing here.</div>}
+              {rows.length > ROWS && <div className="muted small cmp-more">{t("dlg.cmp.more", { count: rows.length - ROWS })}</div>}
+              {rows.length === 0 && <div className="muted small cmp-more">{t("dlg.cmp.nothing")}</div>}
             </div>
           </div>
 
@@ -236,42 +238,42 @@ export function CompareDialog() {
               <>
                 <div className="cmp-pair small">
                   <div className="ellipsis">
-                    <b>{info.file_name}</b> {selA != null ? <span className="mono muted">{hex(selA)}</span> : <span className="muted">not in this file</span>}
+                    <b>{info.file_name}</b> {selA != null ? <span className="mono muted">{hex(selA)}</span> : <span className="muted">{t("dlg.cmp.notHere")}</span>}
                   </div>
                   <div className="ellipsis">
                     <b>{compare.name}</b>{" "}
-                    {"b" in sel ? <span className="mono muted">{hex(sel.b)}</span> : tab === "added" ? <span className="mono muted">{hex(sel.address)}</span> : <span className="muted">not in that file</span>}
+                    {"b" in sel ? <span className="mono muted">{hex(sel.b)}</span> : tab === "added" ? <span className="mono muted">{hex(sel.address)}</span> : <span className="muted">{t("dlg.cmp.notThere")}</span>}
                   </div>
                 </div>
-                {"kind" in sel && <div className="muted small">Matched by {kindLabel[sel.kind]}{sel.changed ? `, ${pct(sel.score)} similar` : ""}.</div>}
+                {"kind" in sel && <div className="muted small">{t(sel.changed ? "dlg.cmp.matchedSim" : "dlg.cmp.matched", { by: t(kindLabel[sel.kind]), pct: pct(sel.score) })}</div>}
                 <div className="cmp-sides">
                   <Code code={codes[0]} marks={marks[0]} side="a" />
                   <Code code={codes[1]} marks={marks[1]} side="b" />
                 </div>
               </>
             ) : (
-              <div className="muted small cmp-empty">Pick a function to see both versions side by side. Lines that differ are highlighted.</div>
+              <div className="muted small cmp-empty">{t("dlg.cmp.pick")}</div>
             )}
           </div>
         </div>
 
         <div className="modal-actions">
           <span className="muted small">
-            {takeable.length > 0 ? `${compare.name} has names for ${takeable.length} functions that are unnamed here.` : "Matching is by code only; nothing leaves this computer."}
+            {takeable.length > 0 ? t("dlg.cmp.takeable", { name: compare.name, count: takeable.length }) : t("dlg.cmp.local")}
           </span>
-          {takeable.length > 0 && (
-            <button className="btn" disabled={busy} onClick={takeNames}>
-              Take {takeable.length} names
-            </button>
-          )}
-          {selA != null && (
-            <button className="btn" onClick={() => goto(selA)}>
-              Go to function
-            </button>
-          )}
-          <button className="btn primary" onClick={close}>
-            Close
+          <button className="btn sm" onClick={close}>
+            {t("common.close")}
           </button>
+          {selA != null && (
+            <button className={`btn sm${takeable.length > 0 ? "" : " primary"}`} onClick={() => goto(selA)}>
+              {t("dlg.cmp.goto")}
+            </button>
+          )}
+          {takeable.length > 0 && (
+            <button className="btn sm primary" disabled={busy} onClick={takeNames}>
+              {t("dlg.cmp.take", { count: takeable.length })}
+            </button>
+          )}
         </div>
       </div>
     </div>

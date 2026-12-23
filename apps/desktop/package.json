@@ -1,7 +1,7 @@
 {
   "name": "@paranoia/desktop",
   "private": true,
-  "version": "0.10.0",
+  "version": "0.11.0",
   "type": "module",
   "license": "Apache-2.0",
   "scripts": {
@@ -11,7 +11,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
-    "test": "node --test scripts/contrast.test.mjs scripts/colors.test.mjs scripts/a11y-lint.test.mjs scripts/size-budget.test.mjs electron/plugins.test.cjs electron/ai.test.cjs electron/policy.test.cjs electron/update.test.cjs",
+    "test": "node --test scripts/contrast.test.mjs scripts/colors.test.mjs scripts/a11y-lint.test.mjs scripts/size-budget.test.mjs scripts/i18n.test.mjs scripts/explain.test.mjs scripts/overview.test.mjs electron/plugins.test.cjs electron/ai.test.cjs electron/policy.test.cjs electron/update.test.cjs",
     "app": "npm run build && electron .",
     "app:dev": "node ../../scripts/dev-desktop.mjs",
     "dist": "npm run dist:win",

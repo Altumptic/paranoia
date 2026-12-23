@@ -4,9 +4,20 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+## 0.11.0 — 2026-12-22
+
 ### Changed
+- Redesigned desktop interface: a 56 px header (logo, breadcrumbs, search with `Ctrl K`, one settings button), a 256 px list column, one central panel with the tabs Про файл, Код, Схема, Як на C and Байти, and a 300 px right column of plain-language sections. New Terrako palette and type (Source Serif 4, Inter, JetBrains Mono). Calls show readable names next to the raw address.
+- The interface is Ukrainian by default; English stays available (Мова / Language in the preferences, or in the settings menu).
+- The settings menu in the header replaces the menu bar (every former command is in its groups, with the preferences, language and theme); the status bar was removed.
+- Screenshots in the README and on the site, and `scripts/screenshots.cjs`, follow the new interface.
 - On 21 December 2026 the product was renamed Terrako (formerly Paranoia; [note ALT-164](https://altumptic.com/research/phobia-wallet-lemonsees-paranoia-renamed-noro-glinko-terrako)). The product has a new mark: a sun rising over layers of earth, in terracotta orange. The name, the documentation and the text in the app change; the interface colours do not.
 - Unchanged for now: the `paranoia` command and crate names, the release file names (`Paranoia-<version>-*`, `paranoia-cli-*`), the application id, the configuration and data folders, the environment variables and the plugin interfaces. [docs/RENAME.md](docs/RENAME.md) lists them.
+
+### Added
+- A Про файл (About the file) screen: what the file is in one sentence, the four main figures, protections in plain words with their technical names, entropy with an explanation, main sections, and where to start.
+- A right column that explains the function under the cursor in plain language: what it does, what it calls, who calls it, with a suggested name you can accept. The text comes from fixed rules over the code (not an AI model); it is a guess to check against the code.
+- A language preference (Мова / Language): Ukrainian or English, kept on this computer.
 
 ## 0.10.0 — 2026-12-20
 

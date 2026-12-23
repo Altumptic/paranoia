@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useT, type Key } from "../i18n";
 import { fmtAddr, useStore } from "../store";
 import { cssVar, useTheme } from "../theme";
 
@@ -9,10 +10,11 @@ interface Span {
   kind: "func" | "code" | "data" | "bss" | "extern";
 }
 
-const KIND_NAME: Record<Span["kind"], string> = { func: "function", code: "code outside functions", data: "data", bss: "uninitialised data", extern: "imports" };
+const KIND_NAME: Record<Span["kind"], Key> = { func: "nav.func", code: "nav.code", data: "nav.data", bss: "nav.bss", extern: "nav.extern" };
 
 /** IDA's navigation band: the whole image at a glance, coloured by what lives there. */
 export function NavBand() {
+  const t = useT();
   const info = useStore((s) => s.info)!;
   const functions = useStore((s) => s.functions);
   const cursor = useStore((s) => s.cursor);
@@ -69,11 +71,11 @@ export function NavBand() {
       const colors: Record<Span["kind"], string> = {
         code: cssVar("--warn"),
         func: cssVar("--info"),
-        data: cssVar("--faint"),
-        bss: cssVar("--bg-4"),
+        data: cssVar("--text-addr"),
+        bss: cssVar("--bg-seg-active"),
         extern: cssVar("--violet"),
       };
-      g.fillStyle = cssVar("--bg-3");
+      g.fillStyle = cssVar("--bg-field");
       g.fillRect(0, 0, w, h);
       for (const kind of ["bss", "data", "extern", "code", "func"] as const) {
         g.fillStyle = colors[kind];
@@ -88,9 +90,9 @@ export function NavBand() {
       if (cursor != null) {
         const p = layout.toPos(cursor);
         if (p != null) {
-          // The cursor: a --text bar in a 1 px --bg-0 frame, so it stands out from every span colour in every theme.
+          // The cursor: a --text bar in a 1 px --bg-panel frame, so it stands out from every span colour in every theme.
           const x = Math.round(p * w);
-          g.fillStyle = cssVar("--bg-0");
+          g.fillStyle = cssVar("--bg-panel");
           g.fillRect(x - 2, 0, 5, h);
           g.fillStyle = cssVar("--text");
           g.fillRect(x - 1, 0, 3, h);
@@ -110,7 +112,7 @@ export function NavBand() {
 
   const hoverKind = hover ? layout.kindAt(hover.va) : null;
   return (
-    <div className="navband" title="Navigation band — blue: functions, amber: code outside functions, grey: data, violet: imports">
+    <div className="navband" title={t("nav.title")}>
       <canvas
         ref={ref}
         onMouseMove={(e) => setHover({ x: e.clientX - e.currentTarget.getBoundingClientRect().left, va: at(e) })}
@@ -120,7 +122,7 @@ export function NavBand() {
       {hover && (
         <div className="navband-tip mono" style={{ left: hover.x }}>
           {/* The legend in words, so the meaning of a colour never rests on the colour. */}
-          {hoverKind && `${KIND_NAME[hoverKind]} · `}
+          {hoverKind && `${t(KIND_NAME[hoverKind])} · `}
           {fmtAddr(hover.va, info)}
         </div>
       )}

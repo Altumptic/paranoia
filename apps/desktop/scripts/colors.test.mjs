@@ -16,7 +16,6 @@ const TOKEN_FILE = "src/styles/app.css";
 // Justified exceptions. `snippet` is matched as a substring of the offending line.
 const ALLOW = [
   { file: "src/brand/terrako.ts", snippet: "#", reason: "The Terrako app-icon mark: fixed terracotta gradient stops and cream/peach shapes. The icon is the one allowed gradient exception (docs/BRAND.md); the UI itself stays flat." },
-  { file: "src/components/views/OverviewView.tsx", snippet: "rgba(", reason: "Builds an rgba() string from a token value read at runtime (withAlpha); the literal is only the format, not a colour." },
 ];
 
 const LITERAL = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(|\b(?:color|background|border|outline|fill|stroke)(?:-color)?\s*:\s*(?:white|black|red|blue|green|gray|grey|yellow|orange|purple|cyan|magenta)\b/;

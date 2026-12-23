@@ -1,0 +1,319 @@
+/* "Про файл": calm, no tiles, no card borders. Tokens only (see docs/BRAND.md). */
+.ab {
+  container: ab / inline-size;
+  padding: 0 var(--sp-6) var(--sp-6);
+  overflow: auto;
+  height: 100%;
+  color: var(--text);
+}
+.ab-heading {
+  padding: var(--sp-5) 0 var(--sp-4);
+}
+.ab-title {
+  margin: 0;
+  font-family: var(--font-serif, "Source Serif 4 Variable", Georgia, serif);
+  font-weight: 600;
+  font-size: var(--fs-title);
+  line-height: 1.2;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.ab-sub {
+  margin: 6px 0 0;
+  color: var(--text-2);
+  font-size: var(--fs-md);
+}
+.ab-h {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+}
+.ab-h2 {
+  margin: var(--sp-5) 0 var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.ab-muted,
+.ab-dim {
+  color: var(--text-2);
+}
+.ab-muted {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.ab-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* four big numbers, plain text */
+.ab-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3) var(--sp-6);
+  padding: var(--sp-5) 0 var(--sp-6);
+}
+.ab-stat {
+  min-width: 120px;
+}
+.ab-num {
+  font-family: var(--font-serif, "Source Serif 4 Variable", Georgia, serif);
+  font-weight: 600;
+  font-size: var(--fs-display);
+  line-height: 1.1;
+  color: var(--text);
+  font-variant-numeric: lining-nums;
+}
+.ab-num.good {
+  color: var(--ok);
+}
+.ab-stat-label {
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.ab-warn {
+  margin: 0 0 var(--sp-5);
+  color: var(--warn);
+  font-size: var(--fs-sm);
+}
+.ab-warn p {
+  margin: 0 0 4px;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.ab-warn svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.ab-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--sp-6);
+  margin-bottom: var(--sp-6);
+}
+@container ab (max-width: 640px) {
+  .ab-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* protections */
+.ab-prot {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ab-prot li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  font-size: var(--fs-md);
+}
+.ab-prot li.off .ab-prot-name {
+  color: var(--text-2);
+}
+.ab-ico {
+  flex: none;
+  color: var(--text-addr);
+}
+.ab-ico.ok {
+  color: var(--ok);
+}
+.ab-prot-name {
+  flex: 1;
+  min-width: 0;
+}
+.ab-prot-miss {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--text-addr);
+}
+.ab-prot-tech {
+  flex: none;
+  color: var(--text-addr);
+  font-size: var(--fs-xs);
+  text-align: right;
+}
+
+/* entropy */
+.ab-explain {
+  margin: 0 0 var(--sp-4);
+  color: var(--text-2);
+  font-size: var(--fs-md);
+  line-height: var(--lh-ui);
+}
+.ab-ent-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 120px;
+}
+.ab-ent-bars i {
+  flex: 1;
+  min-width: 0;
+  border-radius: 2px 2px 0 0;
+  background: var(--text-addr);
+  opacity: 0.55;
+}
+.ab-ent-bars i.hi {
+  background: var(--accent);
+  opacity: 1;
+}
+.ab-ent-bars i.sel {
+  background: var(--info);
+  opacity: 1;
+}
+.ab-ent-bars i.hover {
+  outline: 1px solid var(--text);
+  outline-offset: 1px;
+}
+.ab-ent-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  min-height: 18px;
+}
+.ab-ent-read {
+  flex: 1;
+  text-align: center;
+  color: var(--text);
+}
+
+/* sections */
+.ab-secs {
+  margin-bottom: var(--sp-5);
+}
+.ab-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-md);
+}
+.ab-table th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ab-table td {
+  padding: 12px 12px 12px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: baseline;
+}
+.ab-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.ab-table .end {
+  text-align: right;
+  padding-right: 0;
+  white-space: nowrap;
+}
+.ab-table tbody tr:hover {
+  background: var(--sel);
+}
+.ab-sec-name {
+  color: var(--accent-light);
+}
+.ab-more {
+  margin-top: var(--sp-3);
+}
+
+/* details */
+.ab-details {
+  margin-top: var(--sp-5);
+}
+.ab-details > summary {
+  cursor: pointer;
+  color: var(--accent-light);
+  font-size: var(--fs-md);
+  padding: 6px 0;
+}
+.ab-details-body {
+  padding-top: var(--sp-3);
+}
+.ab-kvline {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.ab-kv {
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.ab-kv > div {
+  display: flex;
+  gap: 16px;
+  padding: 3px 0;
+}
+.ab-kv dt {
+  flex: none;
+  width: 160px;
+  color: var(--text-2);
+}
+.ab-kv dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ab-libs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--fs-sm);
+  columns: 2;
+}
+.ab-scroll {
+  overflow-x: auto;
+}
+.ab-all td,
+.ab-all th {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: var(--fs-sm);
+}
+
+/* "Відбиток файлу" (rendered by the shell's inspector) */
+.ab-fp-h {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+}
+.ab-fp-list {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-sm);
+}
+.ab-fp-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+.ab-fp-row dt {
+  color: var(--text-2);
+}
+.ab-fp-row dd {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-xs);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ab-ent-bars i {
+    transition: height 0.2s;
+  }
+}

@@ -103,7 +103,8 @@ Moved to the next releases: redaction of symbol and function names on request. S
 - [x] C·SSA declares 32-bit variables `uint32_t` (step 1 of the plan below); further cast reduction needs signedness recovery (`int` vs `unsigned`)
 - [x] The QEMU comparison for AArch64 (64-bit and 32-bit forms; 60 000 random functions agree, see [VERIFICATION.md](VERIFICATION.md#aarch64))
 - [x] Accessibility: a high-contrast theme with an automated contrast test, and a static lint of accessible names, labels and dialog semantics that CI runs ([PRIVACY.md](PRIVACY.md#accessibility))
-- [ ] Accessibility, still open: a screen-reader audit and localisation (the lint is static; it is not a screen-reader test)
+- [x] Interface language: Ukrainian by default, English available (Мова / Language in the preferences); both dictionaries have the same keys, checked by a test. Documentation and the engine output stay English
+- [ ] Accessibility, still open: a screen-reader audit (the lint is static; it is not a screen-reader test)
 - [x] Make C·SSA the default on x86/x64: (1) 32-bit variables are `uint32_t` (signedness still open); (2) it applies the prototype and variable types you set and struct member access; (3) API constants; (4) `case` bodies inside the `switch` instead of `goto`s; (5) the app opens it first, and the line-based C view stays one click away
 
 ### 0.11: Linux and macOS packaging

@@ -410,8 +410,11 @@ pub fn lookup(name: &str) -> Option<&'static Proto> {
     find(n).or_else(|| n.strip_prefix('_').and_then(find))
 }
 
-/// The parameter's name: `LPCWSTR lpFileName` → `lpFileName`.
+/// The parameter's name: `LPCWSTR lpFileName` → `lpFileName`, `void (*init)(void)` → `init`.
 pub fn param_name(p: &str) -> &str {
+    if let Some((_, rest)) = p.split_once("(*") {
+        return rest.split([')', '[']).next().unwrap_or(rest).trim();
+    }
     p.rsplit([' ', '*']).next().unwrap_or(p).trim_end_matches("[]")
 }
 
@@ -665,6 +668,8 @@ mod tests {
         assert!(lookup("j_strlen").is_some());
         assert_eq!(param_name("LPCWSTR lpFileName"), "lpFileName");
         assert_eq!(param_name("char *const argv[]"), "argv");
+        assert_eq!(param_name("void (*init)(void)"), "init");
+        assert_eq!(param_name("int (*main)(int, char **, char **)"), "main");
         assert!(lookup("NotAnApi").is_none());
     }
 

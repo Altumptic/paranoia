@@ -1,340 +1,446 @@
 /* Terrako design tokens + base styles. The only file that may hold colour values (scripts/colors.test.mjs).
 
-   Light "ivory" theme is the base; "warm graphite" dark follows the OS unless the user picks a theme
-   (html[data-theme]). Every text token, syntax colour and status colour reaches 4.5:1 on bg-0..bg-3, the
-   hover row and the selected row (syntax colours that views.css draws at 85 % opacity are measured with
-   it); --line-strong, --edge-fall and --kraft reach 3:1; --line and --line-2 are decorative separators.
-   Known shortfalls, pinned by the test: syntax on the debugger PC row and on the token highlight (.hl).
-   scripts/contrast.test.mjs measures all of it. See docs/BRAND.md for the tables. */
+   Calm earthy system (docs/BRAND.md): window background, ONE lighter work panel, terracotta only for the
+   main action and the selection, light terracotta for names, labels and links. All colour is flat.
+   Dark is the home theme; the light "Paper/Ivory" theme is the base here and the OS dark preference or
+   html[data-theme] switch it. The two high-contrast themes (html[data-contrast="high"]) follow.
+   New token names (--bg-window, --bg-panel, --bg-field, --bg-seg-active, --text-addr, --accent-light,
+   --sel, --syn-normal/-target/-operand, --ent-*) are the system; --bg-0..4, --muted, --faint, --line-2
+   and the other --syn-* names are legacy aliases that the views still use and that are removed as they
+   migrate. Every text token, syntax colour and status colour reaches 4.5:1 on the surfaces it is drawn
+   on (7:1 in high contrast); --line-strong, --edge-* and the entropy colours reach 3:1; --line and --line-2
+   are decorative separators in the standard themes. scripts/contrast.test.mjs measures all of it.
+   See docs/BRAND.md for the tables. */
 :root {
-  --bg-0: #faf9f5;
-  --bg-1: #f5f4ee;
-  --bg-2: #ffffff;
-  --bg-3: #f0eee6;
-  --bg-4: #e8e6dc;
-  --bg-hover: #efede4;
-  --bg-active: #f5e6dd;
-  --line: #e6e3d8;
-  --line-2: #ddd9cc;
-  --line-strong: #888374;
-  --text: #1f1e1d;
-  --text-2: #45423b;
-  --muted: #57544c;
-  --faint: #69665d;
-  --accent: #aa4826;
-  --accent-2: #993915;
-  --accent-ink: #ffffff;
-  --warn: #915b00;
-  --danger: #9e0027;
-  --info: #3669a0;
-  --lib: #1d7087;
-  --violet: #7757a3;
-  --ok: #556d4b;
-  --fmt-pe: #3669a0;
-  --fmt-elf: #95591f;
-  --fmt-macho: #7757a3;
-  --edge-true: #556d4b;
-  --edge-false: #9e0027;
-  --edge-uncond: #3669a0;
-  --edge-fall: #878378;
-  --syn-addr: #69665d;
-  --syn-bytes: #69665d;
-  --syn-mnem: #1f1e1d;
-  --syn-call: #905270;
-  --syn-jump: #905a00;
-  --syn-ret: #9e0027;
-  --syn-reg: #2f5f94;
-  --syn-num: #a14b22;
-  --syn-sym: #1f6b5c;
-  --syn-kw: #45423b;
-  --syn-punct: #69665d;
-  --syn-comment: #57544c;
-  --syn-user-comment: #7754aa;
-  --syn-label: #065748;
-  --syn-string: #654600;
-  --veil: #1f1e1d;
+  --bg-window: #e9e0cb;
+  --bg-panel: #f8f4e9;
+  --bg-field: #f1eada;
+  --bg-seg-active: #fbf8f0;
+  --text: #1e1f1d;
+  --text-2: #3d403b;
+  --text-addr: #50544d;
+  --accent: #9f4824;
+  --accent-2: #8a3b1a;
+  --accent-ink: #fbf7ee;
+  --accent-light: #6a2b10;
+  --sel: rgba(159, 72, 36, 0.14);
+  --line: rgba(30, 31, 29, 0.10);
+  --ok: #135e37;
+  --warn: #735000;
+  --danger: #9e1b34;
+  --syn-normal: #1e1f1d;
+  --syn-call: #96431d;
+  --syn-target: #6a2b10;
+  --syn-jump: #6e4c00;
+  --syn-operand: #3d403b;
+  --syn-addr: #50544d;
+  --ent-low: #135e37;
+  --ent-mid: #8a6a00;
+  --ent-high: #c4653a;
+  --info: #2f6196;
+  --lib: #155d75;
+  --violet: #6e4f9c;
+  --fmt-pe: #2f6196;
+  --fmt-elf: #7e4818;
+  --fmt-macho: #6e4f9c;
+  --edge-true: #135e37;
+  --edge-false: #c4653a;
+  --edge-uncond: #2f6196;
+  --edge-fall: #7a7b70;
+  --line-strong: #6f7067;
+  --kraft: #8f6040;
+  --veil: #1e1f1d;
+  --bg-0: #f8f4e9;
+  --bg-1: #e9e0cb;
+  --bg-2: #f1eada;
+  --bg-3: #efe8d6;
+  --bg-4: #e2d8c0;
+  --bg-hover: #ece4d0;
+  --bg-active: #f0d9c8;
+  --line-2: #d5cbb3;
+  --muted: #3d403b;
+  --faint: #50544d;
+  --syn-bytes: #50544d;
+  --syn-mnem: #1e1f1d;
+  --syn-ret: #96431d;
+  --syn-reg: #3d403b;
+  --syn-num: #3d403b;
+  --syn-sym: #6a2b10;
+  --syn-kw: #1e1f1d;
+  --syn-punct: #50544d;
+  --syn-comment: #3d403b;
+  --syn-user-comment: #6e4f9c;
+  --syn-label: #6a2b10;
+  --syn-string: #5c3d00;
   color-scheme: light;
-  --kraft: #a87957;
-  --accent-soft: color-mix(in srgb, var(--accent) 11%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 8%, transparent);
+
+  /* Radii: buttons and fields 8-10 px, the main panel 16 px. */
+  --radius-btn: 10px;
+  --radius-ctl: 8px;
+  --radius-panel: 16px;
   --radius: 10px;
   --radius-sm: 6px;
+
+  /* Fonts: Source Serif 4 for names and headings, Inter for UI, JetBrains Mono for code and addresses. */
   --font-ui: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-serif: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
-  /* Type scale (docs/BRAND.md). 10.5px is the floor for any text. */
-  --fs-2xs: 10.5px;
-  --fs-xs: 11px;
-  --fs-sm: 12px;
-  --fs-code: 12.5px;
-  --fs-md: 13px;
-  --fs-lg: 15px;
-  --fs-xl: 20px;
-  --fs-display: 28px;
+
+  /* Type scale (docs/BRAND.md). 11px is the floor for any text; UI text is 14px, code 13.5px. */
+  --fs-2xs: 11px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-code: 13.5px;
+  --fs-lg: 16px;
+  --fs-xl: 22px;
+  --fs-title: 28px;
+  --fs-display: 32px;
   --fs-hero: 44px;
   --fw-regular: 400;
   --fw-medium: 500;
   --fw-semibold: 600;
   --fw-bold: 700;
-  --lh-ui: 1.45;
-  --lh-code: 1.6;
-  --row-h: 22px;
+  --lh-ui: 1.5;
+  --lh-code: 28px;
+  --row-h: 28px;
+
+  /* Spacing (4 px grid) and the fixed layout of the 1440x900 window. */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --header-h: 56px;
+  --col-left: 256px;
+  --col-right: 300px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg-0: #262624;
-    --bg-1: #1f1e1d;
-    --bg-2: #30302e;
-    --bg-3: #2b2a28;
-    --bg-4: #3a3936;
-    --bg-hover: #353432;
-    --bg-active: #3e322b;
-    --line: #3a3936;
-    --line-2: #44433f;
-    --line-strong: #84827c;
-    --text: #f5f4ee;
-    --text-2: #cdcbc3;
-    --muted: #b6b4ad;
-    --faint: #a09e96;
-    --accent: #f08c6b;
-    --accent-2: #ff9c7a;
-    --accent-ink: #1f1e1d;
+    --bg-window: #161917;
+    --bg-panel: #1d201e;
+    --bg-field: #1f2320;
+    --bg-seg-active: #2c312d;
+    --text: #ece7dd;
+    --text-2: #a9aca4;
+    --text-addr: #959991;
+    --accent: #d9784a;
+    --accent-2: #e58a5e;
+    --accent-ink: #161917;
+    --accent-light: #f0b28a;
+    --sel: rgba(217, 120, 74, 0.16);
+    --line: rgba(236, 231, 221, 0.07);
+    --ok: #a8cba2;
     --warn: #e0a95a;
     --danger: #ffbfbe;
+    --syn-normal: #ece7dd;
+    --syn-call: #e8895a;
+    --syn-target: #f0b28a;
+    --syn-jump: #e3c88f;
+    --syn-operand: #d6d1c7;
+    --syn-addr: #959991;
+    --ent-low: #a8cba2;
+    --ent-mid: #e3c88f;
+    --ent-high: #e8895a;
     --info: #81afdc;
     --lib: #6cc0d6;
     --violet: #b9a0de;
-    --ok: #9abe88;
     --fmt-pe: #81afdc;
     --fmt-elf: #e0a95a;
     --fmt-macho: #b9a0de;
-    --edge-true: #9abe88;
-    --edge-false: #ffbfbe;
+    --edge-true: #a8cba2;
+    --edge-false: #d9784a;
     --edge-uncond: #81afdc;
-    --edge-fall: #84827b;
-    --syn-addr: #a09e96;
-    --syn-bytes: #a09e96;
-    --syn-mnem: #ece9df;
-    --syn-call: #dd9ebb;
-    --syn-jump: #e3be70;
-    --syn-ret: #ffbfbe;
-    --syn-reg: #92b9df;
-    --syn-num: #eb9466;
-    --syn-sym: #9fd0bf;
-    --syn-kw: #cdcbc3;
-    --syn-punct: #a09e96;
-    --syn-comment: #b6b4ad;
-    --syn-user-comment: #a499dc;
-    --syn-label: #a7e7d5;
-    --syn-string: #e3c16c;
-    --veil: #000000;
+    --edge-fall: #838780;
+    --line-strong: #7e827a;
     --kraft: #d4a27f;
+    --veil: #000000;
+    --bg-0: #1d201e;
+    --bg-1: #161917;
+    --bg-2: #1f2320;
+    --bg-3: #191c1a;
+    --bg-4: #2c312d;
+    --bg-hover: #252926;
+    --bg-active: #3b2e25;
+    --line-2: #2a2e2b;
+    --muted: #a9aca4;
+    --faint: #959991;
+    --syn-bytes: #959991;
+    --syn-mnem: #ece7dd;
+    --syn-ret: #e8895a;
+    --syn-reg: #d6d1c7;
+    --syn-num: #d6d1c7;
+    --syn-sym: #f0b28a;
+    --syn-kw: #ece7dd;
+    --syn-punct: #959991;
+    --syn-comment: #a9aca4;
+    --syn-user-comment: #b9a8d8;
+    --syn-label: #f0b28a;
+    --syn-string: #e3c88f;
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg-0: #262624;
-  --bg-1: #1f1e1d;
-  --bg-2: #30302e;
-  --bg-3: #2b2a28;
-  --bg-4: #3a3936;
-  --bg-hover: #353432;
-  --bg-active: #3e322b;
-  --line: #3a3936;
-  --line-2: #44433f;
-  --line-strong: #84827c;
-  --text: #f5f4ee;
-  --text-2: #cdcbc3;
-  --muted: #b6b4ad;
-  --faint: #a09e96;
-  --accent: #f08c6b;
-  --accent-2: #ff9c7a;
-  --accent-ink: #1f1e1d;
+  --bg-window: #161917;
+  --bg-panel: #1d201e;
+  --bg-field: #1f2320;
+  --bg-seg-active: #2c312d;
+  --text: #ece7dd;
+  --text-2: #a9aca4;
+  --text-addr: #959991;
+  --accent: #d9784a;
+  --accent-2: #e58a5e;
+  --accent-ink: #161917;
+  --accent-light: #f0b28a;
+  --sel: rgba(217, 120, 74, 0.16);
+  --line: rgba(236, 231, 221, 0.07);
+  --ok: #a8cba2;
   --warn: #e0a95a;
   --danger: #ffbfbe;
+  --syn-normal: #ece7dd;
+  --syn-call: #e8895a;
+  --syn-target: #f0b28a;
+  --syn-jump: #e3c88f;
+  --syn-operand: #d6d1c7;
+  --syn-addr: #959991;
+  --ent-low: #a8cba2;
+  --ent-mid: #e3c88f;
+  --ent-high: #e8895a;
   --info: #81afdc;
   --lib: #6cc0d6;
   --violet: #b9a0de;
-  --ok: #9abe88;
   --fmt-pe: #81afdc;
   --fmt-elf: #e0a95a;
   --fmt-macho: #b9a0de;
-  --edge-true: #9abe88;
-  --edge-false: #ffbfbe;
+  --edge-true: #a8cba2;
+  --edge-false: #d9784a;
   --edge-uncond: #81afdc;
-  --edge-fall: #84827b;
-  --syn-addr: #a09e96;
-  --syn-bytes: #a09e96;
-  --syn-mnem: #ece9df;
-  --syn-call: #dd9ebb;
-  --syn-jump: #e3be70;
-  --syn-ret: #ffbfbe;
-  --syn-reg: #92b9df;
-  --syn-num: #eb9466;
-  --syn-sym: #9fd0bf;
-  --syn-kw: #cdcbc3;
-  --syn-punct: #a09e96;
-  --syn-comment: #b6b4ad;
-  --syn-user-comment: #a499dc;
-  --syn-label: #a7e7d5;
-  --syn-string: #e3c16c;
-  --veil: #000000;
+  --edge-fall: #838780;
+  --line-strong: #7e827a;
   --kraft: #d4a27f;
+  --veil: #000000;
+  --bg-0: #1d201e;
+  --bg-1: #161917;
+  --bg-2: #1f2320;
+  --bg-3: #191c1a;
+  --bg-4: #2c312d;
+  --bg-hover: #252926;
+  --bg-active: #3b2e25;
+  --line-2: #2a2e2b;
+  --muted: #a9aca4;
+  --faint: #959991;
+  --syn-bytes: #959991;
+  --syn-mnem: #ece7dd;
+  --syn-ret: #e8895a;
+  --syn-reg: #d6d1c7;
+  --syn-num: #d6d1c7;
+  --syn-sym: #f0b28a;
+  --syn-kw: #ece7dd;
+  --syn-punct: #959991;
+  --syn-comment: #a9aca4;
+  --syn-user-comment: #b9a8d8;
+  --syn-label: #f0b28a;
+  --syn-string: #e3c88f;
   color-scheme: dark;
 }
 
-/* High contrast: flat colours only. Neutrals and text move to >= 7:1; Clay stays the action and
-   selection colour (a deeper Clay on light, a lighter Clay on dark, so its text still reads), and
-   Danger is crimson so that it never reads as Clay (as in the standard themes).
+/* High contrast: flat colours only. Neutrals and text move to >= 7:1; the terracotta stays the action
+   and selection colour (a deeper one on light, a lighter one on dark, so its text still reads), and
+   Danger is crimson so that it never reads as the accent (as in the standard themes).
    Ratios are checked by scripts/contrast.test.mjs. Selected with html[data-contrast="high"]. */
 :root[data-contrast="high"] {
-  --bg-0: #faf9f5;
-  --bg-1: #f5f4ee;
-  --bg-2: #ffffff;
-  --bg-3: #f5f4ee;
-  --bg-4: #efede4;
-  --bg-hover: #e8e6dc;
-  --bg-active: #f3dccf;
-  --line: #7d7b74;
-  --line-2: #716f68;
-  --line-strong: #6b6962;
-  --text: #1f1e1d;
-  --text-2: #2e2d2a;
-  --muted: #383732;
-  --faint: #4a4944;
+  --bg-window: #f4eedd;
+  --bg-panel: #fffdf7;
+  --bg-field: #f1ead8;
+  --bg-seg-active: #e6dcc4;
+  --text: #141617;
+  --text-2: #262826;
+  --text-addr: #363933;
   --accent: #8f3a20;
   --accent-2: #7a3019;
-  --accent-ink: #ffffff;
-  --warn: #7a4f0d;
-  --danger: #7f133d;
+  --accent-ink: #fffdf7;
+  --accent-light: #5a220c;
+  --sel: rgba(143, 58, 32, 0.20);
+  --line: #6b6c63;
+  --ok: #1c5c38;
+  --warn: #6b4500;
+  --danger: #8a1020;
+  --syn-normal: #141617;
+  --syn-call: #8a3515;
+  --syn-target: #5a220c;
+  --syn-jump: #5e3d00;
+  --syn-operand: #262826;
+  --syn-addr: #363933;
+  --ent-low: #1c5c38;
+  --ent-mid: #6b4500;
+  --ent-high: #8f3a20;
   --info: #2c588c;
   --lib: #1d6074;
   --violet: #6a4a96;
-  --ok: #497144;
   --fmt-pe: #2c588c;
   --fmt-elf: #7d4a17;
   --fmt-macho: #6a4a96;
-  --edge-true: #497144;
-  --edge-false: #7f133d;
+  --edge-true: #1c5c38;
+  --edge-false: #8f3a20;
   --edge-uncond: #2c588c;
-  --edge-fall: #6b6962;
-  --syn-addr: #55534e;
-  --syn-bytes: #55534e;
-  --syn-mnem: #1f1e1d;
-  --syn-call: #6d4860;
-  --syn-jump: #784f06;
-  --syn-ret: #7f133d;
-  --syn-reg: #2a5a8f;
-  --syn-num: #9e4844;
-  --syn-sym: #14594a;
-  --syn-kw: #31302b;
-  --syn-punct: #55534e;
-  --syn-comment: #44423d;
+  --edge-fall: #5a5b52;
+  --line-strong: #5a5b52;
+  --kraft: #8f6040;
+  --veil: #141617;
+  --bg-0: #fffdf7;
+  --bg-1: #f4eedd;
+  --bg-2: #f1ead8;
+  --bg-3: #f1ead8;
+  --bg-4: #e6dcc4;
+  --bg-hover: #e6dcc4;
+  --bg-active: #f0d3c4;
+  --line-2: #62635a;
+  --muted: #262826;
+  --faint: #363933;
+  --syn-bytes: #363933;
+  --syn-mnem: #141617;
+  --syn-ret: #8a3515;
+  --syn-reg: #262826;
+  --syn-num: #262826;
+  --syn-sym: #5a220c;
+  --syn-kw: #141617;
+  --syn-punct: #363933;
+  --syn-comment: #262826;
   --syn-user-comment: #6b4ca0;
-  --syn-label: #00493c;
-  --syn-string: #714600;
-  --kraft: #a87957;
+  --syn-label: #5a220c;
+  --syn-string: #5e3d00;
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-contrast="high"]:not([data-theme="light"]) {
-    --bg-0: #1f1e1d;
-    --bg-1: #171615;
-    --bg-2: #262624;
-    --bg-3: #1f1e1d;
-    --bg-4: #30302e;
-    --bg-hover: #3a3936;
-    --bg-active: #4a3328;
-    --line: #88857c;
-    --line-2: #918e85;
-    --line-strong: #9a978d;
-    --text: #faf9f5;
-    --text-2: #ece9df;
-    --muted: #dfdcd1;
-    --faint: #c8c5bb;
+    --bg-window: #0e100f;
+    --bg-panel: #161917;
+    --bg-field: #1d201e;
+    --bg-seg-active: #2e332f;
+    --text: #faf6ec;
+    --text-2: #e4e1d8;
+    --text-addr: #c9cbc3;
     --accent: #f09a7c;
     --accent-2: #f5ae94;
-    --accent-ink: #1f1e1d;
+    --accent-ink: #0e100f;
+    --accent-light: #f8c9a8;
+    --sel: rgba(240, 154, 124, 0.22);
+    --line: #8c9088;
+    --ok: #b6ddb0;
     --warn: #f0bd70;
     --danger: #ffd5db;
+    --syn-normal: #faf6ec;
+    --syn-call: #f5a47f;
+    --syn-target: #f8c9a8;
+    --syn-jump: #f2d590;
+    --syn-operand: #e4e1d8;
+    --syn-addr: #c9cbc3;
+    --ent-low: #b6ddb0;
+    --ent-mid: #f2d590;
+    --ent-high: #f5a47f;
     --info: #88c0ee;
     --lib: #6cc0d6;
     --violet: #c9b4e8;
-    --ok: #a2d19e;
     --fmt-pe: #88c0ee;
     --fmt-elf: #f0bd70;
     --fmt-macho: #c9b4e8;
-    --edge-true: #a2d19e;
-    --edge-false: #ffd5db;
+    --edge-true: #b6ddb0;
+    --edge-false: #f09a7c;
     --edge-uncond: #88c0ee;
     --edge-fall: #9a978d;
-    --syn-addr: #bcb9ae;
-    --syn-bytes: #bcb9ae;
-    --syn-mnem: #faf9f5;
-    --syn-call: #ecaecf;
-    --syn-jump: #f2cb7f;
-    --syn-ret: #ffd5db;
-    --syn-reg: #a8c8ea;
-    --syn-num: #fca27f;
-    --syn-sym: #aedccd;
-    --syn-kw: #e7e5da;
-    --syn-punct: #bcb9ae;
-    --syn-comment: #d1cec4;
-    --syn-user-comment: #afb4f9;
-    --syn-label: #b5ecdc;
-    --syn-string: #f4d680;
+    --line-strong: #9a9d95;
     --kraft: #d4a27f;
+    --veil: #000000;
+    --bg-0: #161917;
+    --bg-1: #0e100f;
+    --bg-2: #1d201e;
+    --bg-3: #121413;
+    --bg-4: #2e332f;
+    --bg-hover: #2a2e2b;
+    --bg-active: #4a3328;
+    --line-2: #918e85;
+    --muted: #e4e1d8;
+    --faint: #c9cbc3;
+    --syn-bytes: #c9cbc3;
+    --syn-mnem: #faf6ec;
+    --syn-ret: #f5a47f;
+    --syn-reg: #e4e1d8;
+    --syn-num: #e4e1d8;
+    --syn-sym: #f8c9a8;
+    --syn-kw: #faf6ec;
+    --syn-punct: #c9cbc3;
+    --syn-comment: #e4e1d8;
+    --syn-user-comment: #afb4f9;
+    --syn-label: #f8c9a8;
+    --syn-string: #f2d590;
   }
 }
 
 :root[data-contrast="high"][data-theme="dark"] {
-  --bg-0: #1f1e1d;
-  --bg-1: #171615;
-  --bg-2: #262624;
-  --bg-3: #1f1e1d;
-  --bg-4: #30302e;
-  --bg-hover: #3a3936;
-  --bg-active: #4a3328;
-  --line: #88857c;
-  --line-2: #918e85;
-  --line-strong: #9a978d;
-  --text: #faf9f5;
-  --text-2: #ece9df;
-  --muted: #dfdcd1;
-  --faint: #c8c5bb;
+  --bg-window: #0e100f;
+  --bg-panel: #161917;
+  --bg-field: #1d201e;
+  --bg-seg-active: #2e332f;
+  --text: #faf6ec;
+  --text-2: #e4e1d8;
+  --text-addr: #c9cbc3;
   --accent: #f09a7c;
   --accent-2: #f5ae94;
-  --accent-ink: #1f1e1d;
+  --accent-ink: #0e100f;
+  --accent-light: #f8c9a8;
+  --sel: rgba(240, 154, 124, 0.22);
+  --line: #8c9088;
+  --ok: #b6ddb0;
   --warn: #f0bd70;
   --danger: #ffd5db;
+  --syn-normal: #faf6ec;
+  --syn-call: #f5a47f;
+  --syn-target: #f8c9a8;
+  --syn-jump: #f2d590;
+  --syn-operand: #e4e1d8;
+  --syn-addr: #c9cbc3;
+  --ent-low: #b6ddb0;
+  --ent-mid: #f2d590;
+  --ent-high: #f5a47f;
   --info: #88c0ee;
   --lib: #6cc0d6;
   --violet: #c9b4e8;
-  --ok: #a2d19e;
   --fmt-pe: #88c0ee;
   --fmt-elf: #f0bd70;
   --fmt-macho: #c9b4e8;
-  --edge-true: #a2d19e;
-  --edge-false: #ffd5db;
+  --edge-true: #b6ddb0;
+  --edge-false: #f09a7c;
   --edge-uncond: #88c0ee;
   --edge-fall: #9a978d;
-  --syn-addr: #bcb9ae;
-  --syn-bytes: #bcb9ae;
-  --syn-mnem: #faf9f5;
-  --syn-call: #ecaecf;
-  --syn-jump: #f2cb7f;
-  --syn-ret: #ffd5db;
-  --syn-reg: #a8c8ea;
-  --syn-num: #fca27f;
-  --syn-sym: #aedccd;
-  --syn-kw: #e7e5da;
-  --syn-punct: #bcb9ae;
-  --syn-comment: #d1cec4;
-  --syn-user-comment: #afb4f9;
-  --syn-label: #b5ecdc;
-  --syn-string: #f4d680;
+  --line-strong: #9a9d95;
   --kraft: #d4a27f;
+  --veil: #000000;
+  --bg-0: #161917;
+  --bg-1: #0e100f;
+  --bg-2: #1d201e;
+  --bg-3: #121413;
+  --bg-4: #2e332f;
+  --bg-hover: #2a2e2b;
+  --bg-active: #4a3328;
+  --line-2: #918e85;
+  --muted: #e4e1d8;
+  --faint: #c9cbc3;
+  --syn-bytes: #c9cbc3;
+  --syn-mnem: #faf6ec;
+  --syn-ret: #f5a47f;
+  --syn-reg: #e4e1d8;
+  --syn-num: #e4e1d8;
+  --syn-sym: #f8c9a8;
+  --syn-kw: #faf6ec;
+  --syn-punct: #c9cbc3;
+  --syn-comment: #e4e1d8;
+  --syn-user-comment: #afb4f9;
+  --syn-label: #f8c9a8;
+  --syn-string: #f2d590;
 }
 
 /* High contrast: 3 px focus outline everywhere, and a thicker accent border on focused fields. */
@@ -358,7 +464,7 @@ body,
 }
 
 body {
-  background: var(--bg-0);
+  background: var(--bg-window);
   color: var(--text);
   font-family: var(--font-ui);
   font-size: var(--fs-md);
@@ -421,9 +527,9 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
-  padding: 0 13px;
-  border-radius: 7px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--radius-btn);
   border: 1px solid var(--line-2);
   background: var(--bg-2);
   cursor: pointer;
@@ -457,18 +563,18 @@ textarea {
   background: var(--bg-hover);
 }
 .btn.sm {
-  height: 26px;
-  padding: 0 9px;
+  height: 28px;
+  padding: 0 10px;
   font-size: var(--fs-sm);
-  border-radius: 6px;
+  border-radius: var(--radius-ctl);
 }
 
 .icon-btn {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-ctl);
   border: 0;
   background: transparent;
   color: var(--text-2);
@@ -535,10 +641,10 @@ textarea {
 }
 
 .input {
-  height: 30px;
+  height: 32px;
   width: 100%;
-  padding: 0 10px;
-  border-radius: 7px;
+  padding: 0 12px;
+  border-radius: var(--radius-ctl);
   /* A field boundary is a component boundary: --line-strong reaches 3:1 (WCAG 1.4.11). */
   border: 1px solid var(--line-strong);
   background: var(--bg-2);

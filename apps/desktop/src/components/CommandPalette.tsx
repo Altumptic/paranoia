@@ -1,9 +1,11 @@
-import { Braces, Code2, CornerDownLeft, FileOutput, FolderOpen, Hash, Import, Quote, Search, type LucideIcon } from "lucide-react";
+import { Braces, Code2, Command, CornerDownLeft, FileOutput, FolderOpen, Hash, Import, Quote, Search, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { SearchHit } from "../engine/types";
+import { useT } from "../i18n";
 import { pickFile } from "../files";
 import { fmtAddr, parseAddress, useStore } from "../store";
+import { useMenus } from "./MenuBar";
 import { useModal } from "./useModal";
 
 interface Item {
@@ -25,6 +27,8 @@ const KIND_ICON: Record<SearchHit["kind"], LucideIcon> = {
 };
 
 export function CommandPalette() {
+  const t = useT();
+  const menus = useMenus();
   const open = useStore((s) => s.paletteOpen);
   const session = useStore((s) => s.session);
   const info = useStore((s) => s.info);
@@ -58,12 +62,18 @@ export function CommandPalette() {
     };
   }, [q, open, session]);
 
+  /** The engine words its search-hit details in English; the two fixed forms are shown in the interface language. */
+  const hitDetail = (d: string): string => {
+    const m = /^(\d+) instructions$/.exec(d);
+    return m ? t("pal.detail.insns", { count: Number(m[1]) }) : d === "export" ? t("pal.detail.export") : d;
+  };
+
   const items = useMemo<Item[]>(() => {
     const st = useStore.getState();
     const out: Item[] = [];
     const addr = parseAddress(q);
     if (session && addr != null) {
-      out.push({ key: "goto", icon: CornerDownLeft, label: `Go to ${fmtAddr(addr, info)}`, hint: "address", run: () => st.goto(addr) });
+      out.push({ key: "goto", icon: CornerDownLeft, label: t("pal.goto", { addr: fmtAddr(addr, info) }), hint: t("pal.address"), run: () => st.goto(addr) });
     }
     for (const h of hits) {
       if (h.kind === "address" && addr != null) continue;
@@ -71,27 +81,36 @@ export function CommandPalette() {
         key: `${h.kind}:${h.address}:${h.label}`,
         icon: KIND_ICON[h.kind],
         label: h.label,
-        detail: h.detail,
+        detail: hitDetail(h.detail),
         hint: fmtAddr(h.address, info),
         run: () => st.goto(h.address),
       });
     }
     const commands: Item[] = [
-      { key: "c-open", icon: FolderOpen, label: "Open file…", hint: "Ctrl O", run: async () => { const s = await pickFile(); if (s) st.open(s); } },
+      { key: "c-open", icon: FolderOpen, label: t("m.open"), hint: "Ctrl O", run: async () => { const s = await pickFile(); if (s) st.open(s); } },
     ];
     if (session && info) {
       commands.push(
-        { key: "c-entry", icon: Code2, label: "Go to entry point", hint: fmtAddr(info.entry, info), run: () => st.goto(info.entry) },
-        { key: "c-funcs", icon: Braces, label: "Show functions", run: () => { st.set("sidebarOpen", true); st.set("sidebarTab", "functions"); } },
-        { key: "c-strings", icon: Quote, label: "Show strings", run: () => { st.set("sidebarOpen", true); st.set("sidebarTab", "strings"); } },
-        { key: "c-imports", icon: Import, label: "Show imports", run: () => { st.set("sidebarOpen", true); st.set("sidebarTab", "imports"); } },
-        { key: "c-bytes", icon: Hash, label: st.showBytes ? "Hide opcode bytes" : "Show opcode bytes", run: () => st.set("showBytes", !st.showBytes) },
+        { key: "c-entry", icon: Code2, label: t("pal.entry"), hint: fmtAddr(info.entry, info), run: () => st.goto(info.entry) },
+        { key: "c-funcs", icon: Braces, label: t("pal.showFunctions"), run: () => { st.set("sidebarOpen", true); st.set("sidebarTab", "functions"); } },
+        { key: "c-strings", icon: Quote, label: t("pal.showStrings"), run: () => { st.set("sidebarOpen", true); st.set("sidebarTab", "strings"); } },
+        { key: "c-imports", icon: Import, label: t("pal.showImports"), run: () => { st.set("sidebarOpen", true); st.set("sidebarTab", "imports"); } },
+        { key: "c-bytes", icon: Hash, label: st.showBytes ? t("pal.hideBytes") : t("pal.showBytes"), run: () => st.set("showBytes", !st.showBytes) },
       );
     }
+    // Every command of the settings menu is also here, so nothing depends on finding the right menu group.
+    const have = new Set(commands.map((c) => c.label));
+    for (const g of menus) {
+      for (const it of g.items) {
+        if (it.sep || it.note || !it.label || !it.run || it.disabled || have.has(it.label)) continue;
+        have.add(it.label);
+        commands.push({ key: `m-${g.id}-${it.label}`, icon: Command, label: it.label, detail: g.label, hint: it.keys, run: () => void it.run!() });
+      }
+    }
     const ql = q.trim().toLowerCase();
-    out.push(...commands.filter((c) => !ql || c.label.toLowerCase().includes(ql)));
+    out.push(...commands.filter((c) => !ql || c.label.toLowerCase().includes(ql) || (c.detail ?? "").toLowerCase().includes(ql)));
     return out;
-  }, [q, hits, session, info]);
+  }, [q, hits, session, info, t, menus]);
 
   useEffect(() => setSel(0), [items.length]);
   useEffect(() => {
@@ -108,19 +127,19 @@ export function CommandPalette() {
 
   return (
     <div className="modal-veil palette-veil" onMouseDown={close}>
-      <div ref={box} className="palette" role="dialog" aria-modal="true" aria-label="Command palette" onMouseDown={(e) => e.stopPropagation()}>
+      <div ref={box} className="palette" role="dialog" aria-modal="true" aria-label={t("pal.title")} onMouseDown={(e) => e.stopPropagation()}>
         <div className="palette-input">
           <Search size={16} />
           <input
             ref={input}
-            aria-label="Command palette search"
+            aria-label={t("pal.search")}
             role="combobox"
             aria-expanded={items.length > 0}
             aria-controls="palette-list"
             aria-activedescendant={items[sel] ? `palette-opt-${sel}` : undefined}
             autoFocus
             value={q}
-            placeholder={session ? "Address (hex), function, import, string or command…" : "Type a command…"}
+            placeholder={session ? t("pal.placeholder") : t("pal.placeholder.noFile")}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") {
@@ -138,8 +157,8 @@ export function CommandPalette() {
           />
           <span className="kbd">Esc</span>
         </div>
-        <div className="palette-list" id="palette-list" ref={list} role="listbox" aria-label="Results">
-          {items.length === 0 && <div className="palette-empty">No matches</div>}
+        <div className="palette-list" id="palette-list" ref={list} role="listbox" aria-label={t("pal.results")}>
+          {items.length === 0 && <div className="palette-empty">{t("pal.none")}</div>}
           {items.map((it, i) => (
             <div
               key={it.key}

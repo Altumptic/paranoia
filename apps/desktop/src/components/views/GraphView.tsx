@@ -3,15 +3,22 @@ import { Code2, Maximize, Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { FunctionGraph, GraphBlock } from "../../engine/types";
-import { addrWidth, hex, useStore } from "../../store";
-import { InstructionText } from "./Listing";
+import { useT } from "../../i18n";
+import { hex, useStore } from "../../store";
+import { labelHints } from "./labelHints";
+import { InstructionText, rawTarget } from "./Listing";
 
-const CHAR_W = 7.22; // JetBrains Mono at 12px
-const LINE_H = 18;
-const PAD_X = 12;
+const CHAR_W = 8.1; // JetBrains Mono at 13.5px: advance 0.6 em
+const LINE_H = 24;
+const PAD_X = 16;
 const MAX_BLOCKS = 2500;
 /** Below this zoom the 12 px code is under 6 px on screen: blocks show only their name. */
 const LOD_K = 0.5;
+/** A graph opens between this zoom (still readable) and 100%. */
+const OPEN_MIN_K = 0.6;
+/** Height taken by the title and tools above the graph and by the legend below it. */
+const HUD_TOP = 48;
+const HUD_BOTTOM = 32;
 
 interface Node {
   b: GraphBlock;
@@ -44,18 +51,20 @@ function blockWidth(b: GraphBlock, aw: number): number {
     const mnem = Math.max(8, i.mnemonic.length) + 1;
     const user = i.user_comment ? i.user_comment.length + 5 : 0;
     const auto = i.comment ? Math.min(i.comment.length, 60) + 5 : 0;
-    max = Math.max(max, aw + 2 + mnem + ops + user + auto + (user && auto ? 2 : 0));
+    const raw = rawTarget(i);
+    const rawW = raw ? raw.length + 1 : 0;
+    max = Math.max(max, aw + 2 + mnem + ops + rawW + user + auto + (user && auto ? 2 : 0));
   }
   return Math.min(900, Math.max(180, max * CHAR_W + PAD_X * 2));
 }
 
 function layoutGraph(g: FunctionGraph, aw: number): Layout {
   const d = new dagre.graphlib.Graph({ multigraph: true });
-  d.setGraph({ rankdir: "TB", nodesep: 36, ranksep: 54, edgesep: 14, marginx: 40, marginy: 40 });
+  d.setGraph({ rankdir: "TB", nodesep: 40, ranksep: 60, edgesep: 14, marginx: 40, marginy: 40 });
   d.setDefaultEdgeLabel(() => ({}));
   for (const b of g.blocks) {
     const labelRows = b.instructions[0]?.label ? 1 : 0;
-    d.setNode(String(b.start), { width: blockWidth(b, aw), height: (b.instructions.length + labelRows) * LINE_H + 14 + (labelRows ? 0 : 0) });
+    d.setNode(String(b.start), { width: blockWidth(b, aw), height: (b.instructions.length + labelRows) * LINE_H + 20 });
   }
   const starts = new Set(g.blocks.map((b) => b.start));
   for (const b of g.blocks)
@@ -90,6 +99,23 @@ function layoutGraph(g: FunctionGraph, aw: number): Layout {
   return { nodes, edges, width: gr.width ?? 0, height: gr.height ?? 0 };
 }
 
+/**
+ * The camera a graph opens with: fitted to the panel (never above 100% or below OPEN_MIN_K) and centred on the
+ * entry block. An axis on which the whole graph fits keeps it all in view; on an axis it does not, the entry
+ * block is centred across and put at the top.
+ */
+function openView(layout: Layout, entry: Node, w: number, h: number) {
+  const free = h - HUD_TOP - HUD_BOTTOM;
+  const k = Math.min(1, Math.max(OPEN_MIN_K, Math.min(w / layout.width, free / layout.height) * 0.96));
+  const gw = layout.width * k;
+  const gh = layout.height * k;
+  // A block wider than the panel starts at its left edge, where the code starts.
+  let x = entry.w * k > w ? 16 - entry.x * k : w / 2 - (entry.x + entry.w / 2) * k;
+  if (gw <= w) x = Math.min(w - gw, Math.max(0, x));
+  const y = gh <= free ? HUD_TOP + (free - gh) / 2 : HUD_TOP - entry.y * k;
+  return { x, y, k };
+}
+
 export function GraphView() {
   const session = useStore((s) => s.session)!;
   const info = useStore((s) => s.info)!;
@@ -98,13 +124,13 @@ export function GraphView() {
   const breakpoints = useStore((s) => s.breakpoints);
   const debugPc = useStore((s) => (s.debug?.state === "paused" ? s.debug.pc : null));
   const st = useStore.getState;
+  const t = useT();
 
   const [graph, setGraph] = useState<FunctionGraph | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "none" | "big">("idle");
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; vx: number; vy: number } | null>(null);
-  const aw = addrWidth(info);
 
   // Load the function containing the cursor (skip if it is already shown).
   useEffect(() => {
@@ -142,34 +168,49 @@ export function GraphView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revision]);
 
+  // Short addresses: as wide as the largest block end needs (at least four digits).
+  const aw = useMemo(() => Math.max(4, ...(graph?.blocks ?? []).map((b) => b.end.toString(16).length)), [graph]);
+  const hints = useMemo(() => labelHints((graph?.blocks ?? []).flatMap((b) => b.instructions).sort((a, b) => a.address - b.address)), [graph]);
   const layout = useMemo(() => (graph ? layoutGraph(graph, aw) : null), [graph, aw]);
 
   const fit = useCallback(() => {
     const el = box.current;
     if (!el || !layout) return;
-    const k = Math.min(1.1, Math.max(0.08, Math.min(el.clientWidth / layout.width, el.clientHeight / layout.height) * 0.94));
-    setView({ k, x: (el.clientWidth - layout.width * k) / 2, y: Math.max(12, (el.clientHeight - layout.height * k) / 2) });
+    const free = el.clientHeight - HUD_TOP - HUD_BOTTOM;
+    const k = Math.min(1, Math.max(0.08, Math.min(el.clientWidth / layout.width, free / layout.height) * 0.96));
+    setView({ k, x: (el.clientWidth - layout.width * k) / 2, y: HUD_TOP + Math.max(0, (free - layout.height * k) / 2) });
   }, [layout]);
 
-  // New function: show the entry block at a readable zoom, or fit small graphs.
-  const shownFor = useRef<number | null>(null);
+  // A new function opens fitted (see openView), and stays fitted while the panel changes size, until the user
+  // moves or zooms it. A refresh of the same function at the same size leaves the camera alone.
+  const opened = useRef<{ address: number; size: string; moved: boolean } | null>(null);
+  const moved = () => {
+    if (opened.current) opened.current.moved = true;
+  };
   useLayoutEffect(() => {
-    if (!layout || !graph || shownFor.current === graph.address) return;
-    shownFor.current = graph.address;
-    const el = box.current!;
-    const fitK = Math.min(el.clientWidth / layout.width, el.clientHeight / layout.height) * 0.94;
-    if (fitK >= 0.55) return fit();
+    const el = box.current;
+    if (!el || !layout || !graph) return;
+    if (opened.current?.address !== graph.address) opened.current = { address: graph.address, size: "", moved: false };
     const entry = layout.nodes.find((n) => n.b.start === graph.address) ?? layout.nodes[0];
-    // Full size when the entry block fits across the view, so the code opens at its real 12 px.
-    const k = entry.w + 48 <= el.clientWidth ? 1 : 0.85;
-    setView({ k, x: el.clientWidth / 2 - (entry.x + entry.w / 2) * k, y: 30 - entry.y * k });
-  }, [layout, graph, fit]);
+    const place = () => {
+      const o = opened.current!;
+      const size = `${el.clientWidth}x${el.clientHeight}`;
+      if (o.moved || o.size === size || !el.clientWidth || !el.clientHeight) return;
+      o.size = size;
+      setView(openView(layout, entry, el.clientWidth, el.clientHeight));
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [layout, graph]);
 
   const onWheel = (e: React.WheelEvent) => {
     const el = box.current!;
     const r = el.getBoundingClientRect();
     const mx = e.clientX - r.left;
     const my = e.clientY - r.top;
+    moved();
     if (e.ctrlKey || e.metaKey || !e.shiftKey) {
       const f = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015));
       setView((v) => {
@@ -182,6 +223,7 @@ export function GraphView() {
   };
 
   const zoomBy = (f: number) => {
+    moved();
     const el = box.current!;
     const mx = el.clientWidth / 2;
     const my = el.clientHeight / 2;
@@ -195,7 +237,7 @@ export function GraphView() {
     if (e.key === " ") {
       e.preventDefault();
       st().set("centerTab", "disasm");
-    } else if (e.key === "f" || e.key === "F") fit();
+    } else if (e.key === "f" || e.key === "F") (moved(), fit());
     else if (e.key === "+" || e.key === "=") zoomBy(1.2);
     else if (e.key === "-") zoomBy(1 / 1.2);
     else if (e.key === "n" || e.key === "N") {
@@ -208,19 +250,19 @@ export function GraphView() {
     }
   };
 
-  if (!info.disassembly_supported) return <div className="empty">Graphs need disassembly, which isn't available for this architecture yet.</div>;
+  if (!info.disassembly_supported) return <div className="empty">{t("view.graph.unsupported")}</div>;
   if (state === "none")
     return (
       <div className="empty">
         <div>
-          <p>No function at this address.</p>
+          <p>{t("view.noFunction")}</p>
           <button className="btn sm" onClick={() => st().set("centerTab", "disasm")}>
-            <Code2 size={13} /> Open listing
+            <Code2 size={13} /> {t("view.openListing")}
           </button>
         </div>
       </div>
     );
-  if (state === "big") return <div className="empty">This function has more than {MAX_BLOCKS} blocks — use the listing view for now.</div>;
+  if (state === "big") return <div className="empty">{t("view.graph.tooBig", { count: MAX_BLOCKS })}</div>;
 
   return (
     <div
@@ -236,7 +278,9 @@ export function GraphView() {
       }}
       onPointerMove={(e) => {
         const d = drag.current;
-        if (d) setView((v) => ({ ...v, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y }));
+        if (!d) return;
+        moved();
+        setView((v) => ({ ...v, x: d.vx + e.clientX - d.x, y: d.vy + e.clientY - d.y }));
       }}
       onPointerUp={() => (drag.current = null)}
     >
@@ -265,7 +309,12 @@ export function GraphView() {
                     {n.b.instructions[0]?.label ?? hex(n.b.start, aw)}
                   </div>
                 )}
-                {n.b.instructions[0]?.label && <div className="gb-label">{n.b.instructions[0].label}:</div>}
+                {n.b.instructions[0]?.label && (
+                  <div className="gb-label">
+                    {n.b.instructions[0].label}
+                    {hints.get(n.b.start) && <span className="l-hint">{t(hints.get(n.b.start) === "memOk" ? "view.hint.memOk" : "view.hint.memNone")}</span>}
+                  </div>
+                )}
                 {n.b.instructions.map((ins) => (
                   <div
                     key={ins.address}
@@ -289,33 +338,58 @@ export function GraphView() {
       )}
       {state === "loading" && (
         <div className="view-busy">
-          <div className="spinner" /> Laying out…
+          <div className="spinner" /> {t("view.graph.layingOut")}
         </div>
       )}
       {graph && (
         <div className="graph-hud">
           <div className="graph-title mono">
             {graph.name}
-            <span className="muted"> · {graph.blocks.length} blocks</span>
+            <span className="muted"> · {t("view.graph.blocks", { count: graph.blocks.length })}</span>
           </div>
           <div className="graph-tools">
-            <button className="icon-btn" onClick={() => zoomBy(1 / 1.2)} title="Zoom out (-)">
+            <button className="icon-btn" onClick={() => zoomBy(1 / 1.2)} title={t("view.graph.zoomOut")}>
               <Minus size={14} />
             </button>
             <span className="zoom mono">{Math.round(view.k * 100)}%</span>
-            <button className="icon-btn" onClick={() => zoomBy(1.2)} title="Zoom in (+)">
+            <button className="icon-btn" onClick={() => zoomBy(1.2)} title={t("view.graph.zoomIn")}>
               <Plus size={14} />
             </button>
-            <button className="icon-btn" onClick={fit} title="Fit (F)">
+            <button className="icon-btn" onClick={() => (moved(), fit())} title={t("view.graph.fit")}>
               <Maximize size={14} />
             </button>
           </div>
         </div>
       )}
+      {graph && <Legend />}
       {layout && box.current && (layout.width * view.k > box.current.clientWidth || layout.height * view.k > box.current.clientHeight) && (
-        <Minimap layout={layout} view={view} box={box} cursor={cursor} onMove={(x, y) => setView((v) => ({ ...v, x, y }))} />
+        <Minimap layout={layout} view={view} box={box} cursor={cursor} onMove={(x, y) => (moved(), setView((v) => ({ ...v, x, y })))} />
       )}
     </div>
+  );
+}
+
+/** Branch legend. Direction never rests on colour alone: taken ends in a filled triangle, not taken is dotted with an open chevron. */
+function Legend() {
+  const t = useT();
+  const items: { kind: string; label: string }[] = [
+    { kind: "true", label: t("view.graph.legend.true") },
+    { kind: "false", label: t("view.graph.legend.false") },
+    { kind: "uncond", label: t("view.graph.legend.uncond") },
+    { kind: "case", label: t("view.graph.legend.case") },
+  ];
+  return (
+    <ul className="graph-legend" aria-label={t("view.graph.legend")}>
+      {items.map((i) => (
+        <li key={i.kind}>
+          <svg width="30" height="10" viewBox="0 0 30 10" aria-hidden>
+            <path d="M1,5 H22" className={`edge edge-${i.kind}`} />
+            <path d={i.kind === "false" ? "M19,1.5 L26,5 L19,8.5" : "M20,1 L28,5 L20,9 z"} className={`arrow-${i.kind}`} />
+          </svg>
+          {i.label}
+        </li>
+      ))}
+    </ul>
   );
 }
 

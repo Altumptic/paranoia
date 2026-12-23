@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { desktop, type UpdateResult } from "../engine/client";
+import { useT } from "../i18n";
 import { useStore } from "../store";
 import { useModal } from "./useModal";
 
@@ -10,6 +11,7 @@ import { useModal } from "./useModal";
  * the release page opens in the browser, and the download is verified like any other (VERIFY.md).
  */
 export function UpdateDialog() {
+  const t = useT();
   const open = useStore((s) => s.updateOpen);
   const [state, setState] = useState<{ kind: "idle" } | { kind: "busy" } | { kind: "done"; r: UpdateResult } | { kind: "error"; message: string }>({ kind: "idle" });
   const ref = useRef<HTMLDivElement>(null);
@@ -37,47 +39,46 @@ export function UpdateDialog() {
     <div className="modal-veil" onMouseDown={close}>
       <div ref={ref} className="modal update" role="dialog" aria-modal="true" aria-labelledby="update-title" onMouseDown={(e) => e.stopPropagation()}>
         <h2 className="modal-title" id="update-title">
-          Check for updates
+          {t("dlg.update.title")}
         </h2>
         <p className="muted small">
-          You have version <span className="mono">{__APP_VERSION__}</span>. Pressing the button sends one request to <span className="mono">api.github.com</span> (GitHub's public list of releases). Nothing about you or your files is sent, and nothing is downloaded or
-          installed.
+          {t("dlg.update.intro", { version: __APP_VERSION__ })}
         </p>
         <div className="update-result" aria-live="polite">
-          {state.kind === "busy" && <span className="muted">Asking GitHub…</span>}
+          {state.kind === "busy" && <span className="muted">{t("dlg.update.busy")}</span>}
           {state.kind === "error" && <span className="update-bad">{state.message}</span>}
           {state.kind === "done" && state.r.status === "newer" && (
             <>
               <strong>
-                Version <span className="mono">{state.r.version}</span> is available
+                {t("dlg.update.available", { version: state.r.version })}
               </strong>
-              {state.r.published && <span className="muted small"> (published {state.r.published})</span>}
+              {state.r.published && <span className="muted small"> {t("dlg.update.published", { date: state.r.published })}</span>}
               <div>
                 <a href={state.r.url} target="_blank" rel="noreferrer">
-                  Open the release page
+                  {t("dlg.update.open")}
                 </a>
-                <span className="muted small"> — check the download against the signed checksums before you run it (docs/VERIFY.md).</span>
+                <span className="muted small"> {t("dlg.update.verify")}</span>
               </div>
             </>
           )}
           {state.kind === "done" && state.r.status === "current" && (
             <strong>
-              You have the latest release (<span className="mono">{state.r.version}</span>).
+              {t("dlg.update.current", { version: state.r.version })}
             </strong>
           )}
           {state.kind === "done" && state.r.status === "ahead" && (
             <span>
-              This build (<span className="mono">{state.r.current}</span>) is newer than the latest release (<span className="mono">{state.r.version}</span>): a release candidate or a development build.
+              {t("dlg.update.ahead", { current: state.r.current, version: state.r.version })}
             </span>
           )}
         </div>
         <div className="modal-actions">
-          <span className="muted small">Esc to close</span>
+          <span className="muted small">{t("dlg.escClose")}</span>
           <button className="btn sm" onClick={close}>
-            Close
+            {t("common.close")}
           </button>
           <button className="btn sm primary" onClick={check} disabled={state.kind === "busy"}>
-            {state.kind === "done" || state.kind === "error" ? "Check again" : "Check now"}
+            {state.kind === "done" || state.kind === "error" ? t("dlg.update.again") : t("dlg.update.now")}
           </button>
         </div>
       </div>

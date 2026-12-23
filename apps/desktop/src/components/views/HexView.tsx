@@ -1,9 +1,10 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useT } from "../../i18n";
 import { addrWidth, hex, parseAddress, useStore } from "../../store";
 
-const ROW = 20;
+const ROW = 26;
 const COLS = 16;
 const PAGE = 8192;
 
@@ -21,6 +22,7 @@ export function HexView() {
   const cursor = useStore((s) => s.cursor);
   const revision = useStore((s) => s.revision);
   const patches = useStore((s) => s.annotations.patches ?? {});
+  const t = useT();
   const [nibble, setNibble] = useState<number | null>(null);
   const [pages, setPages] = useState<Map<number, Uint8Array>>(new Map());
   const [sel, setSel] = useState<number | null>(null);
@@ -88,7 +90,7 @@ export function HexView() {
 
   const jump = () => {
     const off = parseAddress(gotoText);
-    if (off == null || off >= size) return useStore.getState().toast("Offset is outside the file", "error");
+    if (off == null || off >= size) return useStore.getState().toast(t("view.hex.outside"), "error");
     setSel(off);
     v.scrollToIndex(Math.floor(off / COLS), { align: "center" });
   };
@@ -106,21 +108,21 @@ export function HexView() {
         <input
           className="input mono"
           style={{ width: 200 }}
-          aria-label="Go to file offset (hex)"
-          placeholder="Go to file offset (hex)"
+          aria-label={t("view.hex.goto")}
+          placeholder={t("view.hex.gotoShort")}
           value={gotoText}
           onChange={(e) => setGotoText(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && jump()}
         />
-        {sel == null && <span className="hex-hint muted small">Select a byte and type hex digits to patch</span>}
+        {sel == null && <span className="hex-hint muted small">{t("view.hex.hint")}</span>}
         {sel != null && (
-          <div className="hex-inspect mono" title="Type hex digits to patch the selected byte">
+          <div className="hex-inspect mono" title={t("view.hex.patchTip")}>
             <span>
-              off <b>{hex(sel)}</b>
+              {t("view.hex.off")} <b>{hex(sel)}</b>
             </span>
             {vaOf(sel) != null && (
               <span>
-                va <b>{hex(vaOf(sel)!, aw)}</b>
+                {t("view.hex.va")} <b>{hex(vaOf(sel)!, aw)}</b>
               </span>
             )}
             {le(1) != null && (
@@ -142,8 +144,8 @@ export function HexView() {
         )}
       </div>
       <div className="hex-head mono">
-        <span className="h-off">Offset</span>
-        <span className="h-va">Address</span>
+        <span className="h-off">{t("view.hex.offset")}</span>
+        <span className="h-va">{t("view.hex.address")}</span>
         <span className="h-bytes">
           {Array.from({ length: COLS }, (_, i) => (
             <span key={i} className={i === 8 ? "gap" : ""}>
@@ -151,7 +153,7 @@ export function HexView() {
             </span>
           ))}
         </span>
-        <span className="h-ascii">ASCII</span>
+        <span className="h-ascii">{t("view.hex.ascii")}</span>
       </div>
       <div
         ref={parent}
@@ -199,7 +201,7 @@ export function HexView() {
                   key={i}
                   className={`hb ${b == null ? "bl" : byteClass(b)} ${s ? "sel" : ""} ${s && nibble != null ? "editing" : ""} ${i === 8 ? "gap" : ""} ${String(off) in patches ? "patched" : ""}`}
                   onMouseDown={() => select(off)}
-                  title={String(off) in patches ? "Patched byte" : undefined}
+                  title={String(off) in patches ? t("view.hex.patched") : undefined}
                 >
                   {b == null ? "··" : s && nibble != null ? `${nibble.toString(16).toUpperCase()}_` : hex(b, 2)}
                 </span>,

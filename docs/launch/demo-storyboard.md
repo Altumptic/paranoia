@@ -12,12 +12,12 @@ The script drives the browser build of the interface. Record the desktop app ins
 
 ## Screencast, 60 to 90 seconds
 
-Voice-over or captions, no music with licence questions, no cursor effects. Brand: flat colours only; use the app's own theme (View, Preferences).
+Voice-over or captions, no music with licence questions, no cursor effects. Brand: flat colours only; use the app's own theme (settings menu, Preferences).
 
 | Time | Shot | Say or caption |
 | --- | --- | --- |
 | 0-5 | Welcome screen (light theme), as in `docs/screenshots/welcome-light.png` | "Terrako: reverse engineering that stays on your machine." |
-| 5-12 | Open the sample with `Ctrl O` (or drop the file). The Overview tab shows | "No sample upload, no account, no telemetry." |
+| 5-12 | Open the sample with `Ctrl O` (or drop the file). The "Про файл" (About the file) tab shows | "No sample upload, no account, no telemetry." |
 | 12-22 | Function list on the left; click a function of moderate size. Switch with `Space` between listing and graph | "Listing and control-flow graph." |
 | 22-35 | `Tab` or `F5` for pseudocode | "Pseudocode. Read it next to the listing." |
 | 35-45 | `N` to rename a function, `;` to add a comment, `X` for cross references | "Names and comments are saved per file hash." |
@@ -31,7 +31,7 @@ If the video runs over 90 seconds, cut the second-file step first.
 
 Silent, 1440x900 scaled down, under the size limit of the place it is posted (check that place).
 
-1. 0-3 s: drop the sample, Overview appears.
+1. 0-3 s: drop the sample, the "Про файл" tab appears.
 2. 3-8 s: click a function, graph tab.
 3. 8-14 s: pseudocode tab.
 4. 14-20 s: `N`, type a name, Enter; the name appears in the list.

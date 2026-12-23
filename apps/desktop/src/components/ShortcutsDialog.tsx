@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { SHORTCUTS } from "../shortcuts";
+import { shortcutGroups } from "../shortcuts";
+import { useT } from "../i18n";
 import { useStore } from "../store";
 import { useModal } from "./useModal";
 
 /** Help → Keyboard shortcuts: every shortcut, filterable. */
 export function ShortcutsDialog() {
+  const t = useT();
   const open = useStore((s) => s.shortcutsOpen);
   const [query, setQuery] = useState("");
 
@@ -19,11 +21,11 @@ export function ShortcutsDialog() {
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return SHORTCUTS.map((g) => ({
+    return shortcutGroups(t).map((g) => ({
       ...g,
       items: g.items.filter((i) => !q || i.what.toLowerCase().includes(q) || i.keys.toLowerCase().includes(q) || g.title.toLowerCase().includes(q)),
     })).filter((g) => g.items.length > 0);
-  }, [query]);
+  }, [query, t]);
 
   const ref = useRef<HTMLDivElement>(null);
   useModal(ref, open);
@@ -33,11 +35,11 @@ export function ShortcutsDialog() {
     <div className="modal-veil" onMouseDown={close}>
       <div ref={ref} className="modal shortcuts-dialog" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" onMouseDown={(e) => e.stopPropagation()}>
         <h2 className="modal-title" id="shortcuts-title">
-          Keyboard shortcuts
+          {t("dlg.shortcuts.title")}
         </h2>
-        <input className="input" autoFocus placeholder="Filter: rename, F8, search…" aria-label="Filter shortcuts" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input className="input" autoFocus placeholder={t("dlg.shortcuts.filter")} aria-label={t("dlg.shortcuts.filterLabel")} value={query} onChange={(e) => setQuery(e.target.value)} />
         <div className="shortcuts-scroll">
-          {groups.length === 0 && <p className="muted small">No shortcut matches "{query}".</p>}
+          {groups.length === 0 && <p className="muted small">{t("dlg.shortcuts.none", { query })}</p>}
           {groups.map((g) => (
             <section key={g.title}>
               <div className="section-title">{g.title}</div>
@@ -57,9 +59,9 @@ export function ShortcutsDialog() {
           ))}
         </div>
         <div className="modal-actions">
-          <span className="muted small">Esc to close</span>
+          <span className="muted small">{t("dlg.escClose")}</span>
           <button className="btn sm primary" onClick={close}>
-            Done
+            {t("dlg.done")}
           </button>
         </div>
       </div>
