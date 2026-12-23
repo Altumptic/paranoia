@@ -16,6 +16,7 @@ const SOURCE_LABEL: Record<FunctionSource, Key> = {
   call: "src.call",
   scan: "src.scan",
   user: "src.user",
+  vtable: "src.vtable",
 };
 
 /** The three lists of the segment; every other list is reached from the settings menu. */

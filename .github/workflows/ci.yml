@@ -136,6 +136,28 @@ jobs:
           PARANOIA_GCC_RUN: env
           PARANOIA_GCC_FUNCS: "60"
 
+  # C++ class recovery against the compiler: tests/data/classes.cpp is built with clang for Windows
+  # (MSVC ABI, x64 and x86, with a PDB) and with the host compiler (Itanium ABI), and the classes,
+  # bases, tables and virtual-function owners Terrako finds must match the PDB and the symbols.
+  cpp-classes:
+    name: C++ classes vs the compiler
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-10-16
+        with:
+          toolchain: 1.94.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install clang and lld
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld
+      - name: Compare
+        run: cargo test -p paranoia-core --test cpp_classes -- --nocapture
+        env:
+          PARANOIA_REQUIRE_CPP: "1"
+
   x86-native:
     name: x86-64 pseudocode vs the processor
     runs-on: ubuntu-latest

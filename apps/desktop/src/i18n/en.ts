@@ -202,6 +202,7 @@ export const en: Record<Key, Entry> = {
   "src.unwind": "unwind table",
   "src.call": "call target",
   "src.scan": "code scan",
+  "src.vtable": "C++ virtual table",
   "src.user": "created by you",
   "nav.title": "Navigation band: blue for functions, amber for code outside functions, grey for data, violet for imports",
   "nav.func": "function",

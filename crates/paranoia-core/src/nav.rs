@@ -71,6 +71,9 @@ impl Binary {
         for (va, n) in &self.static_names {
             put(*va, n.clone(), "label");
         }
+        for (va, n) in &self.class_names {
+            put(*va, n.clone(), "class");
+        }
         if let Some(a) = &self.analysis {
             for (va, refs) in &a.xrefs {
                 if refs.iter().any(|r| r.kind == XrefKind::Data) && !out.contains_key(va) {
