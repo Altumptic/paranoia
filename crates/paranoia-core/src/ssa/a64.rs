@@ -4,11 +4,12 @@
 //! downstream needs to know the ISA (`x4` moves to 31). Conditions use the x86 names the C
 //! generator knows (`eq` is `e`, `hs` is `ae`). Instructions we don't model are kept as text.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand, ShiftStyle, SizeCode};
 
-use super::{build_lifted, Expr, Isa, Kind, SsaFunction, Stmt, Var, RSP};
+use super::lower::{self, byte_swap, choose, jump_if, reaching, un, use_of, Compared, Cond, Item, Items, FLAG_A, FLAG_B, TEMP};
+use super::{build_lifted, Expr, Isa, Kind, SsaFunction, Var, RSP};
 use crate::model::Edge;
 
 /// Argument registers `x0`–`x7` in AAPCS64 order, as variables.
@@ -86,10 +87,24 @@ fn src(op: &Operand) -> Option<Expr> {
                 ShiftStyle::LSR => bin(">>", base, by),
                 ShiftStyle::ASR if w == 32 => bin(">>s", sx32(base), by),
                 ShiftStyle::ASR => bin(">>s", base, by),
-                // Extends: the value itself (scaled), which is what address arithmetic needs.
-                ShiftStyle::ROR => return None,
-                _ if amount == 0 => base,
-                _ => bin("<<", base, by),
+                ShiftStyle::ROR => lower::rotl(if w == 32 { zx32(base) } else { base }, 2 * u32::from(w) - u32::from(amount), w.into()),
+                // Extends: the low part of the register, zero- or sign-extended, then scaled.
+                style => {
+                    let e = match style {
+                        ShiftStyle::UXTB => bin("&", base, Expr::Const(0xff)),
+                        ShiftStyle::UXTH => bin("&", base, Expr::Const(0xffff)),
+                        ShiftStyle::UXTW => zx32(base),
+                        ShiftStyle::SXTB => sign_extend(base, 8, 64),
+                        ShiftStyle::SXTH => sign_extend(base, 16, 64),
+                        ShiftStyle::SXTW => sx32(base),
+                        _ => base,
+                    };
+                    if amount == 0 {
+                        e
+                    } else {
+                        bin("<<", e, by)
+                    }
+                }
             }
         }
         _ => return None,
@@ -241,15 +256,82 @@ fn call(target: String, extra: Option<Expr>) -> Kind {
     Kind::Call { target, args, ret: Some((0, 0)), clobbers: CLOBBERED.iter().map(|n| (var(*n), 0)).collect() }
 }
 
-/// Lifts one instruction at `ip`.
-fn lift(i: &Instruction, ip: u64) -> Lifted {
+/// `extract` of a conditional select or compare: its condition on the compare in `state`.
+fn condition(op: &Operand, state: Compared) -> Option<Cond> {
+    match *op {
+        Operand::ConditionCode(c) => cond(c).map(|cc| state.test(cc)),
+        _ => None,
+    }
+}
+
+/// Two values that compare the way the flags `nzcv` say, and what they do not say.
+fn flags_as_values(nzcv: u32) -> Option<(i64, i64, Compared)> {
+    Some(match nzcv {
+        0 => (0, -1, Compared::Both),
+        2 => (1, 0, Compared::Both),
+        4 => (0, 0, Compared::NoCarry),
+        6 => (0, 0, Compared::Both),
+        8 => (0, 1, Compared::Both),
+        10 => (-1, 0, Compared::Both),
+        _ => return None,
+    })
+}
+
+/// Lifts one instruction at `ip`; `state` is the compare that is in force before it.
+fn lift(i: &Instruction, ip: u64, state: Compared) -> Lifted {
     use Opcode as O;
     let ops = &i.operands;
     let generic = || generic(i);
+    // a `w` register as the 32-bit value it holds
+    let signed = |e: Expr, w: u8| if w == 32 { sx32(e) } else { e };
     match i.opcode {
         // Control flow.
         O::B => vec![(Kind::Branch { cond: None, uses: Vec::new(), target: target(i, ip) }, false)],
-        O::Bcc(c) => vec![(Kind::Branch { cond: cond(c).map(str::to_string), uses: Vec::new(), target: target(i, ip) }, false)],
+        O::Bcc(c) => match cond(c) {
+            Some(cc) => jump_if(state.test(cc), target(i, ip)).into_iter().map(|k| (k, false)).collect(),
+            None => vec![(Kind::Branch { cond: None, uses: Vec::new(), target: target(i, ip) }, false)],
+        },
+        O::CSEL | O::CSINC | O::CSINV | O::CSNEG => match (dst(&ops[0]), reg(&ops[1]), reg(&ops[2]), condition(&ops[3], state)) {
+            (Some((d, w)), Some(a), Some(b), Some(c)) => {
+                let set = i.opcode == O::CSINC && a == Expr::Const(0) && b == Expr::Const(0);
+                if set {
+                    // `cset`: 1 on the opposite condition
+                    let c = Cond { cc: lower::invert(&c.cc), ..c };
+                    return vec![(assign(d, w, choose(&c, Expr::Const(1), Expr::Const(0))), false)];
+                }
+                let b = match i.opcode {
+                    O::CSINC => lower::plus(b, 1),
+                    O::CSINV if b == Expr::Const(0) => Expr::Const(-1),
+                    O::CSINV => un("~", b),
+                    O::CSNEG => un("-", b),
+                    _ => b,
+                };
+                vec![(assign(d, w, choose(&c, a, b)), false)]
+            }
+            (None, ..) => Vec::new(),
+            _ => generic(),
+        },
+        // `ccmp a, b, #nzcv, cond`: the flags of the compare when the condition holds, else the ones given.
+        O::CCMP | O::CCMN => {
+            let (w, Some(a), Some(b), Some(c)) = (op_width(&ops[0]), reg(&ops[0]), src(&ops[1]), condition(&ops[3], state)) else {
+                return generic();
+            };
+            let given = match ops[2] {
+                Operand::Immediate(n) => flags_as_values(n),
+                _ => None,
+            };
+            let b = match (i.opcode, b) {
+                (O::CCMP, b) => b,
+                (_, Expr::Const(n)) if n != 0 => Expr::Const(-n),
+                _ => return generic(),
+            };
+            let Some((x, y, _)) = given else { return generic() };
+            vec![
+                (lower::assign(TEMP, 64, choose(&c, signed(a, w), Expr::Const(x))), false),
+                (lower::assign(FLAG_B, 64, choose(&c, signed(b, w), Expr::Const(y))), false),
+                (lower::assign(FLAG_A, 64, use_of(TEMP)), false),
+            ]
+        }
         O::CBZ | O::CBNZ => match reg(&ops[0]) {
             Some(r) => vec![
                 (Kind::Flags { test: false, a: if op_width(&ops[0]) == 32 { sx32(r) } else { r }, b: Expr::Const(0) }, true),
@@ -334,18 +416,37 @@ fn lift(i: &Instruction, ip: u64) -> Lifted {
             let sets = matches!(i.opcode, O::ADDS | O::SUBS | O::ANDS | O::BICS);
             match (dst(&ops[0]), i.opcode) {
                 // cmp / tst: only the flags.
-                (None, O::SUBS) | (None, O::ANDS) => {
-                    let test = i.opcode == O::ANDS;
-                    // (the order of sign-extended values is the order of the 32-bit ones, signed or unsigned)
-                    let (a, b) = if op_width(&ops[0]) == 32 { (sx32(a), sx32(b)) } else { (a, b) };
-                    vec![(Kind::Flags { test, a, b }, true)]
+                // (the order of sign-extended values is the order of the 32-bit ones, signed or unsigned)
+                (None, O::SUBS) => {
+                    let w = op_width(&ops[0]);
+                    vec![(lower::assign(FLAG_A, 64, signed(a, w)), false), (lower::assign(FLAG_B, 64, signed(b, w)), false)]
                 }
-                (None, _) if sets => generic(),
+                // `cmn a, #n` compares with minus n
+                (None, O::ADDS) if matches!(b, Expr::Const(n) if n != 0) => {
+                    let Expr::Const(n) = b else { unreachable!("matched above") };
+                    let w = op_width(&ops[0]);
+                    vec![(lower::assign(FLAG_A, 64, signed(a, w)), false), (lower::assign(FLAG_B, 64, Expr::Const(-n)), false)]
+                }
+                (None, _) if sets => {
+                    let e = if i.opcode == O::ANDS && a == b { a } else { bin(op, a, b) };
+                    let e = signed(e, op_width(&ops[0]));
+                    vec![(lower::assign(FLAG_A, 64, e), false), (lower::assign(FLAG_B, 64, Expr::Const(0)), false)]
+                }
                 (None, _) => Vec::new(),
                 // mov rd, rm (orr rd, xzr, rm) and mov rd, sp (add rd, sp, #0).
                 (Some((d, w)), O::ORR) if a == Expr::Const(0) => vec![(assign(d, w, b), false)],
                 (Some((d, w)), O::ADD) if b == Expr::Const(0) => vec![(assign(d, w, a), false)],
-                (Some((d, w)), _) => vec![(assign(d, w, bin(op, a, b)), sets)],
+                (Some((d, w)), O::SUBS) => vec![
+                    (lower::assign(FLAG_A, 64, signed(a.clone(), w)), false),
+                    (lower::assign(FLAG_B, 64, signed(b.clone(), w)), false),
+                    (assign(d, w, bin(op, a, b)), false),
+                ],
+                (Some((d, w)), _) if sets => vec![
+                    (assign(d, w, bin(op, a, b)), false),
+                    (lower::assign(FLAG_A, 64, signed(use_of(d), w)), false),
+                    (lower::assign(FLAG_B, 64, Expr::Const(0)), false),
+                ],
+                (Some((d, w)), _) => vec![(assign(d, w, bin(op, a, b)), false)],
             }
         }
         O::LSLV | O::LSRV | O::ASRV => match (dst(&ops[0]), src(&ops[1]), src(&ops[2])) {
@@ -395,9 +496,73 @@ fn lift(i: &Instruction, ip: u64) -> Lifted {
                         sign_extend(field, bits as u8, 64)
                     }
                 } else {
-                    return generic();
+                    // ubfiz / sbfiz: the low bits, extended and moved up
+                    let up = Expr::Const((u32::from(w) - immr).into());
+                    let bits = imms + 1;
+                    let field = if i.opcode == O::UBFM {
+                        bin("&", a, Expr::Const(((1u64 << bits) - 1) as i64))
+                    } else {
+                        sign_extend(a, bits as u8, 64)
+                    };
+                    bin("<<", field, up)
                 };
                 vec![(assign(d, w, e), false)]
+            }
+            _ => generic(),
+        },
+        // bfi / bfxil / bfc: a field of one register replaces a field of the other
+        O::BFM => match (dst(&ops[0]), src(&ops[1]), &ops[2], &ops[3]) {
+            (Some((d, w)), Some(a), Operand::Immediate(immr), Operand::Immediate(imms)) => {
+                let (at, bits, field) = if imms >= immr {
+                    let x = if w == 32 { zx32(a) } else { a };
+                    (0, imms - immr + 1, if *immr == 0 { x } else { bin(">>", x, Expr::Const((*immr).into())) })
+                } else {
+                    let up = u32::from(w) - immr;
+                    (up, imms + 1, bin("<<", a, Expr::Const(up.into())))
+                };
+                let mask = (((1u128 << bits) - 1) << at) as i64;
+                let keep = bin("&", Expr::Use(d, 0), Expr::Const(!mask));
+                vec![(assign(d, w, bin("|", keep, bin("&", field, Expr::Const(mask)))), false)]
+            }
+            _ => generic(),
+        },
+        // `ror` by a constant, and the middle of a register pair
+        O::EXTR => match (dst(&ops[0]), src(&ops[1]), src(&ops[2]), &ops[3]) {
+            (Some((d, w)), Some(a), Some(b), Operand::Immediate(n)) => {
+                let low = if w == 32 { zx32(b.clone()) } else { b.clone() };
+                let e = match *n {
+                    0 => b,
+                    n => bin("|", bin(">>", low, Expr::Const(n.into())), bin("<<", a, Expr::Const((u32::from(w) - n).into()))),
+                };
+                vec![(assign(d, w, e), false)]
+            }
+            _ => generic(),
+        },
+        O::CLZ => match (dst(&ops[0]), src(&ops[1])) {
+            (Some((d, w)), Some(a)) => vec![(assign(d, w, un(if w == 32 { "__clz32" } else { "__clz64" }, a)), false)],
+            _ => generic(),
+        },
+        O::REV | O::REV32 | O::REV16 => match (dst(&ops[0]), src(&ops[1])) {
+            (Some((d, w)), Some(a)) if i.opcode == O::REV => vec![(assign(d, w, byte_swap(&a, i64::from(w) / 8)), false)],
+            _ => generic(),
+        },
+        // 32 x 32 bit products of 64 bits, with an addend
+        O::SMADDL | O::UMADDL | O::SMSUBL | O::UMSUBL => match (dst(&ops[0]), reg(&ops[1]), reg(&ops[2]), reg(&ops[3])) {
+            (Some((d, w)), Some(a), Some(b), Some(c)) => {
+                let x = |e| if matches!(i.opcode, O::SMADDL | O::SMSUBL) { sx32(e) } else { zx32(e) };
+                let product = bin("*", x(a), x(b));
+                let e = match (i.opcode, c) {
+                    (O::SMADDL | O::UMADDL, Expr::Const(0)) => product,
+                    (O::SMADDL | O::UMADDL, c) => bin("+", c, product),
+                    (_, c) => bin("-", c, product),
+                };
+                vec![(assign(d, w, e), false)]
+            }
+            _ => generic(),
+        },
+        O::SMULH | O::UMULH => match (dst(&ops[0]), reg(&ops[1]), reg(&ops[2])) {
+            (Some((d, w)), Some(a), Some(b)) => {
+                vec![(assign(d, w, bin(if i.opcode == O::SMULH { "mulh" } else { "umulh" }, a, b)), false)]
             }
             _ => generic(),
         },
@@ -513,30 +678,47 @@ fn generic(i: &Instruction) -> Lifted {
     vec![(Kind::Other { text: i.to_string(), uses, defs }, sets_flags)]
 }
 
-/// Builds the SSA form of an AArch64 function from its decoded blocks.
-pub(crate) fn build(entry: u64, blocks: &Blocks) -> SsaFunction {
-    let mut lifted: BTreeMap<u64, (Vec<Stmt>, Vec<Edge>)> = BTreeMap::new();
-    for (start, (insns, succs)) in blocks {
-        let mut stmts = Vec::new();
-        for (ip, i) in insns {
-            for (kind, flags) in lift(i, *ip) {
-                stmts.push(Stmt { address: *ip, kind, dead: false, flags, push: false });
-            }
-        }
-        lifted.insert(*start, (stmts, succs.clone()));
+/// What an instruction does to the compare that is in force.
+fn after(i: &Instruction, state: Compared) -> Compared {
+    use Opcode as O;
+    let compares = matches!(i.operands[0], Operand::Register(_, 31));
+    match i.opcode {
+        O::SUBS => Compared::Both,
+        O::ADDS if compares && matches!(src(&i.operands[2]), Some(Expr::Const(n)) if n != 0) => Compared::Both,
+        O::ADDS => Compared::Zero,
+        O::ANDS | O::BICS => Compared::Signed,
+        O::CCMP | O::CCMN => match i.operands[2] {
+            _ if matches!(lift(i, 0, state).as_slice(), [(Kind::Other { .. }, _)]) => Compared::Unknown,
+            Operand::Immediate(n) => flags_as_values(n).map_or(Compared::Unknown, |f| f.2),
+            _ => Compared::Unknown,
+        },
+        O::BL | O::BLR | O::BLRAA | O::BLRAAZ | O::BLRAB | O::BLRABZ => Compared::Unknown,
+        O::ADCS | O::SBCS | O::FCMP | O::FCMPE | O::FCCMP | O::FCCMPE | O::MSR | O::SVC => Compared::Unknown,
+        _ => state,
     }
-    build_lifted(entry, lifted, 64, Isa::A64, &ARGS)
 }
 
-/// Whether the function leaves a value in `x0`: a `ret` shortly after something writes `x0`.
-pub(crate) fn returns_value(blocks: &Blocks) -> bool {
-    blocks.values().any(|(v, _)| {
-        v.last().is_some_and(|(_, l)| matches!(l.opcode, Opcode::RET | Opcode::RETAA | Opcode::RETAB))
-            && v.iter().rev().skip(1).take(6).any(|(_, i)| {
-                matches!(i.opcode, Opcode::BL | Opcode::BLR)
-                    || matches!(i.operands[0], Operand::Register(_, 0)) && !i.opcode.to_string().starts_with("ST")
-            })
-    })
+/// Builds the SSA form of an AArch64 function from its decoded blocks.
+pub(crate) fn build(entry: u64, blocks: &Blocks) -> SsaFunction {
+    let edges: HashMap<u64, Vec<u64>> =
+        blocks.iter().map(|(s, (_, e))| (*s, e.iter().map(|e| e.to).filter(|t| blocks.contains_key(t)).collect())).collect();
+    let states = if blocks.contains_key(&entry) {
+        reaching::<1>(entry, &edges, |b, s| [blocks[&b].0.iter().fold(s[0], |s, (_, i)| after(i, s))])
+    } else {
+        HashMap::new()
+    };
+    let mut items = Items::new();
+    for (start, (insns, succs)) in blocks {
+        let mut state = states.get(start).map_or(Compared::Unknown, |s| s[0]);
+        let mut list = Vec::new();
+        for (ip, i) in insns {
+            let kinds = lift(i, *ip, state).into_iter().map(|(k, _)| k).collect();
+            list.push(Item { address: *ip, next: ip + 4, kinds, under: None });
+            state = after(i, state);
+        }
+        items.insert(*start, (list, succs.clone()));
+    }
+    build_lifted(entry, lower::lower(items), 64, Isa::A64, &ARGS)
 }
 
 #[cfg(test)]
@@ -625,7 +807,7 @@ mod tests {
         for _ in 0..20_000 {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             if let Ok(i) = InstDecoder::default().decode(&mut U8Reader::new(&seed.to_le_bytes())) {
-                let _ = lift(&i, 0x4000);
+                let _ = lift(&i, 0x4000, Compared::Both);
             }
         }
     }

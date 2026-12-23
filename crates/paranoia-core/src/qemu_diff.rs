@@ -806,6 +806,14 @@ impl P {
                     }
                     return Ok(E::Bin(t[2..].to_string(), Box::new(a), Box::new(b)));
                 }
+                // `__clz32(x)` / `__clz64(x)`: the number of leading zero bits (all of them for 0)
+                if matches!(t.as_str(), "__clz32" | "__clz64") && self.eat("(") {
+                    let e = self.expr(1)?;
+                    if !self.eat(")") {
+                        return Err("missing )".into());
+                    }
+                    return Ok(E::Un(if t == "__clz32" { 'c' } else { 'C' }, Box::new(e)));
+                }
                 if let Some(ty) = part_type(&t) {
                     if self.eat("(") {
                         let e = self.expr(1)?;
@@ -1158,15 +1166,24 @@ pub(super) fn compile(lines: &[String]) -> Result<Program, String> {
     Ok(prog)
 }
 
+impl Program {
+    /// Whether every way out is a bare `return;` (or the end of the text).
+    pub(super) fn returns_nothing(&self) -> bool {
+        !self.code.iter().any(|o| matches!(o, Op::Ret(Some(_))))
+    }
+}
+
 /// RAM the program may touch: reads and writes outside it are errors.
 pub(super) struct Memory {
     range: std::ops::Range<u64>,
     bytes: HashMap<u64, u8>,
+    /// Big-endian memory (MIPS, PowerPC).
+    pub big: bool,
 }
 
 impl Memory {
     pub(super) fn new(start: u64, len: u64) -> Memory {
-        Memory { range: start..start + len, bytes: HashMap::new() }
+        Memory { range: start..start + len, bytes: HashMap::new(), big: false }
     }
     fn check(&self, addr: u64, size: u8) -> Result<(), String> {
         let last = addr.wrapping_add(size as u64 - 1);
@@ -1178,12 +1195,14 @@ impl Memory {
     }
     fn read(&self, addr: u64, size: u8) -> Result<u64, String> {
         self.check(addr, size)?;
-        Ok((0..size as u64).fold(0u64, |a, i| a | u64::from(*self.bytes.get(&(addr + i)).unwrap_or(&0)) << (8 * i)))
+        let at = |i: u64| if self.big { u64::from(size) - 1 - i } else { i };
+        Ok((0..size as u64).fold(0u64, |a, i| a | u64::from(*self.bytes.get(&(addr + i)).unwrap_or(&0)) << (8 * at(i))))
     }
     pub(super) fn write(&mut self, addr: u64, size: u8, v: u64) -> Result<(), String> {
         self.check(addr, size)?;
         for i in 0..size as u64 {
-            self.bytes.insert(addr + i, (v >> (8 * i)) as u8);
+            let at = if self.big { u64::from(size) - 1 - i } else { i };
+            self.bytes.insert(addr + i, (v >> (8 * at)) as u8);
         }
         Ok(())
     }
@@ -1210,6 +1229,8 @@ fn eval(e: &E, vars: &HashMap<String, V>, mem: &Memory) -> Result<V, String> {
             match op {
                 '-' => V::new(a.v.wrapping_neg(), a.w, a.unsigned),
                 '~' => V::new(!a.v, a.w, a.unsigned),
+                'c' => V::int(i64::from((a.v as u32).leading_zeros())),
+                'C' => V::int(i64::from(a.conv(64, a.unsigned).v.leading_zeros())),
                 _ => V::int(i64::from(a.v == 0)),
             }
         }

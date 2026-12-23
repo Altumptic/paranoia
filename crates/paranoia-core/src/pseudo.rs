@@ -473,57 +473,86 @@ impl Binary {
         Some(out)
     }
 
-    /// Decodes every block of the Thumb-2 function at `index`. A halfword that does not decode ends
-    /// its block; a function in ARM mode (a mixed image) has no Thumb pseudocode.
-    fn thumb_blocks(&self, index: usize) -> Option<crate::ssa::thumb::Blocks> {
-        use yaxpeax_arch::{Decoder as _, U8Reader};
-        let f = &self.analysis.as_ref()?.functions[index];
-        if self.info.endian == crate::model::Endian::Big || !self.is_thumb_at(f.address) {
-            return None;
+    /// Why a function has no pseudocode on an architecture that has a decompiler.
+    fn no_form(&self) -> &'static str {
+        match self.info.arch {
+            Arch::Arm | Arch::Thumb => "There is no pseudocode for big-endian ARM code; use the listing.",
+            _ => "This function jumps in a way the decompiler does not follow (such as into a branch's delay slot); use the listing.",
         }
-        let decoder = yaxpeax_arm::armv7::InstDecoder::default_thumb();
-        let mut out = crate::ssa::thumb::Blocks::new();
-        for b in &f.blocks {
-            let bytes = self.bytes_at(b.start)?;
-            let len = ((b.end.saturating_sub(b.start)) as usize).min(bytes.len());
-            let (mut at, mut v) = (0usize, Vec::new());
-            while at + 2 <= len {
-                let Ok(i) = decoder.decode(&mut U8Reader::new(&bytes[at..len])) else { break };
-                let size = if i.wide { 4 } else { 2 };
-                if at + size > len {
-                    break;
-                }
-                v.push((b.start + at as u64, i));
-                at += size;
-            }
-            out.insert(b.start, (v, b.succs.clone()));
-        }
-        Some(out)
     }
 
-    /// C text for a Thumb-2 function, generated from its SSA form.
-    fn thumb_c(&self, index: usize, name: &str) -> Option<Vec<PseudoLine>> {
+    /// The SSA form of an ARM (32-bit), RISC-V, MIPS or PowerPC function, with its argument registers. `None` when it has a
+    /// shape the lifter does not take: a jump into a delay slot, or big-endian ARM code.
+    fn risc_ssa(&self, index: usize) -> Option<(crate::ssa::SsaFunction, &'static [u8])> {
         let f = &self.analysis.as_ref()?.functions[index];
-        let blocks = self.thumb_blocks(index)?;
-        let s = crate::ssa::thumb::build(f.address, &blocks);
+        let (big, wide) = (self.info.endian == crate::model::Endian::Big, self.info.bits == 64);
+        // The instructions of every block, by the architecture's own decoder; a word that does not decode ends its block.
+        macro_rules! blocks {
+            ($decode:expr, $len:expr) => {{
+                let mut out = BTreeMap::new();
+                for b in &f.blocks {
+                    let bytes = self.bytes_at(b.start)?;
+                    let code = &bytes[..(b.end.saturating_sub(b.start) as usize).min(bytes.len())];
+                    let (mut at, mut v) = (0usize, Vec::new());
+                    while let Some(i) = code.get(at..).filter(|c| !c.is_empty()).and_then(|c| $decode(c, b.start + at as u64)) {
+                        let len: usize = $len(&i);
+                        v.push((b.start + at as u64, i));
+                        at += len;
+                    }
+                    out.insert(b.start, (v, b.succs.clone()));
+                }
+                out
+            }};
+        }
+        Some(match self.info.arch {
+            Arch::Arm | Arch::Thumb => {
+                if big {
+                    return None;
+                }
+                let thumb = self.is_thumb_at(f.address);
+                let step = if thumb { 2 } else { 4 };
+                let decode = |c: &[u8], _: u64| {
+                    let wide = !thumb || c.get(1).is_some_and(|b| matches!(b >> 3, 0b11101..=0b11111));
+                    crate::arm::decode(thumb, c.get(..if wide { 4 } else { step })?)
+                };
+                let b = blocks!(decode, |i: &crate::arm::Insn| i.len(thumb) as usize);
+                let literal = |a: u64| {
+                    let s = self.info.sections.iter().find(|s| a >= s.vaddr && a - s.vaddr < s.vsize)?;
+                    (s.perms.x && !s.perms.w).then(|| self.bytes_at(a)?.first_chunk::<4>().map(|b| u32::from_le_bytes(*b)))?
+                };
+                (crate::ssa::arm::build(f.address, &b, thumb, &literal), &crate::ssa::arm::ARGS)
+            }
+            Arch::RiscV => {
+                let xlen = if wide { 64 } else { 32 };
+                let b = blocks!(|c, va| crate::riscv::decode(c, va, xlen), |i: &crate::riscv::Insn| usize::from(i.len));
+                (crate::ssa::riscv::build(f.address, &b, wide), &crate::ssa::riscv::ARGS)
+            }
+            Arch::Mips => {
+                let b = blocks!(|c, va| crate::mips::decode(c, va, big, wide), |_: &crate::mips::Insn| 4);
+                (crate::ssa::mips::build(f.address, &b, wide)?, crate::ssa::mips::args(wide))
+            }
+            Arch::PowerPc => {
+                let b = blocks!(|c, va| crate::ppc::decode(c, va, big, wide), |_: &crate::ppc::Insn| 4);
+                (crate::ssa::ppc::build(f.address, &b, wide), &crate::ssa::ppc::ARGS)
+            }
+            _ => return None,
+        })
+    }
+
+    /// C text for an ARM (32-bit), RISC-V, MIPS or PowerPC function, generated from its SSA form.
+    fn risc_c(&self, index: usize, name: &str) -> Option<Vec<PseudoLine>> {
+        let entry = self.analysis.as_ref()?.functions[index].address;
+        let (s, args) = self.risc_ssa(index)?;
         let lookup = |a: u64| self.name_at(a);
-        let o = crate::ssa::COptions {
-            name,
-            entry: f.address,
-            returns: crate::ssa::thumb::returns_value(&blocks),
-            args: crate::ssa::thumb::ARGS.to_vec(),
-            names: &lookup,
-            switches: Default::default(),
-        };
+        let o = crate::ssa::COptions { name, entry, returns: false, args: args.to_vec(), names: &lookup, switches: Default::default() };
         Some(s.to_c(&o))
     }
 
-    /// C text for an ARM-family function whose lifter exists (AArch64, Thumb-2).
-    fn arm_c(&self, index: usize, name: &str) -> Option<Vec<PseudoLine>> {
-        if self.info.arch == Arch::Thumb {
-            self.thumb_c(index, name)
-        } else {
-            self.a64_c(index, name)
+    /// C text for a function of an architecture whose pseudocode comes from the SSA form only (everything but x86).
+    fn ssa_c(&self, index: usize, name: &str) -> Option<Vec<PseudoLine>> {
+        match self.info.arch {
+            Arch::Arm | Arch::Thumb | Arch::RiscV | Arch::Mips | Arch::PowerPc => self.risc_c(index, name),
+            _ => self.a64_c(index, name),
         }
     }
 
@@ -536,7 +565,7 @@ impl Binary {
         let o = crate::ssa::COptions {
             name,
             entry: f.address,
-            returns: crate::ssa::a64::returns_value(&blocks),
+            returns: false,
             args: crate::ssa::a64::ARGS.to_vec(),
             names: &lookup,
             switches: Default::default(),
@@ -560,24 +589,18 @@ impl Binary {
             let s = crate::ssa::a64::build(f.address, &blocks);
             return Some(ssa_page(f.address, name, &s));
         }
-        if self.info.arch == Arch::Thumb {
-            let Some(blocks) = self.thumb_blocks(index) else {
-                return Some(Pseudocode {
-                    address: f.address,
-                    name,
-                    lines: Vec::new(),
-                    note: Some("This function is ARM code or big-endian; SSA form is available for Thumb-2 only.".into()),
-                });
-            };
-            let s = crate::ssa::thumb::build(f.address, &blocks);
-            return Some(ssa_page(f.address, name, &s));
+        if matches!(self.info.arch, Arch::Arm | Arch::Thumb | Arch::RiscV | Arch::Mips | Arch::PowerPc) {
+            return Some(match self.risc_ssa(index) {
+                Some((s, _)) => ssa_page(f.address, name, &s),
+                None => Pseudocode { address: f.address, name, lines: Vec::new(), note: Some(self.no_form().into()) },
+            });
         }
         if !matches!(self.info.arch, Arch::X86 | Arch::X86_64) {
             return Some(Pseudocode {
                 address: f.address,
                 name,
                 lines: Vec::new(),
-                note: Some("SSA form is available for x86, x86-64, AArch64 and Thumb-2 code.".into()),
+                note: Some("SSA form is available for x86, x86-64, ARM, AArch64, RISC-V, MIPS and PowerPC code.".into()),
             });
         }
         let bits = if self.info.arch == Arch::X86 { 32 } else { 64 };
@@ -622,19 +645,14 @@ impl Binary {
             self.apply_user_view(&mut lines, f.address, proto.as_ref());
             return Some(Pseudocode { address: f.address, name, lines, note: None });
         }
-        if self.info.arch == Arch::Thumb {
-            return Some(match self.thumb_c(index, &name) {
+        if matches!(self.info.arch, Arch::Arm | Arch::Thumb | Arch::RiscV | Arch::Mips | Arch::PowerPc) {
+            return Some(match self.ssa_c(index, &name) {
                 Some(mut lines) => {
                     let proto = proto.filter(|p| p.fits(Self::signature_params(&lines)));
                     self.apply_user_view(&mut lines, f.address, proto.as_ref());
                     Pseudocode { address: f.address, name, lines, note: None }
                 }
-                None => Pseudocode {
-                    address: f.address,
-                    name,
-                    lines: Vec::new(),
-                    note: Some("This function is ARM code or big-endian; pseudocode is available for Thumb-2 only.".into()),
-                },
+                None => Pseudocode { address: f.address, name, lines: Vec::new(), note: Some(self.no_form().into()) },
             });
         }
         if !matches!(self.info.arch, Arch::X86 | Arch::X86_64) {
@@ -768,14 +786,9 @@ impl Binary {
         let f_addr = f.address;
         let name = self.function_name(f);
         // AArch64: the C text comes from the SSA form (the line lifter below is x86 only).
-        if matches!(self.info.arch, Arch::Arm64 | Arch::Thumb) {
-            let Some(mut lines) = self.arm_c(idx, &name) else {
-                return Some(Pseudocode {
-                    address: f_addr,
-                    name,
-                    lines: Vec::new(),
-                    note: Some("This function is ARM code or big-endian; pseudocode is available for Thumb-2 only.".into()),
-                });
+        if matches!(self.info.arch, Arch::Arm64 | Arch::Arm | Arch::Thumb | Arch::RiscV | Arch::Mips | Arch::PowerPc) {
+            let Some(mut lines) = self.ssa_c(idx, &name) else {
+                return Some(Pseudocode { address: f_addr, name, lines: Vec::new(), note: Some(self.no_form().into()) });
             };
             // Types set with `Y` rewrite the signature, the declarations and member access, the
             // same way as on x86. A prototype the user set supplies the parameter types too, and
@@ -852,7 +865,15 @@ impl Binary {
                 lines,
                 note: Some(format!(
                     "{}, generated from the SSA form (experimental). Check it against the listing.",
-                    if self.info.arch == Arch::Thumb { "Thumb-2" } else { "AArch64" }
+                    match self.info.arch {
+                        Arch::Arm | Arch::Thumb =>
+                            if self.is_thumb_at(f_addr) {
+                                "Thumb-2"
+                            } else {
+                                "ARM"
+                            },
+                        arch => arch.label(),
+                    }
                 )),
             });
         }

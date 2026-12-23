@@ -22,8 +22,13 @@ use serde::{Deserialize, Serialize};
 use crate::model::Edge;
 
 pub(crate) mod a64;
+pub(crate) mod arm;
 mod c;
-pub(crate) mod thumb;
+mod join;
+mod lower;
+pub(crate) mod mips;
+pub(crate) mod ppc;
+pub(crate) mod riscv;
 pub(crate) use c::COptions;
 
 /// A register family (`rax` … `r15`), numbered 0..16.
@@ -51,12 +56,13 @@ const A64_NAMES: [&str; 32] = [
     "x0", "x1", "x2", "x3", "sp", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17", "x18", "x19",
     "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27", "x28", "x29", "x30", "x4",
 ];
-/// Thumb-2 numbering, on the same scheme: `r0` is 0, `sp` is 4 and `r4` takes 31.
-const THUMB_NAMES: [&str; 16] = ["r0", "r1", "r2", "r3", "sp", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "lr", "pc"];
+/// 32-bit ARM numbering, on the same scheme: `r0` is 0, `sp` is 4 and `r4` takes 31.
+const ARM_NAMES: [&str; 16] = ["r0", "r1", "r2", "r3", "sp", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "lr", "pc"];
 /// The stack pointer's variable on every ISA.
 const RSP: Var = 4;
-/// Variables per function (the largest register file: AArch64's 31 + sp).
-const VARS: usize = 34;
+/// Variables per function: up to 32 registers, the hidden ones below, `lr` / `hi` / `lo` and the like, and the operands
+/// of PowerPC's eight condition fields.
+const VARS: usize = 56;
 
 /// Two hidden variables that keep the operands of a `cmp` / `test` for a later `cmovcc` / `setcc`, when the compiler
 /// changes one of those registers in between (`cmp edx, edi; mov edx, 0; cmovle …`: `mov` leaves the flags alone).
@@ -95,7 +101,11 @@ fn needs_shadow(after: &[Ins], read: &[Var]) -> bool {
 pub(crate) enum Isa {
     X86,
     A64,
-    Thumb,
+    /// 32-bit ARM, both instruction sets
+    Arm,
+    RiscV,
+    Mips,
+    Ppc,
 }
 
 /// How variables are spelled for one function.
@@ -107,11 +117,23 @@ struct Names {
 
 impl Names {
     fn get(self, v: Var) -> &'static str {
+        match (self.isa, v) {
+            (Isa::A64 | Isa::RiscV | Isa::Mips | Isa::Ppc | Isa::Arm, SHADOW_A) => return "cmp_a",
+            (Isa::A64 | Isa::RiscV | Isa::Mips | Isa::Ppc | Isa::Arm, SHADOW_B) => return "cmp_b",
+            (Isa::A64 | Isa::Mips | Isa::Ppc | Isa::Arm, lower::TEMP) => return "tmp",
+            _ => {}
+        }
         match self.isa {
+            Isa::RiscV => riscv::name(v),
+            Isa::Mips => mips::name(v),
+            Isa::Ppc => ppc::name(v),
             Isa::A64 => A64_NAMES.get(v as usize).copied().unwrap_or("x?"),
             // `r4` is variable 31 (see above); `r13` (sp) is variable 4, so slot 13 is unused.
-            Isa::Thumb if v == 31 => "r4",
-            Isa::Thumb => THUMB_NAMES.get(v as usize).copied().unwrap_or("r?"),
+            Isa::Arm if v == 31 => "r4",
+            Isa::Arm if v == lower::CARRY => "carry",
+            Isa::Arm if v == 38 => "tmp2",
+            Isa::Arm if v == 39 => "tmp3",
+            Isa::Arm => ARM_NAMES.get(v as usize).copied().unwrap_or("r?"),
             Isa::X86 if self.bits == 32 && (v as usize) < 8 => NAMES32[v as usize],
             Isa::X86 => NAMES64.get(v as usize).copied().unwrap_or("r?"),
         }
@@ -1043,6 +1065,7 @@ impl Expr {
                     format!("({s})")
                 }
             }
+            Expr::Un(op, a) if op.starts_with("__") => format!("{op}({})", Self::text(a, names, sub, true)),
             Expr::Un(op, a) => format!("{op}{}", Self::text(a, names, sub, false)),
             Expr::Load(size, a) => format!("*(u{} *){}", *size as u32 * 8, Self::text(a, names, sub, false)),
             Expr::Select(s) => format!(
@@ -1614,17 +1637,19 @@ impl SsaFunction {
         // is only safe when the copy is itself in that variable: `mov r2, r0` (r2 uses `a1`) followed by an
         // assignment to the same variable (`a1 = ...`) would read the new value where the old one was meant.
         let mut classes: HashMap<(Var, u32), (Var, u32)> = HashMap::new();
-        fn root(m: &mut HashMap<(Var, u32), (Var, u32)>, k: (Var, u32)) -> (Var, u32) {
+        fn root(m: &HashMap<(Var, u32), (Var, u32)>, k: (Var, u32)) -> (Var, u32) {
             let mut r = k;
             while let Some(n) = m.get(&r).copied().filter(|n| *n != r) {
                 r = n;
             }
             r
         }
+        // Phis nothing reads (the construction places them for every register) join nothing.
+        self.mark_dead();
         for b in &self.blocks {
-            for p in &b.phis {
+            for p in b.phis.iter().filter(|p| !p.dead) {
                 for (_, n) in &p.args {
-                    let (a, c) = (root(&mut classes, (p.var, p.ver)), root(&mut classes, (p.var, *n)));
+                    let (a, c) = (root(&classes, (p.var, p.ver)), root(&classes, (p.var, *n)));
                     if a != c {
                         classes.insert(a, c);
                     }
@@ -1634,21 +1659,46 @@ impl SsaFunction {
         let mut size: HashMap<(Var, u32), usize> = HashMap::new();
         let members: Vec<(Var, u32)> = classes.keys().copied().chain(classes.values().copied()).collect();
         for k in members {
-            let r = root(&mut classes, k);
+            let r = root(&classes, k);
             size.entry(r).or_default();
         }
         let all: Vec<(Var, u32)> = classes.keys().copied().chain(classes.values().copied()).collect::<HashSet<_>>().into_iter().collect();
         for k in all {
-            let r = root(&mut classes, k);
+            let r = root(&classes, k);
             *size.entry(r).or_default() += 1;
         }
-        for b in &self.blocks {
-            for s in &b.stmts {
+        // Where each value is read: the block and the last statement there, or `None` when that is more than one block.
+        let mut reads: HashMap<(Var, u32), Option<(usize, usize)>> = HashMap::new();
+        for (i, b) in self.blocks.iter().enumerate() {
+            for (j, s) in b.stmts.iter().enumerate().filter(|(_, s)| !s.dead) {
+                for k in s.kind.uses() {
+                    reads.entry(k).and_modify(|at| *at = at.filter(|(b, _)| *b == i).map(|_| (i, j))).or_insert(Some((i, j)));
+                }
+            }
+            for p in b.phis.iter().filter(|p| !p.dead) {
+                reads.extend(p.args.iter().map(|(_, n)| ((p.var, *n), None)));
+            }
+        }
+        for (i, b) in self.blocks.iter().enumerate() {
+            for (j, s) in b.stmts.iter().enumerate() {
                 if let Kind::Assign { def, ver, expr: Expr::Use(v, n), width } = &s.kind {
                     if *width as u32 == self.bits || (*width == 64 && self.bits == 64) {
-                        let src = root(&mut classes, (*v, *n));
+                        let src = root(&classes, (*v, *n));
                         let shared = size.get(&src).copied().unwrap_or(1) > 1;
-                        if !shared || root(&mut classes, (*def, *ver)) == src {
+                        // (or when every read comes before the variable changes: the operands of a compare)
+                        let before_change = || {
+                            let Some(Some((_, last))) = reads.get(&(*def, *ver)).filter(|r| r.is_some_and(|r| r.0 == i)) else {
+                                return false;
+                            };
+                            b.stmts[j + 1..*last].iter().filter(|t| !t.dead).all(|t| {
+                                let mut same = false;
+                                t.kind.clone().defs_mut(&mut |v, n| same |= root(&classes, (*v, *n)) == src);
+                                // (a copy of the copy may be read later still)
+                                let copied = matches!(&t.kind, Kind::Assign { expr: Expr::Use(v, n), .. } if (*v, *n) == (*def, *ver));
+                                !same && !copied
+                            }) && !matches!(&b.stmts[*last].kind, Kind::Assign { expr: Expr::Use(..), .. })
+                        };
+                        if !shared || root(&classes, (*def, *ver)) == src || before_change() {
                             self.copies.insert((*def, *ver), (*v, *n));
                         }
                     }
@@ -1684,6 +1734,13 @@ impl SsaFunction {
             for s in &mut b.stmts {
                 s.kind.exprs_mut(&mut |e| propagate(e, consts, copies, &resolve));
             }
+        }
+        if self.isa != Isa::X86 {
+            let class = |k: (Var, u32)| {
+                let r = root(&classes, k);
+                (size.get(&r).copied().unwrap_or(1) > 1).then_some(r)
+            };
+            join::conditions(&mut self.blocks, &class, self.bits);
         }
         self.mark_dead();
         let mut st = SsaStats { blocks: self.blocks.len(), ..Default::default() };

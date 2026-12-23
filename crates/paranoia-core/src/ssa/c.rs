@@ -24,7 +24,10 @@ fn callee_saved(isa: Isa) -> &'static [Var] {
     match isa {
         Isa::X86 => &[3, 5, 6, 7, 12, 13, 14, 15],
         Isa::A64 => &[19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
-        Isa::Thumb => &[31, 5, 6, 7, 8, 9, 10, 11, 14],
+        Isa::Arm => &[31, 5, 6, 7, 8, 9, 10, 11, 14],
+        Isa::RiscV => super::riscv::SAVED,
+        Isa::Mips => super::mips::SAVED,
+        Isa::Ppc => super::ppc::SAVED,
     }
 }
 
@@ -91,7 +94,12 @@ fn returns_a_written_value(f: &SsaFunction) -> bool {
             break;
         }
     }
-    f.blocks.iter().any(|b| b.stmts.iter().any(|s| matches!(&s.kind, Kind::Return { val: Some(Expr::Use(0, v)) } if written.contains(v))))
+    // (a constant, or another register's value, was put there by a statement that is folded into the return)
+    f.blocks.iter().flat_map(|b| &b.stmts).any(|s| match &s.kind {
+        Kind::Return { val: Some(Expr::Use(0, v)) } => written.contains(v),
+        Kind::Return { val } => val.is_some(),
+        _ => false,
+    })
 }
 
 /// The variable an expression's tokens name, when it is just one variable.
@@ -257,6 +265,15 @@ impl Gen<'_> {
             Expr::Bin("+" | "-" | "*" | "&" | "|" | "^", ..) if self.const_value(e, 0).is_some() => {
                 out.push(self.num_tok(self.const_value(e, 0).unwrap_or_default(), false));
             }
+            Expr::Bin("&&" | "||", ..) => {
+                if !top {
+                    out.push(tok("(", TokenKind::Punct));
+                }
+                out.extend(self.truth(e).unwrap_or_default());
+                if !top {
+                    out.push(tok(")", TokenKind::Punct));
+                }
+            }
             // Signed division and remainder: an operand that C would type as unsigned must be cast back to int.
             Expr::Bin(op @ ("/" | "%"), a, b) if self.has_big_const(a) || self.has_big_const(b) => {
                 if !top {
@@ -291,6 +308,21 @@ impl Gen<'_> {
                 self.operand_widened(a, true, out);
                 out.push(tok(", ", TokenKind::Punct));
                 self.operand_widened(b, true, out);
+                out.push(tok(")", TokenKind::Punct));
+            }
+            // the high half of a 32 x 32 bit product
+            Expr::Bin(op @ ("umulh32" | "mulh32"), a, b) => {
+                let (result, wide, narrow) =
+                    if *op == "mulh32" { ("(int)", "(__int64)", "(int)") } else { ("(unsigned)", "(uint64_t)", "(unsigned)") };
+                out.push(tok(result, TokenKind::Keyword));
+                out.push(tok("(", TokenKind::Punct));
+                out.push(tok(format!("{wide}{narrow}"), TokenKind::Keyword));
+                self.operand(a, out);
+                out.push(tok(" * ", TokenKind::Punct));
+                out.push(tok(narrow, TokenKind::Keyword));
+                self.operand(b, out);
+                out.push(tok(" >> ", TokenKind::Punct));
+                out.push(num(32));
                 out.push(tok(")", TokenKind::Punct));
             }
             Expr::Bin(op, a, b) => {
@@ -366,6 +398,12 @@ impl Gen<'_> {
                     out.push(tok(")", TokenKind::Punct));
                 }
             }
+            Expr::Un(op @ ("__clz32" | "__clz64"), a) => {
+                out.push(tok(*op, TokenKind::Keyword));
+                out.push(tok("(", TokenKind::Punct));
+                self.expr(a, true, out);
+                out.push(tok(")", TokenKind::Punct));
+            }
             Expr::Un(op, a) => {
                 out.push(tok(*op, TokenKind::Punct));
                 let mut inner = Vec::new();
@@ -393,6 +431,19 @@ impl Gen<'_> {
                     out.push(tok(format!("*(uint{}_t *)", *size as u32 * 8), TokenKind::Keyword));
                     out.push(tok("(", TokenKind::Punct));
                     self.expr(a, true, out);
+                    out.push(tok(")", TokenKind::Punct));
+                }
+            }
+            // `a < b ? 1 : 0` is `a < b`
+            Expr::Select(s) if self.truth(e).is_some() || matches!((&s.then, &s.otherwise), (Expr::Const(0), Expr::Const(1))) => {
+                if !top {
+                    out.push(tok("(", TokenKind::Punct));
+                }
+                out.extend(self.truth(e).unwrap_or_else(|| {
+                    let flags = Kind::Flags { test: s.test, a: s.a.clone(), b: s.b.clone() };
+                    negate(&self.condition_of(Some(&flags), &s.cc))
+                }));
+                if !top {
                     out.push(tok(")", TokenKind::Punct));
                 }
             }
@@ -445,7 +496,7 @@ impl Gen<'_> {
 
     /// 64-bit registers (AArch64, x86-64): variables are `__int64` and the casts and literals say so.
     fn wide64(&self) -> bool {
-        self.f.isa == Isa::A64 || (self.f.isa == Isa::X86 && self.f.bits == 64)
+        self.f.bits == 64
     }
 
     fn e(&self, e: &Expr) -> Vec<Token> {
@@ -515,10 +566,10 @@ impl Gen<'_> {
             },
             Expr::Const(c) => i32::try_from(*c).is_err() || *c == i64::from(i32::MIN),
             Expr::Load(..) => true,
-            Expr::Bin("==" | "!=" | "<" | "<=" | ">" | ">=", ..) => false,
+            Expr::Bin("==" | "!=" | "<" | "<=" | ">" | ">=" | "&&" | "||", ..) => false,
             Expr::Bin("umulh" | "mulh", ..) => true,
             Expr::Bin(_, a, b) => self.wide_typed(a) || self.wide_typed(b),
-            Expr::Un("(int)" | "(unsigned)", _) => false,
+            Expr::Un("(int)" | "(unsigned)" | "__clz32" | "__clz64", _) => false,
             Expr::Un(_, a) => self.wide_typed(a),
             Expr::Select(s) => self.wide_typed(&s.then) || self.wide_typed(&s.otherwise),
             Expr::Opaque(_) => true,
@@ -569,11 +620,13 @@ impl Gen<'_> {
         // AArch64 registers are 64 bits: only a 64-bit load, logical shift or unsigned division is unsigned there.
         if self.wide64() {
             return match e {
-                Expr::Bin(op, a, b) => matches!(*op, ">>" | "/u" | "%u") || self.has_big_const(a) || self.has_big_const(b),
+                Expr::Bin("mulh", ..) => false,
+                Expr::Bin(op, a, b) => matches!(*op, ">>" | "/u" | "%u" | "umulh") || self.has_big_const(a) || self.has_big_const(b),
                 Expr::Un(_, a) => self.has_big_const(a),
                 // (a narrow load is cast to `uint64_t` when it is an operand, see `operand`)
                 Expr::Load(..) => true,
                 Expr::Use(v, n) => self.inline.get(&(*v, *n)).is_some_and(|x| self.has_big_const(x)),
+                Expr::Select(s) => self.has_big_const(&s.then) || self.has_big_const(&s.otherwise),
                 _ => false,
             };
         }
@@ -582,11 +635,13 @@ impl Gen<'_> {
         }
         match e {
             Expr::Const(c) => (0x8000_0000..0x1_0000_0000).contains(c),
-            Expr::Bin(op, a, b) => matches!(*op, ">>" | "/u" | "%u") || self.has_big_const(a) || self.has_big_const(b),
+            Expr::Bin("mulh32", ..) | Expr::Un("__clz32", _) => false,
+            Expr::Bin(op, a, b) => matches!(*op, ">>" | "/u" | "%u" | "umulh32") || self.has_big_const(a) || self.has_big_const(b),
             Expr::Un(_, a) => self.has_big_const(a),
             Expr::Load(size, _) => *size == 4,
             // A value written in place is printed as its expression.
             Expr::Use(v, n) => self.inline.get(&(*v, *n)).is_some_and(|x| self.has_big_const(x)),
+            Expr::Select(s) => self.has_big_const(&s.then) || self.has_big_const(&s.otherwise),
             _ => false,
         }
     }
@@ -616,6 +671,34 @@ impl Gen<'_> {
         self.condition_of(setter.map(|s| &s.kind), cc)
     }
 
+    /// An expression that is 0 or 1 because it is a condition, printed as that condition.
+    fn truth(&self, e: &Expr) -> Option<Vec<Token>> {
+        match e {
+            Expr::Select(s) if s.then == Expr::Const(1) && s.otherwise == Expr::Const(0) => {
+                Some(self.condition_of(Some(&Kind::Flags { test: s.test, a: s.a.clone(), b: s.b.clone() }), &s.cc))
+            }
+            Expr::Bin(op @ ("&&" | "||"), a, b) => {
+                let mut out = Vec::new();
+                for (k, x) in [a, b].into_iter().enumerate() {
+                    if k == 1 {
+                        out.push(tok(format!(" {op} "), TokenKind::Punct));
+                    }
+                    let nested = matches!(&**x, Expr::Bin(inner, ..) if inner != op);
+                    if nested {
+                        out.push(tok("(", TokenKind::Punct));
+                    }
+                    out.extend(self.truth(x)?);
+                    if nested {
+                        out.push(tok(")", TokenKind::Punct));
+                    }
+                }
+                Some(out)
+            }
+            Expr::Use(v, n) => self.inline.get(&(*v, *n)).and_then(|x| self.truth(x)),
+            _ => None,
+        }
+    }
+
     /// The condition `cc` tests after the flag setter `setter`.
     fn condition_of(&self, setter: Option<&Kind>, cc: &str) -> Vec<Token> {
         let op = |cc: &str| -> Option<(&'static str, bool)> {
@@ -635,6 +718,10 @@ impl Gen<'_> {
         };
         let mut out = Vec::new();
         match setter {
+            Some(Kind::Flags { test: false, a, b: Expr::Const(0) }) if matches!(cc, "e" | "ne") && self.truth(a).is_some() => {
+                let c = self.truth(a).unwrap_or_default();
+                return if cc == "ne" { c } else { negate(&c) };
+            }
             Some(Kind::Flags { test: false, a, b }) => {
                 if let Some((o, unsigned)) = op(cc) {
                     // `cmp w0, w1` stores sign-extended values; an unsigned condition reads them as `(unsigned)`.
@@ -757,6 +844,37 @@ impl Gen<'_> {
 
 /// Negates a condition: flips a top-level comparison, else wraps it in `!(…)`.
 fn negate(c: &[Token]) -> Vec<Token> {
+    // `a && b` becomes `!a || !b`, each part negated in turn. (Parts of the other kind are in parentheses.)
+    let mut depth = 0i32;
+    let mut cuts = Vec::new();
+    for (i, t) in c.iter().enumerate().filter(|(_, t)| t.k == TokenKind::Punct) {
+        if depth == 0 && (t.t == " && " || t.t == " || ") {
+            cuts.push(i);
+        }
+        depth += t.t.matches('(').count() as i32 - t.t.matches(')').count() as i32;
+    }
+    if let Some(op) = cuts.first().map(|i| c[*i].t.clone()).filter(|op| cuts.iter().all(|i| c[*i].t == *op)) {
+        let other = if op == " && " { " || " } else { " && " };
+        let mut out = Vec::new();
+        let mut from = 0;
+        for end in cuts.into_iter().chain([c.len()]) {
+            if from > 0 {
+                out.push(tok(other, TokenKind::Punct));
+            }
+            let part = &c[from..end];
+            match part {
+                [open, inner @ .., close] if open.t == "(" && close.t == ")" && inner.iter().any(|t| t.t == other) => {
+                    // the parentheses are around the whole part: what is inside is of the other kind
+                    out.push(open.clone());
+                    out.extend(negate(inner));
+                    out.push(close.clone());
+                }
+                part => out.extend(negate(part)),
+            }
+            from = end + 1;
+        }
+        return out;
+    }
     let flips = [(" == ", " != "), (" != ", " == "), (" < ", " >= "), (" >= ", " < "), (" > ", " <= "), (" <= ", " > ")];
     let text: String = c.iter().map(|t| t.t.as_str()).collect();
     let mut depth = 0i32;
@@ -802,7 +920,7 @@ impl SsaFunction {
         // A function returns a value when the accumulator at a `ret` holds something the function itself wrote (the
         // caller's heuristic looks only at the last instructions of the block with the `ret`, and a value computed in
         // a loop is written far from it).
-        let returns = o.returns || (f.isa == Isa::X86 && returns_a_written_value(f));
+        let returns = o.returns || returns_a_written_value(f);
         // Stack pointer offsets.
         let mut rsp: HashMap<u32, i64> = HashMap::from([(0, 0)]);
         let mut changed = true;
@@ -843,10 +961,11 @@ impl SsaFunction {
             }
         }
 
-        // Out of SSA: a phi and its inputs are one variable.
+        // Out of SSA: a phi and its inputs are one variable. (Not a phi nothing reads: `optimize` takes its inputs for
+        // independent values.)
         let mut dsu = Dsu(HashMap::new());
         for b in &f.blocks {
-            for p in b.phis.iter().filter(|p| p.var != RSP) {
+            for p in b.phis.iter().filter(|p| p.var != RSP && !p.dead) {
                 for (_, n) in &p.args {
                     dsu.union((p.var, p.ver), (p.var, *n));
                 }
@@ -856,7 +975,7 @@ impl SsaFunction {
         let mut uses: HashMap<(Var, u32), usize> = HashMap::new();
         let mut phi_use: HashSet<(Var, u32)> = HashSet::new();
         for b in &f.blocks {
-            for p in &b.phis {
+            for p in b.phis.iter().filter(|p| !p.dead) {
                 for (_, n) in &p.args {
                     phi_use.insert((p.var, *n));
                 }
@@ -1049,24 +1168,6 @@ impl SsaFunction {
             seen_classes.insert(dsu.find((*v, 0)), name.clone());
             g.params.push(name);
         }
-        let mut next = 1;
-        let mut name_of = |key: (Var, u32), dsu: &mut Dsu, g: &mut Gen<'_>| -> String {
-            let root = dsu.find(key);
-            if let Some(n) = seen_classes.get(&root) {
-                return n.clone();
-            }
-            let n = if key.1 == 0 && root == key {
-                // A register's value on entry that is not an argument (callee-saved, `this` in ecx…).
-                g.reg_name(key.0).to_string()
-            } else {
-                let n = format!("v{next}");
-                next += 1;
-                g.locals.push(n.clone());
-                n
-            };
-            seen_classes.insert(root, n.clone());
-            n
-        };
         let mut keys: Vec<(Var, u32)> = Vec::new();
         for b in &f.blocks {
             for p in b.phis.iter().filter(|p| p.var != RSP && !p.dead) {
@@ -1079,6 +1180,27 @@ impl SsaFunction {
                 keys.extend(s.kind.uses());
             }
         }
+        // Entry values that share a variable with a value the function writes.
+        let merged: HashSet<(Var, u32)> = keys.iter().filter(|k| k.1 != 0).map(|k| dsu.find(*k)).collect();
+        let mut next = 1;
+        let mut name_of = |key: (Var, u32), dsu: &mut Dsu, g: &mut Gen<'_>| -> String {
+            let root = dsu.find(key);
+            if let Some(n) = seen_classes.get(&root) {
+                return n.clone();
+            }
+            let n = if key.1 == 0 && root == key && !(merged.contains(&key) && callee_saved(f.isa).contains(&key.0)) {
+                // A register's value on entry that is not an argument (`this` in ecx…). A callee-saved register that the
+                // function also writes is a local variable: the caller's value only reaches a merge, where nothing reads it.
+                g.reg_name(key.0).to_string()
+            } else {
+                let n = format!("v{next}");
+                next += 1;
+                g.locals.push(n.clone());
+                n
+            };
+            seen_classes.insert(root, n.clone());
+            n
+        };
         for k in keys {
             if k.0 == RSP || g.names.contains_key(&k) || g.inline.contains_key(&k) {
                 continue;
@@ -1569,7 +1691,7 @@ impl SsaFunction {
                 // `char *` reads as `char *v1`, other types as `size_t v1`.
                 Some(ty) if ty.ends_with('*') => vec![tok(ty.clone(), TokenKind::Keyword)],
                 Some(ty) => vec![tok(ty.clone(), TokenKind::Keyword), tok(" ", TokenKind::Text)],
-                None if f.isa == Isa::A64 || (f.isa == Isa::X86 && f.bits == 64) => vec![tok("__int64 ", TokenKind::Keyword)],
+                None if f.bits == 64 => vec![tok("__int64 ", TokenKind::Keyword)],
                 None => vec![tok("int ", TokenKind::Keyword)],
             }
         };

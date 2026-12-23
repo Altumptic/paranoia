@@ -15,6 +15,7 @@ use yaxpeax_arch::{Decoder as _, U8Reader};
 use yaxpeax_arm::armv7 as a32;
 use yaxpeax_arm::armv8::a64::{InstDecoder, Opcode, Operand, SizeCode};
 
+use crate::arm::Insn;
 use crate::model::{Arch, Flow, Instruction, Token, TokenKind};
 
 /// Result of a fast decode.
@@ -72,6 +73,8 @@ pub struct Disassembler {
     arm_modes: std::collections::BTreeMap<u64, bool>,
     /// Modes learned from `blx` targets while decoding.
     learned: Vec<(u64, bool)>,
+    /// Thumb: the `it` block being decoded.
+    it: ItBlock,
 }
 
 impl Disassembler {
@@ -80,7 +83,16 @@ impl Disassembler {
             Arch::X86 => 32,
             _ => 64,
         };
-        Disassembler { arch, bits, big: false, adrp: [None; 32], pending: None, arm_modes: Default::default(), learned: Vec::new() }
+        Disassembler {
+            arch,
+            bits,
+            big: false,
+            adrp: [None; 32],
+            pending: None,
+            arm_modes: Default::default(),
+            learned: Vec::new(),
+            it: ItBlock::default(),
+        }
     }
 
     /// For architectures whose decoding depends on the image: RISC-V XLEN, MIPS width and byte order.
@@ -152,13 +164,16 @@ impl Disassembler {
             Arch::Arm64 => self.decode_arm64(bytes, va),
             Arch::Arm | Arch::Thumb => {
                 let thumb = self.thumb_at(va);
-                let (inst, d) = decode_arm32(thumb, bytes, va);
+                let (inst, mut d) = decode_arm32(thumb, bytes, va);
                 // `blx imm` always switches instruction set: its target runs in the other one.
-                if let (Some(i), Some(t)) = (&inst, d.target) {
+                if let (Some(Insn::Core(i)), Some(t)) = (&inst, d.target) {
                     if i.opcode == a32::Opcode::BLX && d.flow == Flow::Call && !self.arm_modes.contains_key(&t) {
                         self.arm_modes.insert(t, !thumb);
                         self.learned.push((t, !thumb));
                     }
+                }
+                if thumb && self.it.next(va, inst.as_ref(), &d).is_some() {
+                    d.flow = under_condition(&d);
                 }
                 d
             }
@@ -661,7 +676,7 @@ fn sext(v: u32, bits: u32) -> i64 {
 
 /// Decodes one ARM or Thumb instruction. Branch targets are computed from the raw
 /// encoding (the decoder's offset conventions differ between encodings).
-fn decode_arm32(thumb: bool, bytes: &[u8], va: u64) -> (Option<a32::Instruction>, Decoded) {
+fn decode_arm32(thumb: bool, bytes: &[u8], va: u64) -> (Option<Insn>, Decoded) {
     let len = if thumb {
         if bytes.len() < 2 {
             return (None, Decoded::invalid());
@@ -674,13 +689,17 @@ fn decode_arm32(thumb: bool, bytes: &[u8], va: u64) -> (Option<a32::Instruction>
         return (None, Decoded::invalid());
     }
     let mut d = Decoded { len: len as u8, flow: Flow::None, target: None, data_ref: None, mem_size: 0, indirect_slot: None, valid: true };
-    let mut reader = U8Reader::new(&bytes[..len]);
-    let mut dec = if thumb { a32::InstDecoder::default_thumb() } else { a32::InstDecoder::default() };
-    // Reject UNPREDICTABLE encodings (e.g. ldrd with an odd/pc register pair) instead
-    // of decoding them; the decoder panics on some of those.
-    dec.set_allow_nonconforming(false);
-    let Ok(inst) = dec.decode(&mut reader) else {
-        return (None, Decoded { len: len as u8, ..Decoded::invalid() });
+    let inst = match crate::arm::decode(thumb, &bytes[..len]) {
+        Some(Insn::Core(i)) => i,
+        Some(Insn::Fp(f)) => {
+            // `vldr d0, [pc, #imm]`: a floating-point constant
+            if let Some((off, size)) = f.literal {
+                d.data_ref = Some((((va + if thumb { 4 } else { 8 }) & !3) as i64 + off) as u64);
+                d.mem_size = size;
+            }
+            return (Some(Insn::Fp(f)), d);
+        }
+        None => return (None, Decoded { len: len as u8, ..Decoded::invalid() }),
     };
     let conditional = inst.condition != a32::ConditionCode::AL;
     let reg = |op: a32::Operand| match op {
@@ -782,7 +801,7 @@ fn decode_arm32(thumb: bool, bytes: &[u8], va: u64) -> (Option<a32::Instruction>
         if conditional && d.flow == Flow::Ret {
             d.flow = Flow::None;
         }
-        return (Some(inst), d);
+        return (Some(Insn::Core(inst)), d);
     }
 
     // ARM state.
@@ -845,7 +864,38 @@ fn decode_arm32(thumb: bool, bytes: &[u8], va: u64) -> (Option<a32::Instruction>
     if conditional && matches!(d.flow, Flow::Ret | Flow::Jump) && d.target.is_none() {
         d.flow = Flow::None;
     }
-    (Some(inst), d)
+    (Some(Insn::Core(inst)), d)
+}
+
+/// How an instruction flows when it runs only under a condition: a return or a computed jump may not happen.
+fn under_condition(d: &Decoded) -> Flow {
+    match (d.flow, d.target) {
+        (Flow::Jump, Some(_)) => Flow::CondJump,
+        (Flow::Ret | Flow::Jump, _) => Flow::None,
+        (f, _) => f,
+    }
+}
+
+/// The `it` block a run through Thumb code is in.
+#[derive(Default, Clone)]
+struct ItBlock {
+    /// Where its next instruction is.
+    at: u64,
+    conditions: std::collections::VecDeque<a32::ConditionCode>,
+}
+
+impl ItBlock {
+    /// The condition the instruction at `va` runs under, when it follows an `it`; moves on past it.
+    fn next(&mut self, va: u64, i: Option<&Insn>, d: &Decoded) -> Option<a32::ConditionCode> {
+        let own = if self.at == va { self.conditions.pop_front() } else { None };
+        match i {
+            Some(Insn::Core(i)) if i.opcode == a32::Opcode::IT => self.conditions = crate::arm::it_conditions(i).into(),
+            _ if own.is_none() => self.conditions.clear(),
+            _ => {}
+        }
+        self.at = va + u64::from(d.len);
+        own
+    }
 }
 
 /// Instruction set at `va` given the known start points: the nearest at or before it, else the default.
@@ -872,6 +922,7 @@ fn render_arm32(thumb: bool, bytes: &[u8], va: u64, max: usize, names: &dyn Name
 fn render_arm32_with(mode: &dyn Fn(u64) -> bool, bytes: &[u8], va: u64, max: usize, names: &dyn NameLookup) -> Vec<Instruction> {
     let mut out = Vec::new();
     let mut pos = 0usize;
+    let mut it = ItBlock::default();
     loop {
         let ip = va + pos as u64;
         let thumb = mode(ip);
@@ -879,7 +930,13 @@ fn render_arm32_with(mode: &dyn Fn(u64) -> bool, bytes: &[u8], va: u64, max: usi
         if out.len() >= max || pos + step > bytes.len() {
             break;
         }
-        let (inst, s) = decode_arm32(thumb, &bytes[pos..], ip);
+        let (mut inst, mut s) = decode_arm32(thumb, &bytes[pos..], ip);
+        if let Some(c) = it.next(ip, inst.as_ref(), &s).filter(|_| thumb) {
+            s.flow = under_condition(&s);
+            if let Some(i) = &mut inst {
+                i.set_condition(c);
+            }
+        }
         let Some(inst) = inst.filter(|_| s.valid) else {
             let raw = &bytes[pos..pos + step];
             let value = if thumb {

@@ -1,9 +1,12 @@
-//! Differential execution of x86-64 pseudocode on real compiler output.
+//! Differential execution of pseudocode on real compiler output, for x86-64 and every other CPU with a decompiler.
 //!
 //! `native_diff_x86` compares the pseudocode of hand-assembled random functions with the processor. Those functions are
 //! hostile on purpose and say little about what a compiler writes. Here the functions are random C: gcc compiles them at
 //! `-O1`, `-O2` and `-Os`, the program runs natively, and the same ELF is opened, decompiled and the generated C text is
 //! executed by the interpreter of `qemu_diff`. Every result must agree.
+//!
+//! `PARANOIA_GCC_TARGET` names another CPU of [`TARGETS`] (`riscv64`, `mips`, `ppc64le`, …): the program is built with the
+//! cross compiler and runs under QEMU's user-mode emulation.
 //!
 //! The test runs only when `PARANOIA_GCC_RUN` is set to the prefix that runs a Linux command (`env` on Linux,
 //! `wsl -d kali --` on Windows, where paths become `/mnt/d/...`); gcc must be on that side. `PARANOIA_GCC_FUNCS` sets how
@@ -21,7 +24,124 @@ use std::fmt::Write as _;
 /// The buffer the functions read (`const uint8_t *p`), at the same address in the interpreter.
 const BUF: u64 = 0x60_0000;
 
-#[derive(Clone, Copy)]
+/// A CPU the comparison runs for.
+struct Target {
+    name: &'static str,
+    gcc: &'static str,
+    /// Options that pick the CPU and keep the code within what is compared (no floating point needed).
+    flags: &'static [&'static str],
+    /// The command that runs its programs, with the option for its C library.
+    qemu: &'static [&'static str],
+    /// Register width. On a 32-bit CPU the functions use no 64-bit types: such a value takes two registers.
+    bits: u32,
+    big: bool,
+    /// How a 32-bit argument sits in a 64-bit register.
+    extend: Extend,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Extend {
+    Zero,
+    /// Sign-extended whatever its type (RISC-V, MIPS).
+    Sign,
+    /// By its type (PowerPC).
+    Typed,
+}
+
+const fn target(
+    name: &'static str,
+    gcc: &'static str,
+    flags: &'static [&'static str],
+    qemu: &'static [&'static str],
+    bits: u32,
+    big: bool,
+    extend: Extend,
+) -> Target {
+    Target { name, gcc, flags, qemu, bits, big, extend }
+}
+
+const TARGETS: [Target; 9] = [
+    target("x86-64", "gcc", &["-fno-pie", "-no-pie"], &[], 64, false, Extend::Zero),
+    target(
+        "aarch64",
+        "aarch64-linux-gnu-gcc",
+        &["-fno-pie", "-no-pie"],
+        &["qemu-aarch64-static", "-L", "/usr/aarch64-linux-gnu"],
+        64,
+        false,
+        Extend::Zero,
+    ),
+    target(
+        "arm",
+        "arm-linux-gnueabihf-gcc",
+        &["-fno-pie", "-no-pie", "-marm", "-march=armv7ve+fp"],
+        &["qemu-arm-static", "-L", "/usr/arm-linux-gnueabihf"],
+        32,
+        false,
+        Extend::Zero,
+    ),
+    target(
+        "thumb",
+        "arm-linux-gnueabihf-gcc",
+        &["-fno-pie", "-no-pie", "-mthumb", "-march=armv7ve+fp"],
+        &["qemu-arm-static", "-L", "/usr/arm-linux-gnueabihf"],
+        32,
+        false,
+        Extend::Zero,
+    ),
+    target(
+        "riscv64",
+        "riscv64-linux-gnu-gcc",
+        &["-fno-pie", "-no-pie"],
+        &["qemu-riscv64-static", "-L", "/usr/riscv64-linux-gnu"],
+        64,
+        false,
+        Extend::Sign,
+    ),
+    target(
+        "mips",
+        "mips-linux-gnu-gcc",
+        &["-fno-pie", "-no-pie", "-mno-abicalls"],
+        &["qemu-mips-static", "-L", "/usr/mips-linux-gnu"],
+        32,
+        true,
+        Extend::Zero,
+    ),
+    target(
+        "mipsel",
+        "mipsel-linux-gnu-gcc",
+        &["-fno-pie", "-no-pie", "-mno-abicalls"],
+        &["qemu-mipsel-static", "-L", "/usr/mipsel-linux-gnu"],
+        32,
+        false,
+        Extend::Zero,
+    ),
+    target(
+        "ppc",
+        "powerpc-linux-gnu-gcc",
+        &["-fno-pie", "-no-pie"],
+        &["qemu-ppc-static", "-L", "/usr/powerpc-linux-gnu"],
+        32,
+        true,
+        Extend::Zero,
+    ),
+    target(
+        "ppc64le",
+        "powerpc64le-linux-gnu-gcc",
+        &["-fno-pie", "-no-pie", "-mcpu=power8"],
+        &["qemu-ppc64le-static", "-L", "/usr/powerpc64le-linux-gnu"],
+        64,
+        false,
+        Extend::Typed,
+    ),
+];
+
+fn chosen_target() -> &'static Target {
+    let name = std::env::var("PARANOIA_GCC_TARGET").unwrap_or_else(|_| "x86-64".into());
+    TARGETS.iter().find(|t| t.name == name).unwrap_or_else(|| panic!("PARANOIA_GCC_TARGET: no target {name}"))
+}
+
+#[derive(Clone, Copy, PartialEq)]
 struct Ty {
     name: &'static str,
     bits: u32,
@@ -46,6 +166,8 @@ const PARAMS: [Ty; 4] = [ALL[2], ALL[3], ALL[6], ALL[7]];
 
 struct Gen<'a> {
     rng: &'a mut Rng,
+    /// The types values may have: all of them, or those of up to 32 bits.
+    types: Vec<Ty>,
     /// Variables in scope and their types.
     vars: Vec<(String, Ty)>,
     next: usize,
@@ -53,7 +175,7 @@ struct Gen<'a> {
 
 impl Gen<'_> {
     fn any_ty(&mut self) -> Ty {
-        ALL[self.rng.below(ALL.len())]
+        self.types[self.rng.below(self.types.len())]
     }
 
     fn konst(&mut self) -> String {
@@ -165,9 +287,12 @@ impl Gen<'_> {
 }
 
 /// One function: `RET f<i>(T a, T b, T c, const uint8_t *p)`. Returns its source, its result type and its parameters.
-fn function(rng: &mut Rng, i: usize) -> (String, Ty, [Ty; 3]) {
-    let params = [PARAMS[rng.below(4)], PARAMS[rng.below(4)], PARAMS[rng.below(4)]];
-    let mut g = Gen { rng, vars: vec![("a".into(), params[0]), ("b".into(), params[1]), ("c".into(), params[2])], next: 0 };
+fn function(rng: &mut Rng, i: usize, bits: u32) -> (String, Ty, [Ty; 3]) {
+    let fits = |from: &[Ty]| from.iter().copied().filter(|t| t.bits <= bits).collect::<Vec<Ty>>();
+    let wide = fits(&PARAMS);
+    let params = [wide[rng.below(wide.len())], wide[rng.below(wide.len())], wide[rng.below(wide.len())]];
+    let mut g =
+        Gen { rng, types: fits(&ALL), vars: vec![("a".into(), params[0]), ("b".into(), params[1]), ("c".into(), params[2])], next: 0 };
     let ret = g.any_ty();
     let mut src = format!(
         "__attribute__((noinline, noclone)) {} f{i}({} a, {} b, {} c, const uint8_t *p) {{\n",
@@ -196,12 +321,27 @@ fn cases(rng: &mut Rng, n: usize) -> Vec<[u64; 3]> {
         .collect()
 }
 
-/// The register content of a scalar argument: 32-bit values are zero-extended, as `mov edi, imm32` leaves them.
+/// The value of a scalar argument.
 fn arg(v: u64, t: Ty) -> u64 {
     if t.bits == 32 {
         v & 0xffff_ffff
     } else {
         v
+    }
+}
+
+/// The register content of a scalar argument: a 32-bit value is extended as the caller leaves it (on x86-64 with zeros,
+/// by `mov edi, imm32`).
+fn in_register(v: u64, t: Ty, target: &Target) -> u64 {
+    let sign = match target.extend {
+        Extend::Zero => false,
+        Extend::Sign => true,
+        Extend::Typed => t.name.starts_with("int"),
+    };
+    if t.bits == 32 && target.bits == 64 && sign {
+        v as u32 as i32 as i64 as u64
+    } else {
+        arg(v, t)
     }
 }
 
@@ -225,7 +365,7 @@ struct Program {
     cases: Vec<[u64; 3]>,
 }
 
-fn program(seed: u64, n: usize) -> Program {
+fn program(seed: u64, n: usize, bits: u32) -> Program {
     // a small seed (1, 2, 3, …) makes xorshift start with nearly the same numbers: mix it first
     let mut rng = Rng((seed ^ 0x9e37_79b9_7f4a_7c15).wrapping_mul(0xbf58_476d_1ce4_e5b9) | 1);
     for _ in 0..8 {
@@ -234,7 +374,7 @@ fn program(seed: u64, n: usize) -> Program {
     let mut source = String::from("#include <stdint.h>\n#include <stdio.h>\n\n");
     let (mut rets, mut params) = (Vec::new(), Vec::new());
     for i in 0..n {
-        let (src, ret, p) = function(&mut rng, i);
+        let (src, ret, p) = function(&mut rng, i, bits);
         source.push_str(&src);
         rets.push(ret);
         params.push(p);
@@ -284,34 +424,24 @@ fn tool(prefix: &str, args: &[&str]) -> Result<std::process::Output, String> {
 }
 
 /// Compiles the program, runs it, and returns the ELF and what it printed.
-fn build_and_run(prefix: &str, p: &Program, opt: &str) -> Result<(Vec<u8>, Vec<u64>), String> {
+fn build_and_run(prefix: &str, target: &Target, p: &Program, opt: &str) -> Result<(Vec<u8>, Vec<u64>), String> {
     static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let id = format!("paranoia-gcc-{}-{}", std::process::id(), COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
     let dir = std::env::temp_dir();
     let (c, elf) = (dir.join(format!("{id}.c")), dir.join(format!("{id}.elf")));
     std::fs::write(&c, &p.source).map_err(|e| e.to_string())?;
     let result = (|| {
-        let cc = tool(
-            prefix,
-            &[
-                "gcc",
-                "-std=gnu11",
-                opt,
-                "-fwrapv",
-                "-fno-tree-vectorize",
-                "-fno-unroll-loops",
-                "-fno-pie",
-                "-no-pie",
-                "-w",
-                "-o",
-                &linux_path(&elf),
-                &linux_path(&c),
-            ],
-        )?;
+        let (out_path, in_path) = (linux_path(&elf), linux_path(&c));
+        let mut args = vec![target.gcc, "-std=gnu11", opt, "-fwrapv", "-fno-tree-vectorize", "-fno-unroll-loops"];
+        args.extend(target.flags);
+        args.extend(["-w", "-o", &out_path, &in_path]);
+        let cc = tool(prefix, &args)?;
         if !cc.status.success() {
             return Err(format!("gcc failed: {}", String::from_utf8_lossy(&cc.stderr).chars().take(600).collect::<String>()));
         }
-        let out = tool(prefix, &[&linux_path(&elf)])?;
+        let mut run = target.qemu.to_vec();
+        run.push(&out_path);
+        let out = tool(prefix, &run)?;
         if !out.status.success() {
             return Err(format!("the program failed: {}", out.status));
         }
@@ -337,7 +467,7 @@ enum Outcome {
     Skipped { why: String, lines: Vec<String> },
 }
 
-fn compare(p: &Program, image: Vec<u8>, expect: &[u64], ssa_view: bool) -> Vec<Outcome> {
+fn compare(target: &Target, p: &Program, image: Vec<u8>, expect: &[u64], ssa_view: bool) -> Vec<Outcome> {
     let mut bin = crate::Binary::load("prog.elf", image).expect("load");
     bin.analyze();
     let by_name: BTreeMap<String, u64> = bin.functions().into_iter().map(|f| (f.name, f.address)).collect();
@@ -362,13 +492,21 @@ fn compare(p: &Program, image: Vec<u8>, expect: &[u64], ssa_view: bool) -> Vec<O
         };
         let mask = if p.rets[i].bits == 64 { u64::MAX } else { (1u64 << p.rets[i].bits) - 1 };
         let mut mem = Memory::new(BUF, 0x1000);
+        mem.big = target.big;
         for k in 0..64 {
             mem.write(BUF + k as u64, 1, u64::from(pattern(k))).expect("preload");
+        }
+        // `return a;` compiles to a lone return instruction, as an empty function does: there is nothing to tell them apart.
+        let first = |k: usize| in_register(p.cases[k][0], p.params[i][0], target) & mask;
+        if prog.returns_nothing() && (0..p.cases.len()).all(|k| expect[i * p.cases.len() + k] == first(k)) {
+            out.push(Outcome::Skipped { why: "returns its first argument, which looks like returning nothing".into(), lines });
+            continue;
         }
         let mut outcome = Outcome::Agree;
         for (ci, c) in p.cases.iter().enumerate() {
             let want = expect[i * p.cases.len() + ci];
-            let args = [arg(c[0], p.params[i][0]), arg(c[1], p.params[i][1]), arg(c[2], p.params[i][2]), BUF];
+            let value = |k: usize| in_register(c[k], p.params[i][k], target);
+            let args = [value(0), value(1), value(2), BUF];
             match run(&prog, &args, &mut mem) {
                 // narrow results: the register's upper bits are not part of the C result
                 Ok(Some(v)) => {
@@ -400,15 +538,16 @@ fn compare(p: &Program, image: Vec<u8>, expect: &[u64], ssa_view: bool) -> Vec<O
 
 #[test]
 fn generated_c_is_deterministic_and_has_what_it_should() {
-    let (a, b) = (program(7, 12), program(7, 12));
+    let (a, b) = (program(7, 12, 64), program(7, 12, 64));
     assert_eq!(a.source, b.source);
-    assert_ne!(a.source, program(8, 12).source);
+    assert_ne!(a.source, program(8, 12, 64).source);
     for needle in ["f11(", "printf", "for (unsigned k", "if (", " / ((", "p["] {
         assert!(a.source.contains(needle), "no {needle} in the generated C");
     }
     assert_eq!(a.rets.len(), 12);
     assert_eq!(a.cases.len(), 8);
-    assert_eq!(arg(0xffff_ffff_ffff_ffff, PARAMS[0]), 0xffff_ffff, "a 32-bit argument is zero-extended");
+    assert_eq!(in_register(u64::MAX, PARAMS[0], &TARGETS[0]), 0xffff_ffff, "a 32-bit argument is zero-extended");
+    assert!(!program(7, 40, 32).source.contains("int64_t"), "no 64-bit values on a 32-bit CPU");
 }
 
 #[test]
@@ -421,11 +560,12 @@ fn compiled_c_pseudocode_matches_the_processor() {
     let seed: u64 = std::env::var("PARANOIA_GCC_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(0x5eed_0c0d_e000_0001);
     let ssa_view = std::env::var("PARANOIA_GCC_VIEW").map_or(true, |v| v != "c");
     let strict = std::env::var_os("PARANOIA_GCC_STRICT").is_some();
-    let p = program(seed, n);
+    let target = chosen_target();
+    let p = program(seed, n, target.bits);
     let (mut agree, mut wrong, mut skipped) = (0usize, 0usize, 0usize);
     for opt in ["-O1", "-O2", "-Os"] {
-        let (image, expect) = build_and_run(&prefix, &p, opt).unwrap_or_else(|e| panic!("{opt}: {e}"));
-        let results = compare(&p, image, &expect, ssa_view);
+        let (image, expect) = build_and_run(&prefix, target, &p, opt).unwrap_or_else(|e| panic!("{opt}: {e}"));
+        let results = compare(target, &p, image, &expect, ssa_view);
         let (mut a, mut w, mut s) = (0usize, 0usize, 0usize);
         let mut reasons: BTreeMap<String, usize> = BTreeMap::new();
         let mut shown = 0;
@@ -457,7 +597,8 @@ fn compiled_c_pseudocode_matches_the_processor() {
             }
         }
         eprintln!(
-            "gcc {opt} vs {}: {n} functions, {} cases each: {a} agree, {w} differ, {s} not comparable",
+            "{} gcc {opt} vs {}: {n} functions, {} cases each: {a} agree, {w} differ, {s} not comparable",
+            target.name,
             if ssa_view { "C·SSA" } else { "C" },
             p.cases.len()
         );

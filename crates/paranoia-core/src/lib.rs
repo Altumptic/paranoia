@@ -20,9 +20,10 @@
 mod analysis;
 pub mod api;
 pub mod archguess;
+mod arm;
 mod asm_x86;
 #[cfg(test)]
-mod compiled_diff_x86;
+mod compiled_diff;
 mod demangle;
 pub mod disasm;
 mod discover;
