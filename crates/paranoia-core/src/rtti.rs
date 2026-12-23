@@ -314,7 +314,9 @@ impl Binary {
         let mut infos: BTreeMap<u64, String> = BTreeMap::new();
         for &s in &slots {
             let Some(name_at) = self.read_ptr(s + ptr) else { continue };
-            if name_at == 0 || self.is_executable(name_at) {
+            // (not "outside code": AArch64 and other linkers put `.rodata`, and so the names, in the
+            // executable segment; the name's own form below is the test)
+            if name_at == 0 {
                 continue;
             }
             let Some(bytes) = self.bytes_at(name_at) else { continue };
