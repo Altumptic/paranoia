@@ -40,6 +40,44 @@ jobs:
         env:
           PARANOIA_FUZZ_ITERS: "500"
 
+  # Coverage-guided fuzzing (libFuzzer through cargo-fuzz) of every parser that reads an untrusted
+  # file: PE/ELF/Mach-O with analysis and decompilation, firmware images, and the PDB, FLIRT, SVD and
+  # C-type side files. A short run per push catches regressions; longer runs are by hand
+  # (docs/FUZZING.md). A crash or a 10-second input fails the job and is kept as an artifact.
+  fuzz:
+    name: Fuzz (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [load, raw, sidecar]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-10-16
+        with:
+          toolchain: nightly-2026-12-21
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: fuzz
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked --version 0.13.2
+      - name: Seeds
+        run: node fuzz/seeds.mjs fuzz/corpus
+      - name: Fuzz
+        run: |
+          cd fuzz
+          mkdir -p artifacts
+          cargo fuzz run -O -s none "${{ matrix.target }}" "corpus/${{ matrix.target }}" -- \
+            -max_total_time=180 -timeout=10 -rss_limit_mb=3072 -max_len=131072 \
+            -artifact_prefix=artifacts/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: fuzz/artifacts/
+
   # The Thumb-2 and AArch64 pseudocode is run, as text, against QEMU: random functions of the supported
   # instructions are executed on the machine and as the generated C, and every result must agree
   # (docs/VERIFICATION.md). Seeds are fixed so a failure reproduces.
