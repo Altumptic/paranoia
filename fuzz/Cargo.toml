@@ -1,0 +1,44 @@
+# Coverage-guided fuzzing of the parsers that read untrusted files. Not a workspace member:
+# it needs a nightly toolchain and cargo-fuzz. See docs/FUZZING.md.
+[package]
+name = "paranoia-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+license = "Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+paranoia-core = { path = "../crates/paranoia-core" }
+
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = 1
+
+# One target per kind of untrusted input. Each keeps its work bounded so a slow input is a
+# finding (libFuzzer -timeout), not noise.
+[[bin]]
+name = "load"
+path = "fuzz_targets/load.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "raw"
+path = "fuzz_targets/raw.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sidecar"
+path = "fuzz_targets/sidecar.rs"
+test = false
+doc = false
+bench = false

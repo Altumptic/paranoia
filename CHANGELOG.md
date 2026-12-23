@@ -4,6 +4,19 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+### Security
+- Six defects in the handling of malformed or hostile input, found by coverage-guided fuzzing and fixed, each with a regression test ([docs/FUZZING.md](docs/FUZZING.md)): an engine abort (stack overflow) in the C·SSA view of a long instruction chain; a panic on a `.pat` file with non-ASCII bytes; a panic on C declarations with a no-break space; minutes of work on a Thumb image with a long run of zeros (SSA view: 158 s, now 0.16 s), on corrupt ELF files with very large functions (pseudocode: 200 s, now 3 s) and on a universal Mach-O header with a corrupt architecture count (refused at once).
+
+### Added
+- C++ classes from MSVC run-time type information in PE files (x86 and x64), stripped ones included: class names, base classes and virtual tables; every virtual function becomes a function and, without a better name, is named after its class (`Widget::vfunc_2`). Itanium classes (GCC, Clang) come from `vtable for` symbols or, in stripped programs, from `type_info` objects read through the relative relocations of position-independent x86-64 and AArch64 files; Ubuntu's stripped `gdb` gives 374 classes. `paranoia classes` lists them. Checked in CI against the PDB and the symbols of a test program built three ways ([docs/CPP.md](docs/CPP.md)).
+- Coverage-guided fuzzing with cargo-fuzz: targets for executables (`load`), firmware images (`raw`) and the files loaded next to a binary (`sidecar`: PDB, FLIRT, `.pat`, SVD, C types), a seed generator, and a CI job that runs each target for three minutes per push ([docs/FUZZING.md](docs/FUZZING.md)).
+
+### Changed
+- Decompilation of large functions is faster: GNU `ls` goes from 11.4 s to 4.5 s for all three views of every function; the text is byte-identical on 19 000 functions from nine binaries.
+
+### Fixed
+- The analysis-options test no longer fails when the test binary holds more strings than the list keeps.
+
 ## 0.12.0 — 2026-12-23
 
 ### Added

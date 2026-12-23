@@ -1284,6 +1284,10 @@ fn analysis_options_apply_and_revert() {
     });
     let mut bin = paranoia_core::Binary::load(&exe.0, exe.1).expect("load");
     let full = bin.analyze();
+    // The test binary can hold more strings than the list keeps (a large debug build does), so
+    // compare what is listed, not how many: the default lists short strings, the narrow one none.
+    let short = bin.strings().iter().filter(|s| s.value.chars().count() < 12).count();
+    assert!(short > 0, "no string shorter than 12 characters among {}", full.strings);
     let mut options = bin.analysis_options();
     options.gap_scan = false;
     options.min_string_length = 24;
@@ -1329,4 +1333,35 @@ fn triage_on_notepad() {
     assert!(rep.functions.total > 100);
     assert_eq!(rep.toolchain.language, "C/C++");
     assert_eq!(rep.packer.level, "clean");
+}
+
+/// A long run of one instruction (64 KiB of zeros in a Thumb image is 32 768 `movs r0, r0`)
+/// becomes one huge block. Dead-code removal used to take one pass per instruction of the chain,
+/// minutes in a release build; found by `fuzz/` (the `raw` target).
+#[test]
+fn long_straight_line_function_stays_fast() {
+    // A Cortex-M vector table whose reset handler at 0x0800_0010 is 64 KiB of zeros and `bx lr`.
+    let mut image: Vec<u8> = [0x2000_1000u32, 0x0800_0011, 0x0800_0011, 0x0800_0011].iter().flat_map(|w| w.to_le_bytes()).collect();
+    image.extend(std::iter::repeat_n(0, 0x1_0000));
+    image.extend([0x70, 0x47]);
+    let opts = paranoia_core::firmware::RawOptions::for_arch("thumb", 0x0800_0000).unwrap();
+    let mut bin = paranoia_core::Binary::load_raw("zeros.bin", image, &opts).unwrap();
+    bin.analyze();
+    let started = std::time::Instant::now();
+    let ssa = bin.ssa(0x0800_0010).expect("SSA of the reset handler");
+    assert!(ssa.lines.len() > 30_000, "only {} lines", ssa.lines.len());
+    let _ = bin.pseudocode_from_ssa(0x0800_0010).expect("C·SSA of the reset handler");
+    // Linear now: well under a second in a release build, a few seconds in a debug build.
+    assert!(started.elapsed() < std::time::Duration::from_secs(60), "{:?}", started.elapsed());
+}
+
+/// A universal (fat) Mach-O header whose architecture count is corrupt (0xcffaedfe, four billion)
+/// made loading iterate over billions of entries before failing; found by `fuzz/` (`load`).
+#[test]
+fn fat_macho_with_a_huge_count_fails_fast() {
+    let mut bytes = vec![0xca, 0xfe, 0xba, 0xbe, 0xcf, 0xfa, 0xed, 0xfe];
+    bytes.resize(4096, 0);
+    let started = std::time::Instant::now();
+    assert!(paranoia_core::Binary::load("fat", bytes).is_err());
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
 }

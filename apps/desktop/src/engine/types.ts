@@ -182,7 +182,7 @@ export interface Edge {
   kind: EdgeKind;
 }
 
-export type FunctionSource = "entry" | "export" | "symbol" | "exceptiontable" | "call" | "scan" | "user";
+export type FunctionSource = "entry" | "export" | "symbol" | "exceptiontable" | "call" | "scan" | "user" | "vtable";
 
 export interface FunctionSummary {
   address: number;

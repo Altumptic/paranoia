@@ -231,7 +231,7 @@ fn priority(s: FunctionSource) -> u8 {
         FunctionSource::Export => 2,
         FunctionSource::Symbol => 3,
         FunctionSource::ExceptionTable => 4,
-        FunctionSource::Call => 5,
+        FunctionSource::Call | FunctionSource::VTable => 5,
         FunctionSource::Scan => 6,
     }
 }

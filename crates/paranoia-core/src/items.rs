@@ -128,7 +128,7 @@ fn quote(s: &str) -> String {
 }
 
 impl Binary {
-    fn ptr_size(&self) -> u64 {
+    pub(crate) fn ptr_size(&self) -> u64 {
         if self.info.bits == 64 {
             8
         } else {

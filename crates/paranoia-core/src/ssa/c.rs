@@ -1032,6 +1032,21 @@ impl SsaFunction {
 
         // Single-use values written in place: same block, read after, nothing in between that could
         // change what the expression reads (a store or a call, for loads).
+        //
+        // How deep each written-in-place value nests. A chain longer than MAX_INLINE_DEPTH gets a
+        // variable instead: the C stays readable, and the walks over inlined expressions stay
+        // shallow (a chain of 32 768 copies overflowed the stack).
+        const MAX_INLINE_DEPTH: u32 = 32;
+        fn inline_depth(e: &Expr, depths: &HashMap<(Var, u32), u32>) -> u32 {
+            match e {
+                Expr::Use(v, n) => depths.get(&(*v, *n)).copied().unwrap_or(0),
+                Expr::Bin(_, a, b) => 1 + inline_depth(a, depths).max(inline_depth(b, depths)),
+                Expr::Un(_, a) | Expr::Load(_, a) => 1 + inline_depth(a, depths),
+                Expr::Select(s) => 1 + [&s.a, &s.b, &s.then, &s.otherwise].into_iter().map(|x| inline_depth(x, depths)).max().unwrap_or(0),
+                Expr::Const(_) | Expr::Opaque(_) => 0,
+            }
+        }
+        let mut depths: HashMap<(Var, u32), u32> = HashMap::new();
         for b in &f.blocks {
             for (i, s) in b.stmts.iter().enumerate() {
                 let Kind::Assign { def, ver, expr, .. } = &s.kind else { continue };
@@ -1041,6 +1056,10 @@ impl SsaFunction {
                 if dsu.find((*def, *ver)) != (*def, *ver)
                     || f.blocks.iter().any(|bb| bb.phis.iter().any(|p| p.var == *def && dsu.find((p.var, p.ver)) == (*def, *ver)))
                 {
+                    continue;
+                }
+                let depth = 1 + inline_depth(expr, &depths);
+                if depth > MAX_INLINE_DEPTH {
                     continue;
                 }
                 let Some(j) =
@@ -1098,6 +1117,7 @@ impl SsaFunction {
                 // only when used by the flags statement right before the branch.
                 if !clobbered {
                     g.inline.insert((*def, *ver), expr.clone());
+                    depths.insert((*def, *ver), depth);
                 }
             }
         }
@@ -1760,6 +1780,26 @@ fn is_label(l: &PseudoLine) -> bool {
     crate::pseudo_opt::is_label(l)
 }
 
+/// How many `goto`s name each label. The structuring passes ask "does anything outside this range
+/// jump to these labels"; counting once per pass and subtracting the range's own jumps keeps that
+/// linear in the range instead of rescanning the whole function for every candidate.
+fn goto_counts(lines: &[PseudoLine]) -> HashMap<String, usize> {
+    let mut counts = HashMap::new();
+    for t in lines.iter().filter_map(goto_target) {
+        *counts.entry(t.to_string()).or_default() += 1;
+    }
+    counts
+}
+
+/// Some label in `names` is the target of a `goto` outside `inside` (`totals` counts the whole function).
+fn jumped_to_from_outside<S: AsRef<str>>(totals: &HashMap<String, usize>, inside: &[PseudoLine], names: &[S]) -> bool {
+    if names.is_empty() {
+        return false;
+    }
+    let local = goto_counts(inside);
+    names.iter().any(|n| totals.get(n.as_ref()).copied().unwrap_or(0) > local.get(n.as_ref()).copied().unwrap_or(0))
+}
+
 /// `if (C) goto L; S…; L:` with no jump into `S` from outside → `if (!C) { S… } L:`.
 fn structure_ifs(lines: &mut Vec<PseudoLine>) {
     let mut changed = true;
@@ -1767,6 +1807,7 @@ fn structure_ifs(lines: &mut Vec<PseudoLine>) {
     while changed && guard < 10_000 {
         changed = false;
         guard += 1;
+        let totals = goto_counts(lines);
         for i in 0..lines.len() {
             let l = &lines[i];
             let is_if_goto = l.tokens.first().is_some_and(|t| t.k == TokenKind::Keyword && t.t == "if") && goto_target(l).is_some();
@@ -1794,13 +1835,7 @@ fn structure_ifs(lines: &mut Vec<PseudoLine>) {
             }
             // No label inside S may be reached from outside S.
             let inner: Vec<String> = lines[i + 1..j].iter().filter(|x| is_label(x)).map(|x| x.tokens[0].t.clone()).collect();
-            let outside_jumps = lines
-                .iter()
-                .enumerate()
-                .filter(|(k, _)| *k <= i || *k >= j)
-                .filter_map(|(_, x)| goto_target(x))
-                .any(|t| inner.iter().any(|n| n == t));
-            if outside_jumps {
+            if jumped_to_from_outside(&totals, &lines[i + 1..j], &inner) {
                 continue;
             }
             // Build `if (!C) {`.
@@ -1849,6 +1884,7 @@ fn structure_else(lines: &mut Vec<PseudoLine>) {
     let mut guard = 0;
     'again: while guard < 10_000 {
         guard += 1;
+        let totals = goto_counts(lines);
         for i in 1..lines.len() {
             if !is_close(&lines[i]) {
                 continue;
@@ -1882,14 +1918,12 @@ fn structure_else(lines: &mut Vec<PseudoLine>) {
                 continue;
             }
             // The labels in front of the else part go away, so nothing may jump to them from anywhere.
-            if lines.iter().filter_map(goto_target).any(|t| skipped.iter().any(|s| s == t)) {
+            if skipped.iter().any(|s| totals.contains_key(s)) {
                 continue;
             }
             // Nothing outside the else part may jump into it.
             let inner: Vec<&str> = lines[j..e].iter().filter(|x| is_label(x)).map(|x| x.tokens[0].t.as_str()).collect();
-            let jumped_into =
-                lines.iter().enumerate().filter(|(k, _)| *k < j || *k >= e).filter_map(|(_, x)| goto_target(x)).any(|t| inner.contains(&t));
-            if jumped_into {
+            if jumped_to_from_outside(&totals, &lines[j..e], &inner) {
                 continue;
             }
             // Rewrite: drop the goto, `}` becomes `} else {`, the else part is indented, a `}` closes it.
@@ -1914,6 +1948,7 @@ fn structure_do_while(lines: &mut [PseudoLine]) {
     while changed && guard < 10_000 {
         changed = false;
         guard += 1;
+        let totals = goto_counts(lines);
         for h in 0..lines.len() {
             if !is_label(&lines[h]) {
                 continue;
@@ -1935,14 +1970,9 @@ fn structure_do_while(lines: &mut [PseudoLine]) {
             }
             let Some(b) = back else { continue };
             // Only the back edge may target the head, and nothing outside may jump into the body.
-            let others = lines.iter().enumerate().filter(|(k, _)| *k != b).filter_map(|(_, x)| goto_target(x)).any(|t| t == head);
+            let others = totals.get(&head).copied().unwrap_or(0) > 1;
             let inner: Vec<String> = lines[h + 1..b].iter().filter(|x| is_label(x)).map(|x| x.tokens[0].t.clone()).collect();
-            let into = lines
-                .iter()
-                .enumerate()
-                .filter(|(k, _)| *k < h || *k > b)
-                .filter_map(|(_, x)| goto_target(x))
-                .any(|t| inner.iter().any(|n| n == t));
+            let into = jumped_to_from_outside(&totals, &lines[h..=b], &inner);
             if others || into {
                 continue;
             }

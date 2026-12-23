@@ -285,6 +285,8 @@ pub enum FunctionSource {
     /// Found by scanning uncovered code for a prologue or a relocation target.
     Scan,
     User,
+    /// A slot of a C++ virtual table (see `rtti`).
+    VTable,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

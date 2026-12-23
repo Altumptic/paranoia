@@ -79,6 +79,9 @@ enum Cmd {
     Imports { file: PathBuf },
     /// Exported symbols.
     Exports { file: PathBuf },
+    /// C++ classes: names, base classes and virtual tables from MSVC RTTI (also in stripped PE
+    /// files), or from Itanium `vtable for` symbols where they exist
+    Classes { file: PathBuf },
     /// Printable strings.
     Strings {
         file: PathBuf,
@@ -512,6 +515,25 @@ fn main() -> Result<()> {
                 let fwd = e.forward.as_deref().map(|f| format!(" -> {f}")).unwrap_or_default();
                 println!("{:#018x}  {}{}", e.address, e.name, fwd);
             }
+        }
+        Cmd::Classes { file } => {
+            let mut bin = open(&file)?;
+            bin.analyze();
+            let v = bin.classes();
+            if cli.json {
+                return print_json(&v);
+            }
+            for c in v {
+                let bases = if c.bases.is_empty() { String::new() } else { format!(" : {}", c.bases.join(", ")) };
+                println!("{}{}", c.name, bases);
+                for t in &c.vtables {
+                    println!("  vftable {:#018x}  +{:<4} {} slots", t.address, t.offset, t.methods.len());
+                    for (i, m) in t.methods.iter().enumerate() {
+                        println!("    [{i:>2}] {:#018x}  {}", m, bin.name_at(*m).unwrap_or_default());
+                    }
+                }
+            }
+            eprintln!("\n{} classes", v.len());
         }
         Cmd::Strings { file, referenced } => {
             let mut bin = open(&file)?;

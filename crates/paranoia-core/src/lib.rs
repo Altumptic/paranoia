@@ -55,6 +55,7 @@ mod qemu_diff;
 #[cfg(test)]
 mod qemu_diff_a64;
 mod riscv;
+mod rtti;
 mod sigs;
 mod ssa;
 pub use sigs::SigReport;
@@ -79,6 +80,7 @@ pub use model::*;
 pub use nav::{CallGraph, CallNode, InsnPatch, NameEntry};
 pub use pdbsym::PdbReport;
 pub use pseudo::{PseudoLine, Pseudocode};
+pub use rtti::{CppClass, VTable};
 pub use tools::{parse_pattern, Callee, Hit, SearchKind};
 pub use triage::{CapabilityCluster, CapabilityMatch, FunctionBreakdown, PackerVerdict, TriageFunction, TriageReport, TriageString};
 pub use types::{EnumDef, Field, StructDef, TypeLibrary, TypeSource};
@@ -217,6 +219,12 @@ pub struct Binary {
     svd_ranges: Vec<(u64, u64, String)>,
     /// Built-in signature matches (recomputed by every analysis).
     lib_names: HashMap<u64, String>,
+    /// C++ classes from RTTI or symbols, and the names they give tables and virtual functions
+    /// (recomputed by every analysis; see `rtti`).
+    classes: Vec<CppClass>,
+    class_names: HashMap<u64, String>,
+    /// Pointer slots the dynamic loader fills (`R_*_RELATIVE`), for reading tables of a PIE.
+    relocated: HashMap<u64, u64>,
     /// Annotation snapshots for undo / redo.
     undo_stack: Vec<Annotations>,
     redo_stack: Vec<Annotations>,
@@ -275,6 +283,7 @@ impl Binary {
         }
         let arm_modes: BTreeMap<u64, bool> = loaded.arm_modes.iter().copied().collect();
         let code_pointers = std::mem::take(&mut loaded.pointers);
+        let relocated: HashMap<u64, u64> = std::mem::take(&mut loaded.relocated).into_iter().collect();
         let slice = loaded.slice.unwrap_or((0, bytes.len()));
         let data = &bytes[slice.0..slice.0 + slice.1];
 
@@ -438,6 +447,9 @@ impl Binary {
             builtin_regions: Vec::new(),
             svd_ranges: Vec::new(),
             lib_names: HashMap::new(),
+            classes: Vec::new(),
+            class_names: HashMap::new(),
+            relocated,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             options: AnalysisOptions::default(),
@@ -528,6 +540,17 @@ impl Binary {
         if self.analysis.is_none() {
             let skip = self.annotations.undefined.clone();
             let mut seeds: Vec<Seed> = self.seeds.iter().filter(|s| !skip.contains(&s.address)).copied().collect();
+            // C++ classes come from data alone; their virtual functions are functions even when
+            // nothing calls them directly.
+            self.build_classes();
+            let known: HashSet<u64> = seeds.iter().map(|s| s.address).collect();
+            let virtuals: BTreeSet<u64> =
+                self.classes.iter().flat_map(|c| c.vtables.iter().flat_map(|t| t.methods.iter().copied())).collect();
+            seeds.extend(virtuals.into_iter().filter(|a| !known.contains(a) && !skip.contains(a)).map(|address| Seed {
+                address,
+                source: FunctionSource::VTable,
+                end: None,
+            }));
             seeds.extend(self.annotations.functions.iter().filter(|a| self.is_executable(**a)).map(|&address| Seed {
                 address,
                 source: FunctionSource::User,
@@ -698,6 +721,7 @@ impl Binary {
             m.extend(a.xrefs.keys().copied());
         }
         m.extend(self.static_names.keys().copied());
+        m.extend(self.class_names.keys().copied());
         m.extend(self.import_slots.keys().copied());
         m.extend(self.string_by_va.keys().copied());
         self.marks = m;
@@ -717,6 +741,9 @@ impl Binary {
         if let Some(imp) = f.thunk_slot.and_then(|s| self.import_slots.get(&s)) {
             let n = &self.info.imports[*imp].name;
             return format!("j_{}", demangle::demangle(n).unwrap_or_else(|| n.clone()));
+        }
+        if let Some(n) = self.class_names.get(&f.address) {
+            return n.clone();
         }
         if f.address == self.info.entry {
             return "start".into();
@@ -759,7 +786,7 @@ impl Binary {
                 return Some(self.function_name(&a.functions[i]));
             }
         }
-        if let Some(n) = self.static_names.get(&va) {
+        if let Some(n) = self.static_names.get(&va).or_else(|| self.class_names.get(&va)) {
             return Some(n.clone());
         }
         if let Some(&i) = self.import_slots.get(&va) {
@@ -796,6 +823,7 @@ impl Binary {
             if is_data
                 || a.is_some_and(|a| a.by_start.contains_key(&va) || a.block_index.contains_key(&va))
                 || self.static_names.contains_key(&va)
+                || self.class_names.contains_key(&va)
                 || self.annotations.names.contains_key(&va)
             {
                 ins.label = self.name_at(va);
