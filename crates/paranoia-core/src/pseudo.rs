@@ -285,6 +285,35 @@ struct Ctx<'a> {
     pushes: Vec<Expr>,
     /// Callee-saved register spills in the prologue and their reloads before `ret`.
     skip: BTreeSet<u64>,
+    /// Block positions and predecessors, built once per function so the structuring below asks
+    /// "who jumps here" without rescanning every block (it was quadratic in the block count).
+    cfg: std::rc::Rc<BlockIndex>,
+}
+
+/// Position of each block in address order, and the edges into each block:
+/// (source, kind, the source ends with a conditional branch).
+#[derive(Default)]
+struct BlockIndex {
+    pos: HashMap<u64, usize>,
+    preds: HashMap<u64, Vec<(u64, crate::model::EdgeKind, bool)>>,
+}
+
+impl BlockIndex {
+    fn new(blocks: &BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)>, order: &[u64]) -> Self {
+        let pos = order.iter().enumerate().map(|(i, a)| (*a, i)).collect();
+        let mut preds: HashMap<u64, Vec<(u64, crate::model::EdgeKind, bool)>> = HashMap::new();
+        for (a, (insns, succs)) in blocks {
+            let conditional = insns.last().is_some_and(|l| l.condition_code() != ConditionCode::None);
+            for e in succs {
+                preds.entry(e.to).or_default().push((*a, e.kind, conditional));
+            }
+        }
+        BlockIndex { pos, preds }
+    }
+
+    fn inside(&self, a: u64, from: usize, to: usize) -> bool {
+        self.pos.get(&a).is_some_and(|&p| p >= from && p < to)
+    }
 }
 
 impl Ctx<'_> {
@@ -1019,7 +1048,17 @@ impl Binary {
         }
 
         let skip = save_restore_noise(&blocks, f_addr);
-        let mut ctx = Ctx { bin: self, bits, frame_reg, frame_shift, labels, written: Vec::new(), pushes: Vec::new(), skip };
+        let mut ctx = Ctx {
+            bin: self,
+            bits,
+            frame_reg,
+            frame_shift,
+            labels,
+            written: Vec::new(),
+            pushes: Vec::new(),
+            skip,
+            cfg: std::rc::Rc::new(BlockIndex::default()),
+        };
         let ret_ty = if all.iter().any(|i| i.mnemonic() == Mnemonic::Ret) && writes_rax_before_ret(&blocks) { "__int64" } else { "void" };
 
         let mut out: Vec<PseudoLine> = Vec::new();
@@ -1037,6 +1076,7 @@ impl Binary {
         out.push(PseudoLine { address: None, indent: 0, tokens: vec![Token { t: "{".into(), k: TokenKind::Punct }] });
 
         let order: Vec<u64> = blocks.keys().copied().collect();
+        ctx.cfg = std::rc::Rc::new(BlockIndex::new(&blocks, &order));
         let mut emitted = BTreeSet::new();
         emit_range(&mut ctx, &blocks, &order, 0, order.len(), 1, &mut out, &mut emitted);
         out.push(PseudoLine { address: None, indent: 0, tokens: vec![Token { t: "}".into(), k: TokenKind::Punct }] });
@@ -1332,7 +1372,8 @@ fn emit_range(
     out: &mut Vec<PseudoLine>,
     emitted: &mut BTreeSet<u64>,
 ) {
-    let pos: HashMap<u64, usize> = order.iter().enumerate().map(|(i, a)| (*a, i)).collect();
+    let cfg = ctx.cfg.clone();
+    let pos = &cfg.pos;
     let mut i = from;
     while i < to {
         let start = order[i];
@@ -1340,12 +1381,16 @@ fn emit_range(
         let (insns, succs) = &blocks[&start];
 
         // do { } while: a later block in range jumps back here and nothing outside jumps into the body.
-        let loop_end = (i..to).rev().find(|&j| {
-            blocks[&order[j]].1.iter().any(|e| e.to == start && e.kind == crate::model::EdgeKind::True)
-                && blocks[&order[j]].0.last().is_some_and(|l| l.condition_code() != ConditionCode::None)
-        });
-        if let Some(j) = loop_end.filter(|&j| j > i && single_entry(blocks, order, &pos, i, j + 1)) {
-            if ctx.labels.contains(&start) && has_outside_jump_to(blocks, order, i, j + 1, start) {
+        let loop_end = cfg
+            .preds
+            .get(&start)
+            .into_iter()
+            .flatten()
+            .filter(|(src, kind, conditional)| *kind == crate::model::EdgeKind::True && *conditional && cfg.inside(*src, i, to))
+            .filter_map(|(src, _, _)| pos.get(src).copied())
+            .max();
+        if let Some(j) = loop_end.filter(|&j| j > i && single_entry(&cfg, order, i, j + 1)) {
+            if ctx.labels.contains(&start) && has_outside_jump_to(&cfg, i, j + 1, start) {
                 label(out, start, indent);
             }
             out.push(PseudoLine {
@@ -1364,7 +1409,7 @@ fn emit_range(
             continue;
         }
 
-        if ctx.labels.contains(&start) && (i > from || has_outside_jump_to(blocks, order, from, to, start)) {
+        if ctx.labels.contains(&start) && (i > from || has_outside_jump_to(&cfg, from, to, start)) {
             label(out, start, indent);
         }
 
@@ -1374,18 +1419,14 @@ fn emit_range(
                 && matches!(l.op_kind(0), OpKind::NearBranch16 | OpKind::NearBranch32 | OpKind::NearBranch64)
         });
         let body_end = if is_jcc { insns.len() - 1 } else { insns.len() };
-        emit_insns(ctx, &insns[..body_end], indent, out, &pos, order, i);
+        emit_insns(ctx, &insns[..body_end], indent, out, pos, order, i);
 
         if is_jcc {
             let jcc = last.unwrap();
             let target = jcc.near_branch_target();
             // if (!cond) { fallthrough blocks } when the jump skips forward over a single-entry region.
             if let Some(&tj) = pos.get(&target) {
-                if tj > i + 1
-                    && tj <= to
-                    && single_entry(blocks, order, &pos, i + 1, tj)
-                    && !region_escapes(blocks, order, i + 1, tj, target)
-                {
+                if tj > i + 1 && tj <= to && single_entry(&cfg, order, i + 1, tj) && !region_escapes(blocks, order, i + 1, tj, target) {
                     let mut l = Line::default();
                     l.kw("if").p(" (").extend(condition(ctx, insns, negate(jcc.condition_code()))).p(") {");
                     out.push(PseudoLine { address: Some(jcc.ip()), indent, tokens: l.toks });
@@ -1443,7 +1484,8 @@ fn emit_range_tail_cond(
 ) {
     if to - from > 1 {
         // Inner blocks: guard against recursing into the same loop by emitting them as straight code.
-        let pos: HashMap<u64, usize> = order.iter().enumerate().map(|(i, a)| (*a, i)).collect();
+        let cfg = ctx.cfg.clone();
+        let pos = &cfg.pos;
         for k in from..to - 1 {
             let a = order[k];
             emitted.insert(a);
@@ -1451,7 +1493,7 @@ fn emit_range_tail_cond(
                 label(out, a, indent);
             }
             let (insns, _) = &blocks[&a];
-            emit_insns_with_branches(ctx, insns, indent, out, &pos, order, k);
+            emit_insns_with_branches(ctx, insns, indent, out, pos, order, k);
         }
     }
     let a = order[to - 1];
@@ -1460,8 +1502,8 @@ fn emit_range_tail_cond(
         label(out, a, indent);
     }
     let (insns, _) = &blocks[&a];
-    let pos: HashMap<u64, usize> = order.iter().enumerate().map(|(i, a)| (*a, i)).collect();
-    emit_insns(ctx, &insns[..insns.len().saturating_sub(1)], indent, out, &pos, order, to - 1);
+    let cfg = ctx.cfg.clone();
+    emit_insns(ctx, &insns[..insns.len().saturating_sub(1)], indent, out, &cfg.pos, order, to - 1);
 }
 
 fn emit_insns_with_branches(
@@ -1503,27 +1545,9 @@ fn label(out: &mut Vec<PseudoLine>, at: u64, indent: u8) {
     });
 }
 
-fn single_entry(
-    blocks: &BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)>,
-    order: &[u64],
-    pos: &HashMap<u64, usize>,
-    from: usize,
-    to: usize,
-) -> bool {
+fn single_entry(cfg: &BlockIndex, order: &[u64], from: usize, to: usize) -> bool {
     // No block outside [from, to) jumps into (from, to).
-    let inside: BTreeSet<u64> = order[from..to].iter().copied().collect();
-    for (a, (_, succs)) in blocks {
-        let p = pos[a];
-        if p >= from && p < to {
-            continue;
-        }
-        for e in succs {
-            if inside.contains(&e.to) && e.to != order[from] {
-                return false;
-            }
-        }
-    }
-    true
+    order[from + 1..to].iter().all(|b| cfg.preds.get(b).is_none_or(|ps| ps.iter().all(|(src, _, _)| cfg.inside(*src, from, to))))
 }
 
 fn region_escapes(blocks: &BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)>, order: &[u64], from: usize, to: usize, join: u64) -> bool {
@@ -1532,15 +1556,10 @@ fn region_escapes(blocks: &BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)>, o
     order[from..to].iter().any(|a| blocks[a].1.iter().any(|e| e.to < first && e.to != join))
 }
 
-fn has_outside_jump_to(
-    blocks: &BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)>,
-    order: &[u64],
-    from: usize,
-    to: usize,
-    target: u64,
-) -> bool {
-    let inside: BTreeSet<u64> = order[from..to].iter().copied().collect();
-    blocks.iter().any(|(a, (_, s))| !inside.contains(a) && s.iter().any(|e| e.to == target && e.kind != crate::model::EdgeKind::Fall))
+fn has_outside_jump_to(cfg: &BlockIndex, from: usize, to: usize, target: u64) -> bool {
+    cfg.preds
+        .get(&target)
+        .is_some_and(|ps| ps.iter().any(|(src, kind, _)| *kind != crate::model::EdgeKind::Fall && !cfg.inside(*src, from, to)))
 }
 
 fn args_expr(ctx: &Ctx<'_>) -> Expr {

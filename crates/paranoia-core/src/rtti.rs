@@ -61,11 +61,11 @@ impl Binary {
         let classes = match (self.info.format, self.info.arch) {
             (Format::Pe, Arch::X86 | Arch::X86_64) => self.msvc_classes(),
             _ => {
-                // Symbols where the binary has them, type_info objects for the rest (a program often
-                // keeps a few library vtable symbols and none of its own).
-                let mut all = self.itanium_classes_from_symbols();
+                // type_info objects first, with or without symbols: they give the bases and every
+                // table of a class. `vtable for` symbols add the classes built without RTTI.
+                let mut all = self.itanium_classes_from_type_info();
                 let known: std::collections::HashSet<String> = all.iter().map(|c| c.name.clone()).collect();
-                all.extend(self.itanium_classes_from_type_info().into_iter().filter(|c| !known.contains(&c.name)));
+                all.extend(self.itanium_classes_from_symbols().into_iter().filter(|c| !known.contains(&c.name)));
                 all
             }
         };
@@ -321,7 +321,9 @@ impl Binary {
         let mut infos: BTreeMap<u64, String> = BTreeMap::new();
         for &s in &slots {
             let Some(name_at) = self.read_ptr(s + ptr) else { continue };
-            if name_at == 0 || self.is_executable(name_at) {
+            // (not "outside code": AArch64 and other linkers put `.rodata`, and so the names, in the
+            // executable segment; the name's own form below is the test)
+            if name_at == 0 {
                 continue;
             }
             let Some(bytes) = self.bytes_at(name_at) else { continue };

@@ -1,0 +1,2603 @@
+{
+  "schema": "paranoia-bench/1",
+  "generatedAt": "2026-12-23T02:12:50.860Z",
+  "host": {
+    "platform": "linux",
+    "arch": "x64",
+    "release": "6.18.44-fc-v4990",
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "totalMemGiB": 15.7
+  },
+  "jobs": 2,
+  "maxFunctions": 300,
+  "runNotes": {
+    "sampling": "decompile metrics use the first 300 non-thunk functions per binary by address; discovery/naming use the full listing",
+    "jobs": "the adapter dumps behind this file were produced with --jobs 6 (paranoia) and --jobs 3 (ghidra); the final aggregation pass used --jobs 1 with cached dumps",
+    "timing": "wall/analysis times are indicative: machine shared with other work and several tool instances ran in parallel"
+  },
+  "versions": {
+    "paranoia": {
+      "version": "Terrako 0.11.0 (b60f4a939f55)",
+      "cli": "/home/claude/bench-tree/target/release/paranoia",
+      "cliSha256": "69a1d8ac0966adde9cd95031c5b34e2678b84df2af29057e79f1e187af34a79b",
+      "builtFrom": "git archive HEAD of the paranoia repository at benchmark time (see docs/BENCHMARK.md)"
+    },
+    "ghidra": {
+      "version": "ghidra_12.2_PUBLIC",
+      "home": "/home/claude/bench-tree/bench/.ghidra/ghidra_12.2_PUBLIC"
+    },
+    "java": {
+      "version": "25.0.5.1",
+      "home": null
+    },
+    "node": "v22.24.0",
+    "corpus": {
+      "go": "go version go1.27.5 linux/amd64",
+      "goRoot": "/usr/local/go1.27.5",
+      "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+      "rustSysroot": "/root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu",
+      "node": "v22.24.0"
+    }
+  },
+  "corpus": {
+    "manifestSchema": "paranoia-bench-corpus/1",
+    "corpusVersion": 1,
+    "binaries": 11,
+    "note": "SHA-256 per binary is in bench/corpus/manifest.json"
+  },
+  "aggregate": {
+    "all": {
+      "binaries": 22,
+      "functions": {
+        "nonThunk": 63228,
+        "sampled": 5347,
+        "decompiled": 5340,
+        "failed": 7,
+        "coveragePct": 99.87
+      },
+      "discovery": {
+        "gtEntries": 21168,
+        "gtFound": 20604,
+        "gtFoundPct": 97.34,
+        "gtNamed": 18389,
+        "gtNamedPct": 86.87
+      },
+      "calls": {
+        "expected": 5080,
+        "matched": 2932,
+        "missing": 2148,
+        "extra": 493,
+        "recallPct": 57.72,
+        "precisionPct": 85.61,
+        "f1Pct": 68.95
+      },
+      "output": {
+        "cLines": 591609,
+        "cChars": 19357546
+      },
+      "timing": {
+        "analysisMs": 1067160,
+        "decompileMs": 157121.988,
+        "wallMs": 1445025.1
+      }
+    },
+    "go": {
+      "binaries": 12,
+      "functions": {
+        "nonThunk": 60261,
+        "sampled": 3600,
+        "decompiled": 3600,
+        "failed": 0,
+        "coveragePct": 100
+      },
+      "discovery": {
+        "gtEntries": 18322,
+        "gtFound": 18322,
+        "gtFoundPct": 100,
+        "gtNamed": 17101,
+        "gtNamedPct": 93.34
+      },
+      "calls": {
+        "expected": 3332,
+        "matched": 2662,
+        "missing": 670,
+        "extra": 258,
+        "recallPct": 79.89,
+        "precisionPct": 91.16,
+        "f1Pct": 85.16
+      },
+      "output": {
+        "cLines": 322683,
+        "cChars": 10857006
+      },
+      "timing": {
+        "analysisMs": 956900,
+        "decompileMs": 93963.501,
+        "wallMs": 1211533.1
+      }
+    },
+    "tool:paranoia": {
+      "binaries": 11,
+      "functions": {
+        "nonThunk": 46333,
+        "sampled": 2816,
+        "decompiled": 2816,
+        "failed": 0,
+        "coveragePct": 100
+      },
+      "discovery": {
+        "gtEntries": 10584,
+        "gtFound": 10302,
+        "gtFoundPct": 97.34,
+        "gtNamed": 8964,
+        "gtNamedPct": 84.69
+      },
+      "calls": {
+        "expected": 1412,
+        "matched": 997,
+        "missing": 415,
+        "extra": 274,
+        "recallPct": 70.61,
+        "precisionPct": 78.44,
+        "f1Pct": 74.32
+      },
+      "output": {
+        "cLines": 348797,
+        "cChars": 10374546
+      },
+      "timing": {
+        "analysisMs": 2160,
+        "decompileMs": 16407.988,
+        "wallMs": 26781.5
+      }
+    },
+    "tool:paranoia:go": {
+      "binaries": 6,
+      "functions": {
+        "nonThunk": 44630,
+        "sampled": 1800,
+        "decompiled": 1800,
+        "failed": 0,
+        "coveragePct": 100
+      },
+      "discovery": {
+        "gtEntries": 9161,
+        "gtFound": 9161,
+        "gtFoundPct": 100,
+        "gtNamed": 8320,
+        "gtNamedPct": 90.82
+      },
+      "calls": {
+        "expected": 957,
+        "matched": 848,
+        "missing": 109,
+        "extra": 183,
+        "recallPct": 88.61,
+        "precisionPct": 82.25,
+        "f1Pct": 85.31
+      },
+      "output": {
+        "cLines": 166462,
+        "cChars": 4877438
+      },
+      "timing": {
+        "analysisMs": 1900,
+        "decompileMs": 9911.501,
+        "wallMs": 18144.7
+      }
+    },
+    "rust": {
+      "binaries": 4,
+      "functions": {
+        "nonThunk": 2420,
+        "sampled": 1200,
+        "decompiled": 1193,
+        "failed": 7,
+        "coveragePct": 99.42
+      },
+      "discovery": {
+        "gtEntries": 2834,
+        "gtFound": 2270,
+        "gtFoundPct": 80.1,
+        "gtNamed": 1276,
+        "gtNamedPct": 45.02
+      },
+      "calls": {
+        "expected": 1744,
+        "matched": 266,
+        "missing": 1478,
+        "extra": 235,
+        "recallPct": 15.25,
+        "precisionPct": 53.09,
+        "f1Pct": 23.7
+      },
+      "output": {
+        "cLines": 173358,
+        "cChars": 6053876
+      },
+      "timing": {
+        "analysisMs": 90165,
+        "decompileMs": 53556.769,
+        "wallMs": 175643.8
+      }
+    },
+    "tool:paranoia:rust": {
+      "binaries": 2,
+      "functions": {
+        "nonThunk": 1287,
+        "sampled": 600,
+        "decompiled": 600,
+        "failed": 0,
+        "coveragePct": 100
+      },
+      "discovery": {
+        "gtEntries": 1417,
+        "gtFound": 1135,
+        "gtFoundPct": 80.1,
+        "gtNamed": 638,
+        "gtNamedPct": 45.02
+      },
+      "calls": {
+        "expected": 453,
+        "matched": 147,
+        "missing": 306,
+        "extra": 91,
+        "recallPct": 32.45,
+        "precisionPct": 61.76,
+        "f1Pct": 42.55
+      },
+      "output": {
+        "cLines": 99959,
+        "cChars": 3395486
+      },
+      "timing": {
+        "analysisMs": 165,
+        "decompileMs": 3476.7690000000002,
+        "wallMs": 4974.799999999999
+      }
+    },
+    "system-elf": {
+      "binaries": 6,
+      "functions": {
+        "nonThunk": 547,
+        "sampled": 547,
+        "decompiled": 547,
+        "failed": 0,
+        "coveragePct": 100
+      },
+      "discovery": {
+        "gtEntries": 12,
+        "gtFound": 12,
+        "gtFoundPct": 100,
+        "gtNamed": 12,
+        "gtNamedPct": 100
+      },
+      "calls": {
+        "expected": 4,
+        "matched": 4,
+        "missing": 0,
+        "extra": 0,
+        "recallPct": 100,
+        "precisionPct": 100,
+        "f1Pct": 100
+      },
+      "output": {
+        "cLines": 95568,
+        "cChars": 2446664
+      },
+      "timing": {
+        "analysisMs": 20095,
+        "decompileMs": 9601.718,
+        "wallMs": 57848.2
+      }
+    },
+    "tool:paranoia:system-elf": {
+      "binaries": 3,
+      "functions": {
+        "nonThunk": 416,
+        "sampled": 416,
+        "decompiled": 416,
+        "failed": 0,
+        "coveragePct": 100
+      },
+      "discovery": {
+        "gtEntries": 6,
+        "gtFound": 6,
+        "gtFoundPct": 100,
+        "gtNamed": 6,
+        "gtNamedPct": 100
+      },
+      "calls": {
+        "expected": 2,
+        "matched": 2,
+        "missing": 0,
+        "extra": 0,
+        "recallPct": 100,
+        "precisionPct": 100,
+        "f1Pct": 100
+      },
+      "output": {
+        "cLines": 82376,
+        "cChars": 2101622
+      },
+      "timing": {
+        "analysisMs": 95,
+        "decompileMs": 3019.718,
+        "wallMs": 3662
+      }
+    },
+    "tool:ghidra": {
+      "binaries": 11,
+      "functions": {
+        "nonThunk": 16895,
+        "sampled": 2531,
+        "decompiled": 2524,
+        "failed": 7,
+        "coveragePct": 99.72
+      },
+      "discovery": {
+        "gtEntries": 10584,
+        "gtFound": 10302,
+        "gtFoundPct": 97.34,
+        "gtNamed": 9425,
+        "gtNamedPct": 89.05
+      },
+      "calls": {
+        "expected": 3668,
+        "matched": 1935,
+        "missing": 1733,
+        "extra": 219,
+        "recallPct": 52.75,
+        "precisionPct": 89.83,
+        "f1Pct": 66.47
+      },
+      "output": {
+        "cLines": 242812,
+        "cChars": 8983000
+      },
+      "timing": {
+        "analysisMs": 1065000,
+        "decompileMs": 140714,
+        "wallMs": 1418243.6
+      }
+    },
+    "tool:ghidra:go": {
+      "binaries": 6,
+      "functions": {
+        "nonThunk": 15631,
+        "sampled": 1800,
+        "decompiled": 1800,
+        "failed": 0,
+        "coveragePct": 100
+      },
+      "discovery": {
+        "gtEntries": 9161,
+        "gtFound": 9161,
+        "gtFoundPct": 100,
+        "gtNamed": 8781,
+        "gtNamedPct": 95.85
+      },
+      "calls": {
+        "expected": 2375,
+        "matched": 1814,
+        "missing": 561,
+        "extra": 75,
+        "recallPct": 76.38,
+        "precisionPct": 96.03,
+        "f1Pct": 85.08
+      },
+      "output": {
+        "cLines": 156221,
+        "cChars": 5979568
+      },
+      "timing": {
+        "analysisMs": 955000,
+        "decompileMs": 84052,
+        "wallMs": 1193388.4000000001
+      }
+    },
+    "tool:ghidra:rust": {
+      "binaries": 2,
+      "functions": {
+        "nonThunk": 1133,
+        "sampled": 600,
+        "decompiled": 593,
+        "failed": 7,
+        "coveragePct": 98.83
+      },
+      "discovery": {
+        "gtEntries": 1417,
+        "gtFound": 1135,
+        "gtFoundPct": 80.1,
+        "gtNamed": 638,
+        "gtNamedPct": 45.02
+      },
+      "calls": {
+        "expected": 1291,
+        "matched": 119,
+        "missing": 1172,
+        "extra": 144,
+        "recallPct": 9.22,
+        "precisionPct": 45.25,
+        "f1Pct": 15.32
+      },
+      "output": {
+        "cLines": 73399,
+        "cChars": 2658390
+      },
+      "timing": {
+        "analysisMs": 90000,
+        "decompileMs": 50080,
+        "wallMs": 170669
+      }
+    },
+    "tool:ghidra:system-elf": {
+      "binaries": 3,
+      "functions": {
+        "nonThunk": 131,
+        "sampled": 131,
+        "decompiled": 131,
+        "failed": 0,
+        "coveragePct": 100
+      },
+      "discovery": {
+        "gtEntries": 6,
+        "gtFound": 6,
+        "gtFoundPct": 100,
+        "gtNamed": 6,
+        "gtNamedPct": 100
+      },
+      "calls": {
+        "expected": 2,
+        "matched": 2,
+        "missing": 0,
+        "extra": 0,
+        "recallPct": 100,
+        "precisionPct": 100,
+        "f1Pct": 100
+      },
+      "output": {
+        "cLines": 13192,
+        "cChars": 345042
+      },
+      "timing": {
+        "analysisMs": 20000,
+        "decompileMs": 6582,
+        "wallMs": 54186.2
+      }
+    }
+  },
+  "binaries": [
+    {
+      "id": "gofmt_go123_amd64v1",
+      "category": "go",
+      "format": "elf",
+      "arch": "x86_64",
+      "size": 4398314,
+      "gtSource": "elf-symbols",
+      "errors": null,
+      "tools": {
+        "paranoia": {
+          "functions": 7620,
+          "sampled": 300,
+          "thunks": 0,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 3229,
+          "gtFoundPct": 100,
+          "gtNamedPct": 90.46,
+          "callRecallPct": 87.24,
+          "callPrecisionPct": 84.48,
+          "expectedEdges": 337,
+          "matchedEdges": 294,
+          "cLines": 28755,
+          "cChars": 853097,
+          "wallMs": 2835,
+          "analysisMs": 292,
+          "decompileMs": 1443.836,
+          "failureSamples": [],
+          "missingCallSamples": [
+            {
+              "entry": "0x401480",
+              "name": "internal/abi.NewName",
+              "expected": 7,
+              "matched": 6
+            },
+            {
+              "entry": "0x402340",
+              "name": "internal/runtime/maps.(*Map).getWithKeySmall",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x403220",
+              "name": "internal/runtime/maps.(*Map).getWithKey",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x403940",
+              "name": "internal/runtime/maps.(*Map).Delete",
+              "expected": 6,
+              "matched": 4
+            },
+            {
+              "entry": "0x403cc0",
+              "name": "internal/runtime/maps.(*table).uncheckedPutSlotForAssignFastStr",
+              "expected": 5,
+              "matched": 3
+            },
+            {
+              "entry": "0x4040c0",
+              "name": "internal/runtime/maps.(*table).reset",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x404240",
+              "name": "internal/runtime/maps.AlgInit",
+              "expected": 4,
+              "matched": 3
+            },
+            {
+              "entry": "0x404de0",
+              "name": "internal/runtime/maps.(*table).Clear",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x404fc0",
+              "name": "internal/runtime/maps.newTable",
+              "expected": 4,
+              "matched": 3
+            },
+            {
+              "entry": "0x4051c0",
+              "name": "internal/runtime/maps.(*Iter).Next",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x4061c0",
+              "name": "internal/runtime/maps.(*Iter).Next",
+              "expected": 5,
+              "matched": 4
+            },
+            {
+              "entry": "0x406ce0",
+              "name": "runtime.mapaccess2",
+              "expected": 5,
+              "matched": 4
+            },
+            {
+              "entry": "0x406fc0",
+              "name": "runtime.mapassign",
+              "expected": 11,
+              "matched": 9
+            },
+            {
+              "entry": "0x4075c0",
+              "name": "runtime.mapaccess2_fast32",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x407820",
+              "name": "runtime.mapassign_fast32",
+              "expected": 10,
+              "matched": 7
+            },
+            {
+              "entry": "0x407c40",
+              "name": "runtime.mapaccess2_fast64",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x407ea0",
+              "name": "runtime.mapassign_fast64",
+              "expected": 10,
+              "matched": 8
+            },
+            {
+              "entry": "0x408280",
+              "name": "runtime.mapassign_fast64ptr",
+              "expected": 10,
+              "matched": 8
+            },
+            {
+              "entry": "0x408600",
+              "name": "type:.eq.M36K4M8",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x4086a0",
+              "name": "internal/runtime/atomic.(*Uint64).Store",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x4086c0",
+              "name": "internal/bytealg.countGeneric",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x408740",
+              "name": "internal/bytealg.init.0",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x408760",
+              "name": "runtime.mapaccess2_faststr",
+              "expected": 5,
+              "matched": 4
+            },
+            {
+              "entry": "0x4089e0",
+              "name": "runtime.cmpstring",
+              "expected": 11,
+              "matched": 7
+            },
+            {
+              "entry": "0x408e5d",
+              "name": "sub_408E5D",
+              "expected": 2,
+              "matched": 1
+            }
+          ]
+        },
+        "ghidra": {
+          "functions": 3229,
+          "sampled": 300,
+          "thunks": 0,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 3229,
+          "gtFoundPct": 100,
+          "gtNamedPct": 96,
+          "callRecallPct": 76.31,
+          "callPrecisionPct": 96.08,
+          "expectedEdges": 802,
+          "matchedEdges": 612,
+          "cLines": 24863,
+          "cChars": 963291,
+          "wallMs": 196993.8,
+          "analysisMs": 164000,
+          "decompileMs": 9952,
+          "failureSamples": [],
+          "missingCallSamples": [
+            {
+              "entry": "0x401000",
+              "name": "internal/abi.BoundsDecode",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x401220",
+              "name": "internal/abi.(*Type).NumMethod",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x4012e0",
+              "name": "internal/abi.Name.Name",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x401380",
+              "name": "internal/abi.Name.Tag",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x401480",
+              "name": "internal/abi.NewName",
+              "expected": 7,
+              "matched": 6
+            },
+            {
+              "entry": "0x4018e0",
+              "name": "internal/abi.(*Type).DescriptorSize",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x401b80",
+              "name": "internal/cpu.Initialize",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x401be0",
+              "name": "internal/cpu.processOptions",
+              "expected": 6,
+              "matched": 5
+            },
+            {
+              "entry": "0x4020e0",
+              "name": "internal/cpu.doinit",
+              "expected": 6,
+              "matched": 5
+            },
+            {
+              "entry": "0x402c60",
+              "name": "type:.eq.SM10",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x402ce0",
+              "name": "type:.eq.[8SM10K6]",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x402d60",
+              "name": "internal/runtime/maps.NewMap",
+              "expected": 7,
+              "matched": 6
+            },
+            {
+              "entry": "0x402fa0",
+              "name": "internal/runtime/maps.(*Map).installTableSplit",
+              "expected": 4,
+              "matched": 3
+            },
+            {
+              "entry": "0x403220",
+              "name": "internal/runtime/maps.(*Map).getWithKey",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x403340",
+              "name": "internal/runtime/maps.(*Map).getWithKeySmall",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x403480",
+              "name": "internal/runtime/maps.(*Map).putSlotSmall",
+              "expected": 4,
+              "matched": 3
+            },
+            {
+              "entry": "0x403720",
+              "name": "internal/runtime/maps.(*Map).growToSmall",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x4037a0",
+              "name": "internal/runtime/maps.(*Map).growToTable",
+              "expected": 5,
+              "matched": 4
+            },
+            {
+              "entry": "0x403940",
+              "name": "internal/runtime/maps.(*Map).Delete",
+              "expected": 6,
+              "matched": 5
+            },
+            {
+              "entry": "0x403ae0",
+              "name": "internal/runtime/maps.(*Map).deleteSmall",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x403cc0",
+              "name": "internal/runtime/maps.(*Map).Clear",
+              "expected": 4,
+              "matched": 3
+            },
+            {
+              "entry": "0x403e00",
+              "name": "internal/runtime/maps.(*Map).clearSmall",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x403e80",
+              "name": "internal/runtime/maps.mapKeyError2",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x404080",
+              "name": "internal/runtime/maps.unhashableTypeError.Error",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x4040e0",
+              "name": "internal/runtime/maps.MemHash",
+              "expected": 3,
+              "matched": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "gofmt_go123_amd64v1_stripped",
+      "category": "go",
+      "format": "elf",
+      "arch": "x86_64",
+      "size": 2916512,
+      "gtSource": "none",
+      "errors": null,
+      "tools": {
+        "paranoia": {
+          "functions": 7918,
+          "sampled": 300,
+          "thunks": 0,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 0,
+          "gtFoundPct": null,
+          "gtNamedPct": null,
+          "callRecallPct": null,
+          "callPrecisionPct": null,
+          "expectedEdges": 0,
+          "matchedEdges": 0,
+          "cLines": 27227,
+          "cChars": 791499,
+          "wallMs": 3375.8,
+          "analysisMs": 393,
+          "decompileMs": 2001.552,
+          "failureSamples": [],
+          "missingCallSamples": []
+        },
+        "ghidra": {
+          "functions": 2276,
+          "sampled": 300,
+          "thunks": 2,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 0,
+          "gtFoundPct": null,
+          "gtNamedPct": null,
+          "callRecallPct": null,
+          "callPrecisionPct": null,
+          "expectedEdges": 0,
+          "matchedEdges": 0,
+          "cLines": 27728,
+          "cChars": 1124274,
+          "wallMs": 131831.7,
+          "analysisMs": 97000,
+          "decompileMs": 13536,
+          "failureSamples": [],
+          "missingCallSamples": []
+        }
+      }
+    },
+    {
+      "id": "gofmt_go123_amd64v3",
+      "category": "go",
+      "format": "elf",
+      "arch": "x86_64",
+      "size": 4383448,
+      "gtSource": "elf-symbols",
+      "errors": null,
+      "tools": {
+        "paranoia": {
+          "functions": 7623,
+          "sampled": 300,
+          "thunks": 0,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 3221,
+          "gtFoundPct": 100,
+          "gtNamedPct": 90.44,
+          "callRecallPct": 88.02,
+          "callPrecisionPct": 84,
+          "expectedEdges": 334,
+          "matchedEdges": 294,
+          "cLines": 29197,
+          "cChars": 858422,
+          "wallMs": 3451.7,
+          "analysisMs": 281,
+          "decompileMs": 1980.196,
+          "failureSamples": [],
+          "missingCallSamples": [
+            {
+              "entry": "0x4008a0",
+              "name": "internal/abi.(*Type).DescriptorSize",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x401440",
+              "name": "internal/abi.NewName",
+              "expected": 7,
+              "matched": 6
+            },
+            {
+              "entry": "0x402c20",
+              "name": "type:.eq.[8SM10K6]",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x403120",
+              "name": "internal/runtime/maps.AlgInit",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x403460",
+              "name": "internal/runtime/maps.(*table).uncheckedPutSlotForAssignFast64",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x403820",
+              "name": "internal/runtime/maps.(*Map).Delete",
+              "expected": 6,
+              "matched": 4
+            },
+            {
+              "entry": "0x403ba0",
+              "name": "internal/runtime/maps.(*table).uncheckedPutSlotForAssignFastStr",
+              "expected": 5,
+              "matched": 3
+            },
+            {
+              "entry": "0x404120",
+              "name": "internal/runtime/maps.AlgInit",
+              "expected": 4,
+              "matched": 3
+            },
+            {
+              "entry": "0x405ee0",
+              "name": "internal/runtime/maps.(*Iter).grownKeyElem",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x405fe0",
+              "name": "internal/runtime/maps.(*Iter).Next",
+              "expected": 6,
+              "matched": 4
+            },
+            {
+              "entry": "0x406b00",
+              "name": "runtime.mapaccess2",
+              "expected": 5,
+              "matched": 4
+            },
+            {
+              "entry": "0x406dc0",
+              "name": "runtime.mapassign",
+              "expected": 11,
+              "matched": 9
+            },
+            {
+              "entry": "0x4073a0",
+              "name": "runtime.mapaccess2_fast32",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x4075e0",
+              "name": "runtime.mapassign_fast32",
+              "expected": 10,
+              "matched": 7
+            },
+            {
+              "entry": "0x407a00",
+              "name": "runtime.mapaccess2_fast64",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x407c40",
+              "name": "runtime.mapassign_fast64",
+              "expected": 10,
+              "matched": 7
+            },
+            {
+              "entry": "0x408020",
+              "name": "runtime.mapassign_fast64ptr",
+              "expected": 10,
+              "matched": 7
+            },
+            {
+              "entry": "0x4083a0",
+              "name": "type:.eq.M36K4M8",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x408440",
+              "name": "internal/runtime/atomic.(*Uint64).Store",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x408460",
+              "name": "internal/bytealg.init.0",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x408500",
+              "name": "runtime.mapaccess2_faststr",
+              "expected": 6,
+              "matched": 5
+            },
+            {
+              "entry": "0x4087a0",
+              "name": "runtime.mapassign_faststr",
+              "expected": 12,
+              "matched": 9
+            },
+            {
+              "entry": "0x409640",
+              "name": "internal/bytealg.Compare",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x409660",
+              "name": "runtime.cmpstring",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x40a5a0",
+              "name": "internal/strconv.AppendComplex",
+              "expected": 5,
+              "matched": 4
+            }
+          ]
+        },
+        "ghidra": {
+          "functions": 3221,
+          "sampled": 300,
+          "thunks": 0,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 3221,
+          "gtFoundPct": 100,
+          "gtNamedPct": 96.09,
+          "callRecallPct": 76.16,
+          "callPrecisionPct": 95.55,
+          "expectedEdges": 818,
+          "matchedEdges": 623,
+          "cLines": 24068,
+          "cChars": 923369,
+          "wallMs": 310254.9,
+          "analysisMs": 268000,
+          "decompileMs": 13686,
+          "failureSamples": [],
+          "missingCallSamples": [
+            {
+              "entry": "0x401000",
+              "name": "internal/abi.BoundsDecode",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x401200",
+              "name": "internal/abi.(*Type).NumMethod",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x4012a0",
+              "name": "internal/abi.Name.Name",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x401340",
+              "name": "internal/abi.Name.Tag",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x401440",
+              "name": "internal/abi.NewName",
+              "expected": 7,
+              "matched": 6
+            },
+            {
+              "entry": "0x4018a0",
+              "name": "internal/abi.(*Type).DescriptorSize",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x401ac0",
+              "name": "internal/cpu.Initialize",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x401b20",
+              "name": "internal/cpu.processOptions",
+              "expected": 6,
+              "matched": 5
+            },
+            {
+              "entry": "0x402020",
+              "name": "internal/cpu.doinit",
+              "expected": 6,
+              "matched": 5
+            },
+            {
+              "entry": "0x402ba0",
+              "name": "type:.eq.SM10",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x402c20",
+              "name": "type:.eq.[8SM10K6]",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x402ca0",
+              "name": "internal/runtime/maps.NewMap",
+              "expected": 7,
+              "matched": 6
+            },
+            {
+              "entry": "0x402ec0",
+              "name": "internal/runtime/maps.(*Map).installTableSplit",
+              "expected": 4,
+              "matched": 3
+            },
+            {
+              "entry": "0x403120",
+              "name": "internal/runtime/maps.(*Map).getWithKey",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x403220",
+              "name": "internal/runtime/maps.(*Map).getWithKeySmall",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x403360",
+              "name": "internal/runtime/maps.(*Map).putSlotSmall",
+              "expected": 4,
+              "matched": 3
+            },
+            {
+              "entry": "0x403600",
+              "name": "internal/runtime/maps.(*Map).growToSmall",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x403680",
+              "name": "internal/runtime/maps.(*Map).growToTable",
+              "expected": 5,
+              "matched": 4
+            },
+            {
+              "entry": "0x403820",
+              "name": "internal/runtime/maps.(*Map).Delete",
+              "expected": 6,
+              "matched": 5
+            },
+            {
+              "entry": "0x4039c0",
+              "name": "internal/runtime/maps.(*Map).deleteSmall",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x403ba0",
+              "name": "internal/runtime/maps.(*Map).Clear",
+              "expected": 4,
+              "matched": 3
+            },
+            {
+              "entry": "0x403ce0",
+              "name": "internal/runtime/maps.(*Map).clearSmall",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x403d60",
+              "name": "internal/runtime/maps.mapKeyError2",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x403f60",
+              "name": "internal/runtime/maps.unhashableTypeError.Error",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x403fc0",
+              "name": "internal/runtime/maps.MemHash",
+              "expected": 3,
+              "matched": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "gofmt_go123_amd64v3_stripped",
+      "category": "go",
+      "format": "elf",
+      "arch": "x86_64",
+      "size": 2908320,
+      "gtSource": "none",
+      "errors": null,
+      "tools": {
+        "paranoia": {
+          "functions": 7923,
+          "sampled": 300,
+          "thunks": 0,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 0,
+          "gtFoundPct": null,
+          "gtNamedPct": null,
+          "callRecallPct": null,
+          "callPrecisionPct": null,
+          "expectedEdges": 0,
+          "matchedEdges": 0,
+          "cLines": 23801,
+          "cChars": 673874,
+          "wallMs": 2717.8,
+          "analysisMs": 312,
+          "decompileMs": 1598.976,
+          "failureSamples": [],
+          "missingCallSamples": []
+        },
+        "ghidra": {
+          "functions": 2271,
+          "sampled": 300,
+          "thunks": 2,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 0,
+          "gtFoundPct": null,
+          "gtNamedPct": null,
+          "callRecallPct": null,
+          "callPrecisionPct": null,
+          "expectedEdges": 0,
+          "matchedEdges": 0,
+          "cLines": 26830,
+          "cChars": 1100497,
+          "wallMs": 231691.7,
+          "analysisMs": 191000,
+          "decompileMs": 20949,
+          "failureSamples": [],
+          "missingCallSamples": []
+        }
+      }
+    },
+    {
+      "id": "gojson_go123_amd64v1",
+      "category": "go",
+      "format": "elf",
+      "arch": "x86_64",
+      "size": 3956689,
+      "gtSource": "elf-symbols",
+      "errors": null,
+      "tools": {
+        "paranoia": {
+          "functions": 6554,
+          "sampled": 300,
+          "thunks": 0,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 2711,
+          "gtFoundPct": 100,
+          "gtNamedPct": 91.7,
+          "callRecallPct": 90.91,
+          "callPrecisionPct": 78.08,
+          "expectedEdges": 286,
+          "matchedEdges": 260,
+          "cLines": 28864,
+          "cChars": 873511,
+          "wallMs": 3236.5,
+          "analysisMs": 321,
+          "decompileMs": 1502.348,
+          "failureSamples": [],
+          "missingCallSamples": [
+            {
+              "entry": "0x401000",
+              "name": "runtime.text",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x4014a0",
+              "name": "internal/abi.NewName",
+              "expected": 7,
+              "matched": 6
+            },
+            {
+              "entry": "0x401900",
+              "name": "internal/abi.(*Type).DescriptorSize",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x403340",
+              "name": "internal/runtime/maps.(*table).uncheckedPutSlotForAssignFast32",
+              "expected": 4,
+              "matched": 3
+            },
+            {
+              "entry": "0x403a60",
+              "name": "internal/runtime/maps.(*Map).putSlotSmallFastStr",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x403a80",
+              "name": "internal/runtime/maps.(*Map).Delete",
+              "expected": 6,
+              "matched": 5
+            },
+            {
+              "entry": "0x404040",
+              "name": "internal/runtime/maps.(*table).reset",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x4041c0",
+              "name": "internal/runtime/maps.AlgInit",
+              "expected": 4,
+              "matched": 3
+            },
+            {
+              "entry": "0x404340",
+              "name": "internal/runtime/maps.(*table).uncheckedPutSlot",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x404500",
+              "name": "internal/runtime/maps.(*table).uncheckedPutSlotForAssignFast64",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x404720",
+              "name": "internal/runtime/maps.(*table).uncheckedPutSlotForAssignFastPtr",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x404c40",
+              "name": "internal/runtime/maps.(*table).uncheckedPutSlotForAssignFastStr",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x404d60",
+              "name": "internal/runtime/maps.(*Iter).Init",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x404f40",
+              "name": "internal/runtime/maps.newTable",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x405040",
+              "name": "internal/runtime/maps.(*table).reset",
+              "expected": 4,
+              "matched": 3
+            },
+            {
+              "entry": "0x405340",
+              "name": "internal/runtime/maps.(*table).uncheckedPutSlot",
+              "expected": 4,
+              "matched": 3
+            },
+            {
+              "entry": "0x405520",
+              "name": "internal/runtime/maps.(*table).uncheckedPutSlotForAssign",
+              "expected": 4,
+              "matched": 3
+            },
+            {
+              "entry": "0x406ac0",
+              "name": "runtime.mapaccess2",
+              "expected": 5,
+              "matched": 4
+            },
+            {
+              "entry": "0x406da0",
+              "name": "runtime.mapassign",
+              "expected": 11,
+              "matched": 10
+            },
+            {
+              "entry": "0x407600",
+              "name": "runtime.mapassign_fast32",
+              "expected": 10,
+              "matched": 8
+            },
+            {
+              "entry": "0x407c80",
+              "name": "runtime.mapassign_fast64",
+              "expected": 10,
+              "matched": 9
+            },
+            {
+              "entry": "0x408420",
+              "name": "type:.eq.M7K1M24",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x4084a0",
+              "name": "internal/bytealg.countGeneric",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x408760",
+              "name": "runtime.mapassign_faststr",
+              "expected": 13,
+              "matched": 12
+            },
+            {
+              "entry": "0x408ce0",
+              "name": "runtime.mapdelete_faststr",
+              "expected": 2,
+              "matched": 1
+            }
+          ]
+        },
+        "ghidra": {
+          "functions": 2711,
+          "sampled": 300,
+          "thunks": 0,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 2711,
+          "gtFoundPct": 100,
+          "gtNamedPct": 95.39,
+          "callRecallPct": 76.69,
+          "callPrecisionPct": 96.5,
+          "expectedEdges": 755,
+          "matchedEdges": 579,
+          "cLines": 24797,
+          "cChars": 900500,
+          "wallMs": 180924.1,
+          "analysisMs": 141000,
+          "decompileMs": 7891,
+          "failureSamples": [],
+          "missingCallSamples": [
+            {
+              "entry": "0x401000",
+              "name": "internal/abi.BoundsDecode",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x401240",
+              "name": "internal/abi.(*Type).NumMethod",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x401300",
+              "name": "internal/abi.Name.Name",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x4013a0",
+              "name": "internal/abi.Name.Tag",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x4014a0",
+              "name": "internal/abi.NewName",
+              "expected": 7,
+              "matched": 6
+            },
+            {
+              "entry": "0x401900",
+              "name": "internal/abi.(*Type).DescriptorSize",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x401ae0",
+              "name": "internal/abi.(*Name).Name",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x401cc0",
+              "name": "internal/cpu.Initialize",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x401d20",
+              "name": "internal/cpu.processOptions",
+              "expected": 6,
+              "matched": 5
+            },
+            {
+              "entry": "0x402220",
+              "name": "internal/cpu.doinit",
+              "expected": 6,
+              "matched": 5
+            },
+            {
+              "entry": "0x402da0",
+              "name": "type:.eq.SM10",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x402e20",
+              "name": "type:.eq.[8SM10K6]",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x402ea0",
+              "name": "internal/runtime/maps.NewMap",
+              "expected": 7,
+              "matched": 6
+            },
+            {
+              "entry": "0x4030e0",
+              "name": "internal/runtime/maps.(*Map).installTableSplit",
+              "expected": 4,
+              "matched": 3
+            },
+            {
+              "entry": "0x403360",
+              "name": "internal/runtime/maps.(*Map).getWithKey",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x403480",
+              "name": "internal/runtime/maps.(*Map).getWithKeySmall",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x4035c0",
+              "name": "internal/runtime/maps.(*Map).putSlotSmall",
+              "expected": 4,
+              "matched": 3
+            },
+            {
+              "entry": "0x403860",
+              "name": "internal/runtime/maps.(*Map).growToSmall",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x4038e0",
+              "name": "internal/runtime/maps.(*Map).growToTable",
+              "expected": 5,
+              "matched": 4
+            },
+            {
+              "entry": "0x403a80",
+              "name": "internal/runtime/maps.(*Map).Delete",
+              "expected": 6,
+              "matched": 5
+            },
+            {
+              "entry": "0x403c20",
+              "name": "internal/runtime/maps.(*Map).deleteSmall",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x403e00",
+              "name": "internal/runtime/maps.mapKeyError2",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x404000",
+              "name": "internal/runtime/maps.unhashableTypeError.Error",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x404060",
+              "name": "internal/runtime/maps.MemHash",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x4040c0",
+              "name": "internal/runtime/maps.MemHash32",
+              "expected": 2,
+              "matched": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "gojson_go123_amd64v1_stripped",
+      "category": "go",
+      "format": "elf",
+      "arch": "x86_64",
+      "size": 2597024,
+      "gtSource": "none",
+      "errors": null,
+      "tools": {
+        "paranoia": {
+          "functions": 6992,
+          "sampled": 300,
+          "thunks": 0,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 0,
+          "gtFoundPct": null,
+          "gtNamedPct": null,
+          "callRecallPct": null,
+          "callPrecisionPct": null,
+          "expectedEdges": 0,
+          "matchedEdges": 0,
+          "cLines": 28618,
+          "cChars": 827035,
+          "wallMs": 2527.9,
+          "analysisMs": 301,
+          "decompileMs": 1384.593,
+          "failureSamples": [],
+          "missingCallSamples": []
+        },
+        "ghidra": {
+          "functions": 1923,
+          "sampled": 300,
+          "thunks": 2,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 0,
+          "gtFoundPct": null,
+          "gtNamedPct": null,
+          "callRecallPct": null,
+          "callPrecisionPct": null,
+          "expectedEdges": 0,
+          "matchedEdges": 0,
+          "cLines": 27935,
+          "cChars": 967637,
+          "wallMs": 141692.2,
+          "analysisMs": 94000,
+          "decompileMs": 18038,
+          "failureSamples": [],
+          "missingCallSamples": []
+        }
+      }
+    },
+    {
+      "id": "rust_algo_gnu",
+      "category": "rust",
+      "format": "elf",
+      "arch": "x86_64",
+      "size": 4425272,
+      "gtSource": "elf-symbols",
+      "errors": null,
+      "tools": {
+        "paranoia": {
+          "functions": 679,
+          "sampled": 300,
+          "thunks": 3,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 753,
+          "gtFoundPct": 80.08,
+          "gtNamedPct": 44.62,
+          "callRecallPct": 32.03,
+          "callPrecisionPct": 61.16,
+          "expectedEdges": 231,
+          "matchedEdges": 74,
+          "cLines": 53537,
+          "cChars": 1852114,
+          "wallMs": 2981.2,
+          "analysisMs": 108,
+          "decompileMs": 2020.773,
+          "failureSamples": [],
+          "missingCallSamples": [
+            {
+              "entry": "0x16110",
+              "name": "<hashbrown::raw::RawTable<(alloc::string::String, rust_algo::Item)>>::reserve_rehash::<hashbrown::map::make_hasher<alloc::string::String, rust_algo::Item, std::hash::random::RandomState>::{closure#0}>",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x163c0",
+              "name": "<hashbrown::raw::RawTable<(alloc::string::String, u64)>>::reserve_rehash::<hashbrown::map::make_hasher<alloc::string::String, u64, std::hash::random::RandomState>::{closure#0}>",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x16ca0",
+              "name": "core::ptr::drop_glue::<std::collections::hash::map::IntoValues<alloc::string::String, rust_algo::Item>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x16d70",
+              "name": "core::ptr::drop_glue::<std::collections::hash::map::HashMap<alloc::string::String, rust_algo::Item>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x170c0",
+              "name": "core::slice::sort::stable::driftsort_main::<rust_algo::Item, <[rust_algo::Item]>::sort_by<rust_algo::dedupe::{closure#0}>::{closure#0}, alloc::vec::Vec<rust_algo::Item>>",
+              "expected": 2,
+              "matched": 0
+            },
+            {
+              "entry": "0x171e0",
+              "name": "core::slice::sort::shared::pivot::median3_rec::<rust_algo::Item, <[rust_algo::Item]>::sort_by<rust_algo::dedupe::{closure#0}>::{closure#0}>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x177a0",
+              "name": "core::slice::sort::stable::drift::sort::<rust_algo::Item, <[rust_algo::Item]>::sort_by<rust_algo::dedupe::{closure#0}>::{closure#0}>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x17fa0",
+              "name": "core::slice::sort::stable::quicksort::quicksort::<rust_algo::Item, <[rust_algo::Item]>::sort_by<rust_algo::dedupe::{closure#0}>::{closure#0}>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x18e30",
+              "name": "<alloc::raw_vec::RawVecInner<_>>::reserve::do_reserve_and_handle::<alloc::alloc::Global>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x18eb0",
+              "name": "<std::hash::random::RandomState as core::hash::BuildHasher>::hash_one::<&alloc::string::String>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x19040",
+              "name": "<hashbrown::raw::RawTable<(alloc::string::String, rust_algo::Item)>>::reserve_rehash::<hashbrown::map::make_hasher<alloc::string::String, rust_algo::Item, std::hash::random::RandomState>::{closure#0}>::{closure#0}",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x19070",
+              "name": "<hashbrown::raw::RawTable<(alloc::string::String, u64)>>::reserve_rehash::<hashbrown::map::make_hasher<alloc::string::String, u64, std::hash::random::RandomState>::{closure#0}>::{closure#0}",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x190a0",
+              "name": "std::rt::lang_start::<()>::{closure#0}",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x190b0",
+              "name": "<std::rt::lang_start<()>::{closure#0} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x190c0",
+              "name": "rust_algo::main",
+              "expected": 6,
+              "matched": 1
+            },
+            {
+              "entry": "0x1bce0",
+              "name": "<hashbrown::map::HashMap<alloc::string::String, u64, std::hash::random::RandomState>>::insert",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1c730",
+              "name": "<core::iter::adapters::filter_map::FilterMap<core::str::iter::Lines, rust_algo::run::{closure#0}> as core::iter::traits::iterator::Iterator>::next",
+              "expected": 2,
+              "matched": 1
+            },
+            {
+              "entry": "0x1d4d0",
+              "name": "<rust_algo::Weighted as rust_algo::Scorer>::score",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1d8a0",
+              "name": "<<hashbrown::raw::RawTable<(alloc::string::String, rust_algo::Item)>>::reserve_rehash<hashbrown::map::make_hasher<alloc::string::String, rust_algo::Item, std::hash::random::RandomState>::{closure#0}>::{closure#1} as core::ops::function::FnOnce<(*mut u8,)>>::call_once",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1d950",
+              "name": "<core::cell::once::OnceCell<core::result::Result<core::option::Option<alloc::boxed::Box<addr2line::unit::DwoUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>>, gimli::read::Error>>>::try_init::<<core::cell::once::OnceCell<core::result::Result<core::option::Option<alloc::boxed::Box<addr2line::unit::DwoUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>>, gimli::read::Error>>>::get_or_init<<addr2line::unit::ResUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>::dwarf_and_unit::{closure#2}>::{closure#0}, !>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1d990",
+              "name": "<core::cell::once::OnceCell<core::result::Result<core::option::Option<alloc::boxed::Box<addr2line::unit::DwoUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>>, gimli::read::Error>>>::try_init::<<core::cell::once::OnceCell<core::result::Result<core::option::Option<alloc::boxed::Box<addr2line::unit::DwoUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>>, gimli::read::Error>>>::get_or_init<<addr2line::unit::ResUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>::dwarf_and_unit::{closure#4}>::{closure#0}, !>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1d9f0",
+              "name": "<core::cell::once::OnceCell<core::result::Result<addr2line::function::Function<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>, gimli::read::Error>>>::try_init::<<core::cell::once::OnceCell<core::result::Result<addr2line::function::Function<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>, gimli::read::Error>>>::get_or_init<<addr2line::function::LazyFunction<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>::borrow::{closure#0}>::{closure#0}, !>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1e220",
+              "name": "<core::cell::once::OnceCell<core::result::Result<addr2line::function::Functions<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>, gimli::read::Error>>>::try_init::<<core::cell::once::OnceCell<core::result::Result<addr2line::function::Functions<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>, gimli::read::Error>>>::get_or_init<<addr2line::function::LazyFunctions<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>::borrow::{closure#0}>::{closure#0}, !>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1f1a0",
+              "name": "<core::cell::once::OnceCell<core::result::Result<addr2line::line::Lines, gimli::read::Error>>>::try_init::<<core::cell::once::OnceCell<core::result::Result<addr2line::line::Lines, gimli::read::Error>>>::get_or_init<<addr2line::line::LazyLines>::borrow<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>::{closure#0}>::{closure#0}, !>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x212fa",
+              "name": "<std::backtrace_rs::symbolize::gimli::Cache>::with_global::<std::backtrace_rs::symbolize::gimli::resolve::{closure#1}>",
+              "expected": 18,
+              "matched": 12
+            }
+          ]
+        },
+        "ghidra": {
+          "functions": 602,
+          "sampled": 300,
+          "thunks": 74,
+          "coveragePct": 99,
+          "failed": 3,
+          "gtEntries": 753,
+          "gtFoundPct": 80.08,
+          "gtNamedPct": 44.62,
+          "callRecallPct": 9.43,
+          "callPrecisionPct": 46.32,
+          "expectedEdges": 668,
+          "matchedEdges": 63,
+          "cLines": 39010,
+          "cChars": 1425799,
+          "wallMs": 80950.2,
+          "analysisMs": 40000,
+          "decompileMs": 29522,
+          "failureSamples": [
+            {
+              "entry": "0x212fa",
+              "name": "<std[bcb96dfbba0ab899]::backtrace_rs::symbolize::gimli::resolve::{closure#1}>",
+              "reason": "Low-level Error: Bad instruction count exceeded:\n    ...\n    Instruction at (ram,0x001296b0) overlaps instruction at (ram,0x001296ae)\n"
+            },
+            {
+              "entry": "0x3c1a3",
+              "name": "new",
+              "reason": "Low-level Error: Bad instruction count exceeded:\n    ...\n    Instruction at (ram,0x0014035a) overlaps instruction at (ram,0x00140357)\n"
+            },
+            {
+              "entry": "0x40750",
+              "name": "next",
+              "reason": "Low-level Error: Bad instruction count exceeded:\n    ...\n    No pcode could be generated at address: r0x00145b3d"
+            }
+          ],
+          "missingCallSamples": [
+            {
+              "entry": "0x16110",
+              "name": "<hashbrown[b769a265377ec5fb]::map::make_hasher<alloc[2ea6bcb46fca0c42]::string::String,rust_algo[14eb271e516d609d]::Item,std[bcb96dfbba0ab899]::hash::random::RandomState>::{closure#0}>",
+              "expected": 4,
+              "matched": 1
+            },
+            {
+              "entry": "0x163c0",
+              "name": "<hashbrown[b769a265377ec5fb]::map::make_hasher<alloc[2ea6bcb46fca0c42]::string::String,u64,std[bcb96dfbba0ab899]::hash::random::RandomState>::{closure#0}>",
+              "expected": 4,
+              "matched": 1
+            },
+            {
+              "entry": "0x16640",
+              "name": "<alloc[2ea6bcb46fca0c42]::alloc::Global>",
+              "expected": 4,
+              "matched": 0
+            },
+            {
+              "entry": "0x167c0",
+              "name": "<alloc[2ea6bcb46fca0c42]::vec::Vec<rust_algo[14eb271e516d609d]::Item>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x168c0",
+              "name": "<alloc[2ea6bcb46fca0c42]::vec::Vec<alloc[2ea6bcb46fca0c42]::string::String>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x16ac0",
+              "name": "<alloc[2ea6bcb46fca0c42]::vec::in_place_drop::InPlaceDrop<rust_algo[14eb271e516d609d]::Item>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x16b90",
+              "name": "<alloc[2ea6bcb46fca0c42]::vec::into_iter::IntoIter<rust_algo[14eb271e516d609d]::Item>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x16ca0",
+              "name": "<std[bcb96dfbba0ab899]::collections::hash::map::IntoValues<alloc[2ea6bcb46fca0c42]::string::String,rust_algo[14eb271e516d609d]::Item>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x16d70",
+              "name": "<std[bcb96dfbba0ab899]::collections::hash::map::HashMap<alloc[2ea6bcb46fca0c42]::string::String,rust_algo[14eb271e516d609d]::Item>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x16e50",
+              "name": "<rust_algo[14eb271e516d609d]::Item>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x16ef0",
+              "name": "<rust_algo[14eb271e516d609d]::Weighted>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x16ff0",
+              "name": "<(alloc[2ea6bcb46fca0c42]::string::String,rust_algo[14eb271e516d609d]::Item)>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x170c0",
+              "name": "<rust_algo[14eb271e516d609d]::Item,<[rust_algo[14eb271e516d609d]::Item]>::sort_by<rust_algo[14eb271e516d609d]::dedupe::{closure#0}>::{closure#0},alloc[2ea6bcb46fca0c42]::vec::Vec<rust_algo[14eb271e516d609d]::Item>>",
+              "expected": 5,
+              "matched": 0
+            },
+            {
+              "entry": "0x171e0",
+              "name": "<rust_algo[14eb271e516d609d]::Item,<[rust_algo[14eb271e516d609d]::Item]>::sort_by<rust_algo[14eb271e516d609d]::dedupe::{closure#0}>::{closure#0}>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x177a0",
+              "name": "<rust_algo[14eb271e516d609d]::Item,<[rust_algo[14eb271e516d609d]::Item]>::sort_by<rust_algo[14eb271e516d609d]::dedupe::{closure#0}>::{closure#0}>",
+              "expected": 2,
+              "matched": 0
+            },
+            {
+              "entry": "0x17fa0",
+              "name": "<rust_algo[14eb271e516d609d]::Item,<[rust_algo[14eb271e516d609d]::Item]>::sort_by<rust_algo[14eb271e516d609d]::dedupe::{closure#0}>::{closure#0}>",
+              "expected": 4,
+              "matched": 0
+            },
+            {
+              "entry": "0x18e30",
+              "name": "<alloc[2ea6bcb46fca0c42]::alloc::Global>",
+              "expected": 2,
+              "matched": 0
+            },
+            {
+              "entry": "0x18eb0",
+              "name": "<&alloc[2ea6bcb46fca0c42]::string::String>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x19040",
+              "name": "{closure#0}",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x19070",
+              "name": "{closure#0}",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x190a0",
+              "name": "{closure#0}",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x190b0",
+              "name": "{shim:vtable#0}",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x190c0",
+              "name": "main",
+              "expected": 23,
+              "matched": 1
+            },
+            {
+              "entry": "0x1bce0",
+              "name": "insert",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1bf60",
+              "name": "finish_grow",
+              "expected": 3,
+              "matched": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rust_hello_gnu",
+      "category": "rust",
+      "format": "elf",
+      "arch": "x86_64",
+      "size": 4361776,
+      "gtSource": "elf-symbols",
+      "errors": null,
+      "tools": {
+        "paranoia": {
+          "functions": 608,
+          "sampled": 300,
+          "thunks": 3,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 664,
+          "gtFoundPct": 80.12,
+          "gtNamedPct": 45.48,
+          "callRecallPct": 32.88,
+          "callPrecisionPct": 62.39,
+          "expectedEdges": 222,
+          "matchedEdges": 73,
+          "cLines": 46422,
+          "cChars": 1543372,
+          "wallMs": 1993.6,
+          "analysisMs": 57,
+          "decompileMs": 1455.996,
+          "failureSamples": [],
+          "missingCallSamples": [
+            {
+              "entry": "0x13f70",
+              "name": "std::rt::lang_start::<()>::{closure#0}",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x13f80",
+              "name": "<std::rt::lang_start<()>::{closure#0} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x141a0",
+              "name": "<core::cell::once::OnceCell<core::result::Result<core::option::Option<alloc::boxed::Box<addr2line::unit::DwoUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>>, gimli::read::Error>>>::try_init::<<core::cell::once::OnceCell<core::result::Result<core::option::Option<alloc::boxed::Box<addr2line::unit::DwoUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>>, gimli::read::Error>>>::get_or_init<<addr2line::unit::ResUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>::dwarf_and_unit::{closure#2}>::{closure#0}, !>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x141e0",
+              "name": "<core::cell::once::OnceCell<core::result::Result<core::option::Option<alloc::boxed::Box<addr2line::unit::DwoUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>>, gimli::read::Error>>>::try_init::<<core::cell::once::OnceCell<core::result::Result<core::option::Option<alloc::boxed::Box<addr2line::unit::DwoUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>>, gimli::read::Error>>>::get_or_init<<addr2line::unit::ResUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>::dwarf_and_unit::{closure#4}>::{closure#0}, !>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x14240",
+              "name": "<core::cell::once::OnceCell<core::result::Result<addr2line::function::Function<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>, gimli::read::Error>>>::try_init::<<core::cell::once::OnceCell<core::result::Result<addr2line::function::Function<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>, gimli::read::Error>>>::get_or_init<<addr2line::function::LazyFunction<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>::borrow::{closure#0}>::{closure#0}, !>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x14a70",
+              "name": "<core::cell::once::OnceCell<core::result::Result<addr2line::function::Functions<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>, gimli::read::Error>>>::try_init::<<core::cell::once::OnceCell<core::result::Result<addr2line::function::Functions<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>, gimli::read::Error>>>::get_or_init<<addr2line::function::LazyFunctions<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>::borrow::{closure#0}>::{closure#0}, !>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x159f0",
+              "name": "<core::cell::once::OnceCell<core::result::Result<addr2line::line::Lines, gimli::read::Error>>>::try_init::<<core::cell::once::OnceCell<core::result::Result<addr2line::line::Lines, gimli::read::Error>>>::get_or_init<<addr2line::line::LazyLines>::borrow<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>::{closure#0}>::{closure#0}, !>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x17ad0",
+              "name": "<std::backtrace_rs::symbolize::gimli::Cache>::with_global::<std::backtrace_rs::symbolize::gimli::resolve::{closure#1}>",
+              "expected": 18,
+              "matched": 12
+            },
+            {
+              "entry": "0x1baf0",
+              "name": "<std::io::error::Error>::new::<&str>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1bc10",
+              "name": "<alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, usize, std::sys::pal::unix::stack_overflow::thread_info::ThreadInfo, alloc::collections::btree::node::marker::Leaf>, alloc::collections::btree::node::marker::KV>>::remove_leaf_kv::<<alloc::collections::btree::map::entry::OccupiedEntry<usize, std::sys::pal::unix::stack_overflow::thread_info::ThreadInfo>>::remove_kv::{closure#0}, alloc::alloc::Global>",
+              "expected": 3,
+              "matched": 2
+            },
+            {
+              "entry": "0x1c820",
+              "name": "core::ptr::drop_glue::<addr2line::Context<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1c930",
+              "name": "core::ptr::drop_glue::<core::result::Result<core::option::Option<alloc::boxed::Box<addr2line::unit::DwoUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>>, gimli::read::Error>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1cc40",
+              "name": "core::ptr::drop_glue::<core::result::Result<&core::result::Result<core::option::Option<alloc::boxed::Box<addr2line::unit::DwoUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>>, gimli::read::Error>, (&core::result::Result<core::option::Option<alloc::boxed::Box<addr2line::unit::DwoUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>>, gimli::read::Error>, core::result::Result<core::option::Option<alloc::boxed::Box<addr2line::unit::DwoUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>>, gimli::read::Error>)>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1ccc0",
+              "name": "core::ptr::drop_glue::<core::result::Result<&core::result::Result<addr2line::function::Functions<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>, gimli::read::Error>, (&core::result::Result<addr2line::function::Functions<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>, gimli::read::Error>, core::result::Result<addr2line::function::Functions<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>, gimli::read::Error>)>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1ccd0",
+              "name": "core::ptr::drop_glue::<core::result::Result<&core::result::Result<addr2line::line::Lines, gimli::read::Error>, (&core::result::Result<addr2line::line::Lines, gimli::read::Error>, core::result::Result<addr2line::line::Lines, gimli::read::Error>)>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1cce0",
+              "name": "core::ptr::drop_glue::<core::result::Result<(), std::io::error::Error>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1ccf0",
+              "name": "core::ptr::drop_glue::<alloc::vec::Vec<addr2line::unit::ResUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1cdc0",
+              "name": "core::ptr::drop_glue::<alloc::vec::Vec<addr2line::unit::SupUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1d0d0",
+              "name": "core::ptr::drop_glue::<alloc::sync::ArcInner<gimli::read::dwarf::Dwarf<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1d2e0",
+              "name": "core::ptr::drop_glue::<addr2line::unit::ResUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1d3e0",
+              "name": "core::ptr::drop_glue::<addr2line::unit::SupUnit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1d430",
+              "name": "core::ptr::drop_glue::<addr2line::unit::ResUnits<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1d510",
+              "name": "core::ptr::drop_glue::<addr2line::unit::SupUnits<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1d700",
+              "name": "core::ptr::drop_glue::<gimli::read::dwarf::Unit<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>, usize>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1d750",
+              "name": "core::ptr::drop_glue::<gimli::read::dwarf::Dwarf<gimli::read::endian_slice::EndianSlice<gimli::endianity::LittleEndian>>>",
+              "expected": 1,
+              "matched": 0
+            }
+          ]
+        },
+        "ghidra": {
+          "functions": 531,
+          "sampled": 300,
+          "thunks": 72,
+          "coveragePct": 98.67,
+          "failed": 4,
+          "gtEntries": 664,
+          "gtFoundPct": 80.12,
+          "gtNamedPct": 45.48,
+          "callRecallPct": 8.99,
+          "callPrecisionPct": 44.09,
+          "expectedEdges": 623,
+          "matchedEdges": 56,
+          "cLines": 34389,
+          "cChars": 1232591,
+          "wallMs": 89718.8,
+          "analysisMs": 50000,
+          "decompileMs": 20558,
+          "failureSamples": [
+            {
+              "entry": "0x17ad0",
+              "name": "<std[bcb96dfbba0ab899]::backtrace_rs::symbolize::gimli::resolve::{closure#1}>",
+              "reason": "Low-level Error: Bad instruction count exceeded:\n    ...\n    Instruction at (ram,0x0011fe50) overlaps instruction at (ram,0x0011fe4e)\n"
+            },
+            {
+              "entry": "0x32743",
+              "name": "new",
+              "reason": "Low-level Error: Bad instruction count exceeded:\n    ...\n    Instruction at (ram,0x001368fa) overlaps instruction at (ram,0x001368f7)\n"
+            },
+            {
+              "entry": "0x36cf0",
+              "name": "next",
+              "reason": "Low-level Error: Bad instruction count exceeded:\n    ...\n    Instruction at (ram,0x0013e7b6) overlaps instruction at (ram,0x0013e7b4)\n"
+            },
+            {
+              "entry": "0x3e070",
+              "name": "eq",
+              "reason": "Low-level Error: Bad instruction count exceeded:\n    ...\n    No pcode could be generated at address: r0x001417cd"
+            }
+          ],
+          "missingCallSamples": [
+            {
+              "entry": "0x13f70",
+              "name": "{closure#0}",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x13f80",
+              "name": "{shim:vtable#0}",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x13f90",
+              "name": "main",
+              "expected": 3,
+              "matched": 0
+            },
+            {
+              "entry": "0x14120",
+              "name": "main",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x141a0",
+              "name": "<<core[940e698046960fd5]::cell::once::OnceCell<core[940e698046960fd5]::result::Result<core[940e698046960fd5]::option::Option<alloc[2ea6bcb46fca0c42]::boxed::Box<addr2line[941fb286b56bac01]::unit::DwoUnit<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>>>,gimli[51fbc075e426583b]::read::Error>>>::get_or_init<<addr2line[941fb286b56bac01]::unit::ResUnit<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>>::dwarf_and_unit::{closure#2}>::{closure#0},!>",
+              "expected": 2,
+              "matched": 0
+            },
+            {
+              "entry": "0x141e0",
+              "name": "<<core[940e698046960fd5]::cell::once::OnceCell<core[940e698046960fd5]::result::Result<core[940e698046960fd5]::option::Option<alloc[2ea6bcb46fca0c42]::boxed::Box<addr2line[941fb286b56bac01]::unit::DwoUnit<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>>>,gimli[51fbc075e426583b]::read::Error>>>::get_or_init<<addr2line[941fb286b56bac01]::unit::ResUnit<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>>::dwarf_and_unit::{closure#4}>::{closure#0},!>",
+              "expected": 2,
+              "matched": 0
+            },
+            {
+              "entry": "0x14240",
+              "name": "<<core[940e698046960fd5]::cell::once::OnceCell<core[940e698046960fd5]::result::Result<addr2line[941fb286b56bac01]::function::Function<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>,gimli[51fbc075e426583b]::read::Error>>>::get_or_init<<addr2line[941fb286b56bac01]::function::LazyFunction<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>>::borrow::{closure#0}>::{closure#0},!>",
+              "expected": 7,
+              "matched": 0
+            },
+            {
+              "entry": "0x14a70",
+              "name": "<<core[940e698046960fd5]::cell::once::OnceCell<core[940e698046960fd5]::result::Result<addr2line[941fb286b56bac01]::function::Functions<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>,gimli[51fbc075e426583b]::read::Error>>>::get_or_init<<addr2line[941fb286b56bac01]::function::LazyFunctions<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>>::borrow::{closure#0}>::{closure#0},!>",
+              "expected": 6,
+              "matched": 0
+            },
+            {
+              "entry": "0x159f0",
+              "name": "<<core[940e698046960fd5]::cell::once::OnceCell<core[940e698046960fd5]::result::Result<addr2line[941fb286b56bac01]::line::Lines,gimli[51fbc075e426583b]::read::Error>>>::get_or_init<<addr2line[941fb286b56bac01]::line::LazyLines>::borrow<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>::{closure#0}>::{closure#0},!>",
+              "expected": 9,
+              "matched": 0
+            },
+            {
+              "entry": "0x17a24",
+              "name": "<<std[bcb96dfbba0ab899]::sync::once_lock::OnceLock<std[bcb96dfbba0ab899]::sync::reentrant_lock::ReentrantLock<core[940e698046960fd5]::cell::RefCell<std[bcb96dfbba0ab899]::io::buffered::linewriter::LineWriter<std[bcb96dfbba0ab899]::io::stdio::StdoutRaw>>>>>::get_or_init<std[bcb96dfbba0ab899]::io::stdio::stdout::{closure#0}>::{closure#0},!>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x17a78",
+              "name": "<<std[bcb96dfbba0ab899]::sync::once_lock::OnceLock<std[bcb96dfbba0ab899]::sync::reentrant_lock::ReentrantLock<core[940e698046960fd5]::cell::RefCell<std[bcb96dfbba0ab899]::io::buffered::linewriter::LineWriter<std[bcb96dfbba0ab899]::io::stdio::StdoutRaw>>>>>::get_or_init<std[bcb96dfbba0ab899]::io::stdio::cleanup::{closure#0}>::{closure#0},!>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x17ad0",
+              "name": "<std[bcb96dfbba0ab899]::backtrace_rs::symbolize::gimli::resolve::{closure#1}>",
+              "expected": 36,
+              "matched": 0
+            },
+            {
+              "entry": "0x1b6c0",
+              "name": "<alloc[2ea6bcb46fca0c42]::alloc::Global>",
+              "expected": 2,
+              "matched": 0
+            },
+            {
+              "entry": "0x1baf0",
+              "name": "<&str>",
+              "expected": 5,
+              "matched": 0
+            },
+            {
+              "entry": "0x1bc10",
+              "name": "<<alloc[2ea6bcb46fca0c42]::collections::btree::map::entry::OccupiedEntry<usize,std[bcb96dfbba0ab899]::sys::pal::unix::stack_overflow::thread_info::ThreadInfo>>::remove_kv::{closure#0},alloc[2ea6bcb46fca0c42]::alloc::Global>",
+              "expected": 6,
+              "matched": 2
+            },
+            {
+              "entry": "0x1c440",
+              "name": "<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>",
+              "expected": 5,
+              "matched": 0
+            },
+            {
+              "entry": "0x1c820",
+              "name": "<addr2line[941fb286b56bac01]::Context<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1c890",
+              "name": "<core[940e698046960fd5]::option::Option<gimli[51fbc075e426583b]::read::line::IncompleteLineProgram<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>,usize>>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1c930",
+              "name": "<core[940e698046960fd5]::result::Result<core[940e698046960fd5]::option::Option<alloc[2ea6bcb46fca0c42]::boxed::Box<addr2line[941fb286b56bac01]::unit::DwoUnit<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>>>,gimli[51fbc075e426583b]::read::Error>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1c9e0",
+              "name": "<core[940e698046960fd5]::result::Result<addr2line[941fb286b56bac01]::function::Functions<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>,gimli[51fbc075e426583b]::read::Error>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1cad0",
+              "name": "<core[940e698046960fd5]::result::Result<std[bcb96dfbba0ab899]::sync::poison::mutex::MutexGuard<()>,std[bcb96dfbba0ab899]::sync::poison::PoisonError<std[bcb96dfbba0ab899]::sync::poison::mutex::MutexGuard<()>>>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1cb40",
+              "name": "<core[940e698046960fd5]::result::Result<addr2line[941fb286b56bac01]::line::Lines,gimli[51fbc075e426583b]::read::Error>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1cc40",
+              "name": "<core[940e698046960fd5]::result::Result<&core[940e698046960fd5]::result::Result<core[940e698046960fd5]::option::Option<alloc[2ea6bcb46fca0c42]::boxed::Box<addr2line[941fb286b56bac01]::unit::DwoUnit<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>>>,gimli[51fbc075e426583b]::read::Error>,(&core[940e698046960fd5]::result::Result<core[940e698046960fd5]::option::Option<alloc[2ea6bcb46fca0c42]::boxed::Box<addr2line[941fb286b56bac01]::unit::DwoUnit<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>>>,gimli[51fbc075e426583b]::read::Error>,core[940e698046960fd5]::result::Result<core[940e698046960fd5]::option::Option<alloc[2ea6bcb46fca0c42]::boxed::Box<addr2line[941fb286b56bac01]::unit::DwoUnit<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>>>,gimli[51fbc075e426583b]::read::Error>)>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1cc50",
+              "name": "<core[940e698046960fd5]::result::Result<&core[940e698046960fd5]::result::Result<addr2line[941fb286b56bac01]::function::Function<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>,gimli[51fbc075e426583b]::read::Error>,(&core[940e698046960fd5]::result::Result<addr2line[941fb286b56bac01]::function::Function<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>,gimli[51fbc075e426583b]::read::Error>,core[940e698046960fd5]::result::Result<addr2line[941fb286b56bac01]::function::Function<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>,gimli[51fbc075e426583b]::read::Error>)>>",
+              "expected": 1,
+              "matched": 0
+            },
+            {
+              "entry": "0x1ccc0",
+              "name": "<core[940e698046960fd5]::result::Result<&core[940e698046960fd5]::result::Result<addr2line[941fb286b56bac01]::function::Functions<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>,gimli[51fbc075e426583b]::read::Error>,(&core[940e698046960fd5]::result::Result<addr2line[941fb286b56bac01]::function::Functions<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>,gimli[51fbc075e426583b]::read::Error>,core[940e698046960fd5]::result::Result<addr2line[941fb286b56bac01]::function::Functions<gimli[51fbc075e426583b]::read::endian_slice::EndianSlice<gimli[51fbc075e426583b]::endianity::LittleEndian>>,gimli[51fbc075e426583b]::read::Error>)>>",
+              "expected": 1,
+              "matched": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sys_cat",
+      "category": "system-elf",
+      "format": "elf",
+      "arch": "x86_64",
+      "size": 39384,
+      "gtSource": "none",
+      "errors": null,
+      "tools": {
+        "paranoia": {
+          "functions": 76,
+          "sampled": 76,
+          "thunks": 0,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 0,
+          "gtFoundPct": null,
+          "gtNamedPct": null,
+          "callRecallPct": null,
+          "callPrecisionPct": null,
+          "expectedEdges": 0,
+          "matchedEdges": 0,
+          "cLines": 10822,
+          "cChars": 263053,
+          "wallMs": 612.6,
+          "analysisMs": 20,
+          "decompileMs": 416.037,
+          "failureSamples": [],
+          "missingCallSamples": []
+        },
+        "ghidra": {
+          "functions": 22,
+          "sampled": 22,
+          "thunks": 117,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 0,
+          "gtFoundPct": null,
+          "gtNamedPct": null,
+          "callRecallPct": null,
+          "callPrecisionPct": null,
+          "expectedEdges": 0,
+          "matchedEdges": 0,
+          "cLines": 1963,
+          "cChars": 46432,
+          "wallMs": 12339.2,
+          "analysisMs": 4000,
+          "decompileMs": 1104,
+          "failureSamples": [],
+          "missingCallSamples": []
+        }
+      }
+    },
+    {
+      "id": "sys_ls",
+      "category": "system-elf",
+      "format": "elf",
+      "arch": "x86_64",
+      "size": 142312,
+      "gtSource": "none",
+      "errors": null,
+      "tools": {
+        "paranoia": {
+          "functions": 292,
+          "sampled": 292,
+          "thunks": 0,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 6,
+          "gtFoundPct": 100,
+          "gtNamedPct": 100,
+          "callRecallPct": 100,
+          "callPrecisionPct": 100,
+          "expectedEdges": 2,
+          "matchedEdges": 2,
+          "cLines": 65927,
+          "cChars": 1700751,
+          "wallMs": 2603,
+          "analysisMs": 65,
+          "decompileMs": 2294.62,
+          "failureSamples": [],
+          "missingCallSamples": []
+        },
+        "ghidra": {
+          "functions": 98,
+          "sampled": 98,
+          "thunks": 222,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 6,
+          "gtFoundPct": 100,
+          "gtNamedPct": 100,
+          "callRecallPct": 100,
+          "callPrecisionPct": 100,
+          "expectedEdges": 2,
+          "matchedEdges": 2,
+          "cLines": 10853,
+          "cChars": 289134,
+          "wallMs": 31307.7,
+          "analysisMs": 14000,
+          "decompileMs": 5339,
+          "failureSamples": [],
+          "missingCallSamples": []
+        }
+      }
+    },
+    {
+      "id": "sys_true",
+      "category": "system-elf",
+      "format": "elf",
+      "arch": "x86_64",
+      "size": 26936,
+      "gtSource": "none",
+      "errors": null,
+      "tools": {
+        "paranoia": {
+          "functions": 48,
+          "sampled": 48,
+          "thunks": 0,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 0,
+          "gtFoundPct": null,
+          "gtNamedPct": null,
+          "callRecallPct": null,
+          "callPrecisionPct": null,
+          "expectedEdges": 0,
+          "matchedEdges": 0,
+          "cLines": 5627,
+          "cChars": 137818,
+          "wallMs": 446.4,
+          "analysisMs": 10,
+          "decompileMs": 309.061,
+          "failureSamples": [],
+          "missingCallSamples": []
+        },
+        "ghidra": {
+          "functions": 11,
+          "sampled": 11,
+          "thunks": 70,
+          "coveragePct": 100,
+          "failed": 0,
+          "gtEntries": 0,
+          "gtFoundPct": null,
+          "gtNamedPct": null,
+          "callRecallPct": null,
+          "callPrecisionPct": null,
+          "expectedEdges": 0,
+          "matchedEdges": 0,
+          "cLines": 376,
+          "cChars": 9476,
+          "wallMs": 10539.3,
+          "analysisMs": 2000,
+          "decompileMs": 139,
+          "failureSamples": [],
+          "missingCallSamples": []
+        }
+      }
+    }
+  ]
+}

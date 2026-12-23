@@ -97,6 +97,11 @@ fn msvc_rtti_classes_match_the_pdb() {
         let mut checked = 0;
         for (m, our) in &ours {
             let truth = bin.name_at(*m).unwrap_or_default();
+            // The pure-virtual stub is the runtime's, not a method; here it also stands in for
+            // `type_info`'s table (see build_msvc), so the PDB may give it either name.
+            if truth == "_purecall" || truth.contains('`') {
+                continue;
+            }
             let Some((our_class, _)) = our.rsplit_once("::vfunc_") else { continue };
             let Some((true_class, _)) = truth.rsplit_once("::") else { continue };
             assert_eq!(our_class, true_class, "{target}: {m:#x} named {our}, the PDB says {truth}");
@@ -138,6 +143,9 @@ fn itanium_classes_in_a_stripped_pie() {
     }
     let tracked = bin.classes().iter().find(|c| c.name == "Tracked").unwrap();
     assert_eq!(tracked.vtables.len(), 2, "one table per polymorphic base");
+    // With symbols the classes come from the same type_info objects: bases and both tables too.
+    let twin = truth.classes().iter().find(|c| c.name == "Tracked").expect("Tracked in the unstripped copy");
+    assert_eq!((twin.bases.len(), twin.vtables.len()), (tracked.bases.len(), 2), "{twin:?}");
     for b in ["geo::Rect", "geo::Shape", "Logger"] {
         assert!(tracked.bases.iter().any(|x| x == b), "Tracked lacks base {b}: {:?}", tracked.bases);
     }

@@ -1355,6 +1355,29 @@ fn long_straight_line_function_stays_fast() {
     assert!(started.elapsed() < std::time::Duration::from_secs(60), "{:?}", started.elapsed());
 }
 
+/// A Thumb function of 32 768 instructions that keep changing `r7`, whose result is stored: the C view declares thousands of
+/// variables, and checking each against the whole body text was quadratic (a 64 KiB function of this kind took
+/// 1.1 s in a release build, past the fuzzer's 10-second limit with its instrumentation); found by `fuzz/` (`raw`).
+#[test]
+fn thousands_of_variables_stay_fast() {
+    let mut image: Vec<u8> = [0x2000_1000u32, 0x0800_0011, 0x0800_0011, 0x0800_0011].iter().flat_map(|w| w.to_le_bytes()).collect();
+    for _ in 0..0x4000 {
+        image.extend([0x7f, 0x00, 0x7f, 0x40]); // lsls r7, r7, #1; eors r7, r7
+    }
+    image.extend([0x07, 0x60, 0x70, 0x47]); // str r7, [r0]; bx lr
+    let opts = paranoia_core::firmware::RawOptions::for_arch("thumb", 0x0800_0000).unwrap();
+    let mut bin = paranoia_core::Binary::load_raw("shifts.bin", image, &opts).unwrap();
+    bin.analyze();
+    let started = std::time::Instant::now();
+    let c = bin.pseudocode(0x0800_0010).expect("C view of the reset handler");
+    let text = |l: &paranoia_core::PseudoLine| l.tokens.iter().map(|t| t.t.as_str()).collect::<String>();
+    let vars = c.lines.iter().filter(|l| text(l).starts_with("int v")).count();
+    assert!(vars > 1000, "only {vars} variables declared");
+    eprintln!("{vars} variables in {:?}", started.elapsed());
+    // A few seconds in a debug build.
+    assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
+}
+
 /// A universal (fat) Mach-O header whose architecture count is corrupt (0xcffaedfe, four billion)
 /// made loading iterate over billions of entries before failing; found by `fuzz/` (`load`).
 #[test]

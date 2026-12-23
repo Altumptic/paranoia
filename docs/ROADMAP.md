@@ -6,13 +6,13 @@ The goal is to cover the everyday IDA Pro workflow in an open tool that runs ent
 
 Terrako is aimed at people who analyse files they're not allowed to upload anywhere: incident responders, malware analysts, security engineers. That means it has to work offline, be quick, and be safe to point at hostile files. Work done on one sample should not be lost on the next: function memory carries names, comments and now the struct types their variables need to new versions and related samples, from a database that stays on the analyst's machine. It also means that when an AI agent helps with the analysis, the analyst decides what the agent sees and can show afterwards what it saw. That's what `--redact-strings`, `--redact-ips` and `--ledger` in [MCP.md](MCP.md) are for, and the in-app assistant follows the same rule: it can hide the file's strings and IP-like numbers from the model and records what it sent in a local disclosure ledger ([ASSISTANT.md](ASSISTANT.md)).
 
-We don't try to match IDA or Ghidra on the number of architectures or on C++ decompilation. The decompiler work concentrates on x86/x64 and AArch64, which cover Windows, Linux servers, Android and Apple silicon.
+We don't try to match IDA or Ghidra on the number of architectures. The decompiler covers the seven families Terrako disassembles, from one SSA form and one C writer, and each is compared with running code before it is called done.
 
 Claims on this page are measured, not asserted: a reproducible benchmark compares the decompiler, symbol recovery and call-name agreement with Ghidra on real binaries, and commits the raw results and the failures ([BENCHMARK.md](BENCHMARK.md)).
 
 When two things compete, they're done in this order:
 
-1. crashes or hangs on bad input
+1. crashes or hangs on bad input (coverage-guided fuzzing in CI: [FUZZING.md](FUZZING.md))
 2. readable pseudocode on x86/x64, AArch64 and Thumb-2
 3. the agent interface and scripting
 4. Linux and macOS packages
@@ -31,13 +31,13 @@ When two things compete, they're done in this order:
 | AArch64 | ✅ | `adrp`-based references; calls through `adrp` + `add` + `blr` are followed |
 | ARM32, Thumb-2 | ✅ | Mixed ARM/Thumb images, tracked per address |
 | RISC-V | ✅ | RV32/RV64 IMAFDC, compressed instructions |
-| MIPS | ✅ | 32/64-bit, both byte orders, delay slots. Not tested on a full binary yet |
-| PowerPC | ✅ | 32/64-bit, both byte orders, common AltiVec/VSX. No pseudocode |
+| MIPS | ✅ | 32/64-bit, both byte orders, delay slots |
+| PowerPC | ✅ | 32/64-bit, both byte orders, common AltiVec/VSX |
 | Function discovery | ✅ | Entry, exports, symbols, `.pdata`, ELF `.eh_frame_hdr`, Mach-O `LC_FUNCTION_STARTS`, Go's function table. A stripped GNU `ls` goes from 18 functions to 446 with the unwind table (recorded in the CHANGELOG entry for function discovery from `.eh_frame_hdr`); a stripped Go program keeps all its functions and names |
 | Analysis options | ✅ | Unreferenced-function search, built-in signatures, shortest string, SSA passes, and user-marked non-returning functions (plus built-in Rust/Go/Rattle panic/abort recognition) |
 | Function memory | ✅ | Binary diff and a local knowledge base of named functions, with measured accuracy. Remembers the struct types its typed variables need. See [FUNCTION-MEMORY.md](FUNCTION-MEMORY.md) |
 | Switch tables | ✅ | Absolute, MSVC RVA and PIC relative tables |
-| C++ classes | 🟡 | MSVC RTTI in PE (x86, x64): class names, bases, virtual tables, virtual functions named by class, also when stripped. Itanium (GCC, Clang) from symbols or, when stripped, from `type_info` objects through relative relocations (x86-64, AArch64). No member layout, no `obj->vfunc()` in pseudocode yet. See [CPP.md](CPP.md) |
+| C++ classes | 🟡 | MSVC RTTI in PE (x86, x64): class names, bases, virtual tables, virtual functions named by class, also when stripped. Itanium (GCC, Clang) from symbols or, when stripped, from `type_info` objects through relative relocations (x86-64, AArch64). In pseudocode `this` has its class, members are named by offset and virtual calls on known objects name the slot. See [CPP.md](CPP.md) |
 | Listing, graph, cross references | ✅ | |
 | Rename, comments, bookmarks | ✅ | Also pseudocode variables (`N` on a selected variable) |
 | Define code, data, strings; create functions | ✅ | |
@@ -45,7 +45,8 @@ When two things compete, they're done in this order:
 | Search | ✅ | Bytes, text, immediates |
 | Hex view, patching, assembler | ✅ | NOP/invert/force-jump on x86 and AArch64; an x86 assembler for anything else |
 | Pseudocode, x86/x64 | 🟡 | Typed variables, API constants, loops and `switch`, struct member access, types across calls. The default C view is built from SSA (C·SSA: `if`/`else`, loops, `switch` with case bodies, types you set, struct members, API constants); the line-based C view stays one click away |
-| Pseudocode, Thumb-2 | 🟡 | Experimental, same engine as AArch64 (AAPCS: `r0`–`r3`). `it` blocks are kept as text with their condition. Compared with QEMU's Cortex-M model on 40 000 random functions of the supported instructions ([VERIFICATION.md](VERIFICATION.md)); not compared with real firmware |
+| Pseudocode, ARM32 and Thumb-2 | 🟡 | Experimental, same engine as AArch64 (AAPCS). Conditional instructions and `it` blocks are values. Compared with QEMU on random and on gcc-compiled functions ([VERIFICATION.md](VERIFICATION.md)); no floating point, not compared with real firmware |
+| Pseudocode, RISC-V, MIPS, PowerPC | 🟡 | Experimental, same engine. Compared with QEMU on gcc-compiled functions: RISC-V 64, MIPS in both byte orders, PowerPC 32 and PowerPC 64 little-endian. No floating point, no jump tables, imported functions often unnamed on MIPS and RISC-V |
 | Pseudocode, AArch64 | 🟡 | Experimental, built from the SSA form. Types come from the prototypes of called libc and WinAPI functions and from the types you set (`Y`: signature, declaration, `->field`), and they follow calls (a caller's typed argument types the callee's parameter, a callee's result type types the variable that stores it). Compared with QEMU on 60 000 random functions of the supported instructions ([VERIFICATION.md](VERIFICATION.md#aarch64)) |
 | Operand display (`H` `R` `B` `M`) | ✅ | Windows and POSIX enums applied to API arguments |
 | Local types, structs, enums | ✅ | C declarations; apply a struct to data |
@@ -128,7 +129,7 @@ Moved to the next releases: redaction of symbol and function names on request. S
 - [x] Guess the CPU of other raw images from machine-code patterns (36 of 37 real files right, none wrong; MIPS, PowerPC, RISC-V, ARM and Thumb only on synthetic data)
 - [x] Function discovery in raw x86-64, AArch64, ARM and Thumb images: 94.8–99.8 % of the functions on six of the seven dumps measured (x86-64 and AArch64), 63.7 % on MinGW Rust ([FIRMWARE.md](FIRMWARE.md))
 - [ ] Measure the base-address guess and the Cortex-M logic on real firmware images
-- [x] Thumb-2 pseudocode, experimental, built from the SSA form like AArch64's (`it` blocks and unmodelled instructions stay as text). Checked by executing it against QEMU's Cortex-M model: 40 000 random functions of the supported instructions agree ([VERIFICATION.md](VERIFICATION.md)); not yet compared with real firmware source ([FIRMWARE.md](FIRMWARE.md))
+- [x] Thumb-2 pseudocode, experimental, built from the SSA form like AArch64's (unmodelled instructions stay as text; single assignments in `it` blocks became conditional values in December 2026). Checked by executing it against QEMU's Cortex-M model: 40 000 random functions of the supported instructions agree ([VERIFICATION.md](VERIFICATION.md)); not yet compared with real firmware source ([FIRMWARE.md](FIRMWARE.md))
 - [x] SVD files: peripheral and register names in ARM / Thumb listings ([FIRMWARE.md](FIRMWARE.md)); tested on a hand-written file, not yet on vendors' files
 - [x] Named memory regions (yours, plus the Cortex-M map), the Cortex-M system registers, and SVD bit-field names in the Inspector
 
@@ -151,7 +152,8 @@ The first published run names its own weaknesses ([BENCHMARK.md](BENCHMARK.md));
 - [x] Import the COFF symbol table that GNU ld leaves in PE images: GNU-linked Rust PE naming went from 5.6 % to 84.2 % (Ghidra 83.7 % on the same files)
 - [x] 32-bit PE function discovery: a scan for prologues and relocation targets takes `comctl32` from 380 to 1 913 functions (Ghidra 1 883) and agrees with Ghidra on five system DLLs at about 98 % both ways
 - [x] A correctness metric for decompiled C: x86-64 C·SSA is executed against the processor on hand-made functions and on gcc's output (900 compiled functions, 0 mismatches, 13 % not comparable; [VERIFICATION.md](VERIFICATION.md#compiler-output-gcc)). Still open: other compilers (clang, MSVC) and other architectures
-- [ ] A larger, less PE-heavy corpus, later including a malware corpus published as hashes
+- [x] A second, ELF-only corpus on Linux: 11 files (Go, Rust, Ubuntu system programs), with the fixes it led to ([BENCHMARK.md](BENCHMARK.md#second-run-an-elf-corpus-on-linux-23-december-2026))
+- [ ] Mach-O and stripped C++ in the corpus, and a malware corpus published as hashes
 
 ### Later
 

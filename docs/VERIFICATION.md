@@ -1,6 +1,6 @@
 # Is the pseudocode right? Running it against the machine
 
-Pseudocode that looks plausible can still compute something else. For Thumb-2 (Cortex-M) and AArch64 Terrako checks the generated C against real hardware semantics, with no compiler involved. The method is described for Thumb first; [AArch64](#aarch64) follows the same steps.
+Pseudocode that looks plausible can still compute something else. For Thumb-2 (Cortex-M), AArch64 and x86-64 Terrako checks the generated C against real hardware semantics, with no compiler involved; for these and the other architectures it also checks [what a compiler writes](#compiler-output-gcc). The method is described for Thumb first; [AArch64](#aarch64) follows the same steps.
 
 1. A generator writes random Thumb-2 functions: ALU and shift instructions, loads and stores of every size (also sign-extending and with pre/post-index write-back), `if` and `if`/`else` on every condition after `cmp`, `tst` and flag-setting instructions, `cbz`/`cbnz`, counting loops (`do … while` and `while`), a `push {r4, r5, lr}` frame with `r4` as a variable, 32-bit forms (`movw`/`movt`, shifted-register operations, `addw`/`subw`, `mul`/`mla`, `udiv`/`sdiv`, `uxtb`/`sxtb`/`uxth`/`sxth`).
 2. They are assembled into one image together with a driver, and run in **QEMU's Cortex-M model** (`lm3s6965evb`) on ten input sets each (edge values and random ones). The driver prints every result over the UART.
@@ -39,11 +39,13 @@ The first run agreed on 39 of 60 functions. The comparison found, and the fixes 
 
 After the fixes 40 000 random functions (40 seeds of 1 000, ten input sets each) agree.
 
+`it` blocks (`PARANOIA_QEMU_IT=1`, December 2026): `it`, `itt` and `ite` blocks of one or two data instructions after a `cmp`, with any of the fourteen conditions, in about four functions of five. The first runs found two errors in the generator (a `cbz` offset encoded wrongly and branches out of reach) and one in the pseudocode: `c ? (unsigned)x >> 3 : y` is unsigned in C, so an arithmetic shift of it was logical (seed 17); a conditional value with an unsigned arm is now cast like any other unsigned expression. After the fixes 52 000 functions (26 seeds of 2 000, 41 048 of them with `it` blocks) agree; CI runs seven seeds of 2 000.
+
 ## What it does not cover
 
 Honest limits of this check, so a green run is not read as more than it is:
 
-- Only the instructions listed above. `it` blocks, `adc`/`sbc`, `tbb`/`tbh`, `ldm`/`stm` other than `push`/`pop`, `ldrd`/`strd`, `clz`, `rev`, VFP and everything else are kept as text by the lifter and are not compared.
+- Only the instructions listed above. Inside `it` blocks only single assignments are generated (with `PARANOIA_QEMU_IT=1`; stores in a block are not). `adc`/`sbc`, `tbb`/`tbh`, `ldm`/`stm` other than `push`/`pop`, `ldrd`/`strd`, `clz`, `rev`, VFP and everything else are kept as text by the lifter and are not compared.
 - No calls, no stack variables beyond the frame, no function pointers, no jump tables: the functions are leaves of 5–40 instructions. Real compiled code mixes all of these.
 - Shifts by a register are left out: `lsls r0, r1` with an amount of 32 or more gives 0 on the machine and is undefined in C, which the pseudocode prints as `x << y`.
 - Branch conditions after flag-setting instructions other than `cmp`/`tst`/`cmn` are only compared for `eq`, `ne`, `mi` and `pl` (the result alone decides them); overflow conditions (`vs`, `vc`) are written as `__flags_o` and not compared.
@@ -125,6 +127,20 @@ Line-based C view: sign extension from memory or a narrow register read the valu
 
 The functions above are hand-made and hostile on purpose. `compiled_c_pseudocode_matches_the_processor` (`crates/paranoia-core/src/compiled_diff.rs`) checks what a compiler really writes: random C functions (32- and 64-bit parameters, locals of 8 to 64 bits, arithmetic, shifts, `/` and `%` with a non-zero positive divisor, comparisons, `?:`, `if` / `else`, bounded `for` loops, reads from a byte buffer) are compiled by gcc at `-O1`, `-O2` and `-Os` (`-fwrapv`, no vectorisation), the program runs natively and prints each result, and the same ELF is decompiled and the C·SSA text executed by the interpreter. Set `PARANOIA_GCC_RUN` to the prefix that runs Linux commands (`env`, or `wsl -d kali --` on Windows; gcc must be there); `PARANOIA_GCC_FUNCS`, `PARANOIA_GCC_SEED`, `PARANOIA_GCC_VIEW=c` (the line-based view), `PARANOIA_GCC_SHOW=<text of a reason>` (prints the first function that could not be compared for it) and `PARANOIA_GCC_STRICT` (fail on a function that cannot be compared) work as for the other comparisons. CI runs it (job `gcc-native`, seeds 1 to 5, 60 functions each); it fails on a mismatch, not on a function it cannot compare.
 
-Five seeds, 60 functions each, three optimisation levels, eight inputs per function (900 compiled functions), C·SSA: **801 agree, 0 differ, 99 not comparable** (11 %). The mismatch count is the one that matters: no function that could be compared computes something else than gcc's code. The ones that cannot be compared use an instruction the pseudocode still writes as `__asm`: 16-bit `imul`, 8-bit `mul` / `div`, the high-byte registers (`dh`), `setcc` and `cmovcc` after a flag setter other than `cmp` / `test` or in another block, `adc` / `sbb` of a register with itself, SSE moves, and a few shapes of `div` / `idiv`.
+`PARANOIA_GCC_TARGET` picks another processor: gcc's cross compiler builds the program and QEMU's user emulation runs it. Fifteen seeds (1–5 and 11–20), 150 functions each, three optimisation levels, eight inputs per function, C·SSA:
+
+| Target | Compiled functions | Agree | Differ | Not comparable |
+| --- | ---: | ---: | ---: | ---: |
+| x86-64 (this processor) | 6 750 | 6 187 | 0 | 563 |
+| `aarch64` | 6 750 | 6 615 | 0 | 135 |
+| `arm` (ARMv7) | 6 750 | 6 680 | 0 | 70 |
+| `thumb` (ARMv7) | 6 750 | 6 688 | 0 | 62 |
+| `riscv64` | 6 750 | 6 730 | 0 | 20 |
+| `mips` (big-endian) | 6 750 | 6 727 | 0 | 23 |
+| `mipsel` | 6 750 | 6 727 | 0 | 23 |
+| `ppc` (32 bits, big-endian) | 6 750 | 6 705 | 0 | 45 |
+| `ppc64le` | 6 750 | 6 691 | 0 | 59 |
+
+No function that could be compared computes something else than gcc's code. A function that cannot be compared contains an instruction the pseudocode still writes as `__asm`, on x86-64 mostly 8- and 16-bit register forms and SSE moves. The numbers were measured on 23 December 2026 with the gcc of Ubuntu; CI repeats a smaller run on every push (jobs *Pseudocode vs gcc output*). These functions do not call each other, use no floating point, no structures and no jump tables, and no 64-bit types on the 32-bit targets, so the table does not describe real programs.
 
 Found by it, and fixed: a function that returns a value computed in a loop was written as `void` (the return type was guessed from the last instructions of the block with the `ret`; it now follows the accumulator in the SSA form); `div` / `idiv` were `__asm` unless `xor edx, edx` / `cdq` came right before them (gcc puts other instructions between, and uses `xor edx, edx` before a signed division it knows is non-negative); `mul` / `imul` with one operand (how gcc divides by a constant), `cdqe` and `cwde` were `__asm`; `cmovcc` / `setcc` were not recognised when the compiler changed a compared register after the `cmp` (`cmp edx, edi; mov edx, 0; cmovle …`). A second round: `movsx` / `movzx` into a 16-bit register (`movsx dx, dl`, the rest of the register stays) and `cbw` were `__asm` (120 to 99 functions not comparable).

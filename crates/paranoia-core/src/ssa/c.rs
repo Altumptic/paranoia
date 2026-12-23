@@ -577,6 +577,21 @@ impl Gen<'_> {
         }
     }
 
+    /// Whether this operand of a comparison is a sign-extended 32-bit value: written as a cast, or the copy of such a
+    /// value that the comparison reads (`cmp_a`, `cmp_b`).
+    fn sign_extended(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Un("(int)", _) => true,
+            Expr::Use(v, n) if matches!(self.reg_name(*v), "cmp_a" | "cmp_b") => self
+                .f
+                .blocks
+                .iter()
+                .flat_map(|b| &b.stmts)
+                .any(|s| matches!(&s.kind, Kind::Assign { def, ver, expr: Expr::Un("(int)", _), .. } if (def, ver) == (v, n))),
+            _ => false,
+        }
+    }
+
     /// Whether the expression is a load narrower than the register (a `uint8_t`, `uint16_t` or `uint32_t` read),
     /// possibly written in place.
     fn small_load(&self, e: &Expr) -> bool {
@@ -685,6 +700,7 @@ impl Gen<'_> {
                 // (a narrow load is cast to `uint64_t` when it is an operand, see `operand`)
                 Expr::Load(..) => true,
                 Expr::Use(v, n) => self.inline.get(&(*v, *n)).is_some_and(|x| self.has_big_const(x)),
+                // `c ? x : y` takes the common type of its arms: one unsigned arm makes it unsigned
                 Expr::Select(s) => self.has_big_const(&s.then) || self.has_big_const(&s.otherwise),
                 _ => false,
             };
@@ -817,7 +833,13 @@ impl Gen<'_> {
                     // `cmp r32, 0x80000000` holds the sign-extended immediate, a `long long` literal: the difference is
                     // then 64 bits wide, and its sign is no longer bit 31 of the 32-bit result
                     let narrow_min = self.wide64() && self.is_int_cast(&a) && matches!(b, Expr::Const(c) if c == i64::from(i32::MIN));
-                    if narrow_min {
+                    // `cmp w0, w1` whose sign-extended operand is kept in a 64-bit variable: the same
+                    let w32 = |e: &Expr| self.sign_extended(e) || matches!(e, Expr::Const(c) if i32::try_from(*c).is_ok());
+                    let kept =
+                        !(self.is_int_cast(&a) || matches!(a, Expr::Const(_))) || !(self.is_int_cast(&b) || matches!(b, Expr::Const(_)));
+                    let narrow_kept = self.wide64() && kept && w32(&a) && w32(&b);
+                    let narrow = narrow_min || narrow_kept;
+                    if narrow {
                         out.insert(0, tok("(int)", TokenKind::Keyword));
                     } else if (self.has_big_const(&a) && !matches!(a, Expr::Const(_)))
                         || (self.has_big_const(&b) && !matches!(b, Expr::Const(_)))
@@ -829,7 +851,7 @@ impl Gen<'_> {
                     // the difference is computed in 64 bits, as the processor did.
                     let lone = matches!(&a, Expr::Use(v, n) if !self.inline.contains_key(&(*v, *n)));
                     if self.wide64()
-                        && !narrow_min
+                        && !narrow
                         && !lone
                         && !self.is_int_cast(&a)
                         && !self.is_int_cast(&b)
@@ -1871,6 +1893,7 @@ impl SsaFunction {
         crate::pseudo_types::recover_loops(&mut out);
         drop_unused_labels(&mut out);
         inline_exits(&mut out);
+        drop_unused_labels(&mut out);
 
         // Locals numbered in order of appearance.
         let mut renum: HashMap<String, String> = HashMap::new();
@@ -1936,20 +1959,19 @@ impl SsaFunction {
         let body_text: String = out.iter().flat_map(|l| l.tokens.iter().map(|t| t.t.as_str())).collect::<Vec<_>>().join(" ");
         let mut head = vec![line(0, Some(o.entry), sig), line(0, None, vec![tok("{", TokenKind::Punct)])];
         let mut slots: Vec<String> = Vec::new();
+        let mut seen: HashSet<&str> = HashSet::new();
         for l in &out {
             for t in &l.tokens {
-                if t.k == TokenKind::Register && (t.t.starts_with("var_") || t.t.starts_with("arg_")) && !slots.contains(&t.t) {
+                if t.k == TokenKind::Register && (t.t.starts_with("var_") || t.t.starts_with("arg_")) && seen.insert(t.t.as_str()) {
                     slots.push(t.t.clone());
                 }
             }
         }
         slots.sort();
-        for v in g
-            .locals
-            .iter()
-            .filter(|v| body_text.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == v.as_str()))
-            .chain(slots.iter())
-        {
+        // The words of the body, split once: a scan of the whole text per local was quadratic (a 64 KiB
+        // Thumb function with thousands of locals took seconds).
+        let words: HashSet<&str> = body_text.split(|c: char| !c.is_alphanumeric() && c != '_').collect();
+        for v in g.locals.iter().filter(|v| words.contains(v.as_str())).chain(slots.iter()) {
             let mut t = decl(v);
             t.push(tok(v.clone(), TokenKind::Register));
             t.push(tok(";", TokenKind::Punct));
@@ -2142,15 +2164,26 @@ fn structure_do_while(lines: &mut [PseudoLine]) {
         changed = false;
         guard += 1;
         let totals = goto_counts(lines);
+        // The last `if (…) goto X;` line for each X: a label with none after it has no back edge,
+        // and the scan below need not go past it.
+        let mut last_if_goto: HashMap<String, usize> = HashMap::new();
+        for (j, l) in lines.iter().enumerate() {
+            if l.tokens.first().is_some_and(|t| t.k == TokenKind::Keyword && t.t == "if") {
+                if let Some(t) = goto_target(l) {
+                    last_if_goto.insert(t.to_string(), j);
+                }
+            }
+        }
         for h in 0..lines.len() {
             if !is_label(&lines[h]) {
                 continue;
             }
             let head = lines[h].tokens[0].t.clone();
+            let Some(&last) = last_if_goto.get(&head).filter(|&&j| j > h) else { continue };
             let d = lines[h].indent + 1;
             // The conditional back edge at depth d, before the block ends.
             let mut back = None;
-            for (j, l) in lines.iter().enumerate().skip(h + 1) {
+            for (j, l) in lines.iter().enumerate().take(last + 1).skip(h + 1) {
                 if l.indent < d && !(is_label(l) && l.indent + 1 == d) {
                     break;
                 }

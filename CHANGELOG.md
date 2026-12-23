@@ -2,24 +2,19 @@
 
 Notable changes in each release. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [SemVer](https://semver.org/) (0.x: minor versions may change behaviour). Release notes on GitHub have the download links and how to verify them.
 
-## Unreleased
+## 0.12.0 — 2026-12-23
 
 ### Security
+- The build tools use node-tar 8.1.12 instead of 7.5.24, which removes the 22 node-tar advisories (symlink escapes, PAX header injection, memory exhaustion on crafted archives) that the dependency audit had accepted until 31 January 2027 (PSB-EX-7). tar runs only on the build machine; the app itself has no runtime dependencies.
 - Six defects in the handling of malformed or hostile input, found by coverage-guided fuzzing and fixed, each with a regression test ([docs/FUZZING.md](docs/FUZZING.md)): an engine abort (stack overflow) in the C·SSA view of a long instruction chain; a panic on a `.pat` file with non-ASCII bytes; a panic on C declarations with a no-break space; minutes of work on a Thumb image with a long run of zeros (SSA view: 158 s, now 0.16 s), on corrupt ELF files with very large functions (pseudocode: 200 s, now 3 s) and on a universal Mach-O header with a corrupt architecture count (refused at once).
 
 ### Added
+- Pseudocode for ARM32, RISC-V (32 and 64 bits), MIPS and PowerPC (32 and 64 bits, both byte orders); before, these had disassembly and graphs only. ARM, Thumb-2 and AArch64 conditional instructions are values now, not text. Random C functions compiled by gcc for x86-64 and eight other targets are run and compared with their pseudocode: of 60 750 compiled functions none differ and 1 000 (1.6 %) could not be compared ([docs/VERIFICATION.md](docs/VERIFICATION.md#compiler-output-gcc)). Floating point is still written as text.
+- C++ classes in the pseudocode: `this` has its class in virtual methods, an object whose virtual table is set has its class, members read or written get names by offset (`a1->field_18`), a virtual call on an object of a known class names its slot (`v4->vfunc_2(i)`, or the method when its name is known), and table addresses read `&Book::vftable` ([docs/CPP.md](docs/CPP.md)).
+- A call in C·SSA passes the arguments the called function reads, a few calls deep, instead of every register that might hold one; addresses in it show the string, function or variable they point to.
+- Thumb-2 `it` blocks in pseudocode: an instruction in a block that is a single assignment becomes a conditional value read from the compare before the block (`cmp r0, #0; it eq; moveq r0, #1` is `a1 == 0 ? 1 : a1`). Stores in a block stay as text with their condition. Checked against QEMU's Cortex-M model on 52 000 random functions, 41 048 of them with `it` blocks; CI runs seven seeds.
 - C++ classes from MSVC run-time type information in PE files (x86 and x64), stripped ones included: class names, base classes and virtual tables; every virtual function becomes a function and, without a better name, is named after its class (`Widget::vfunc_2`). Itanium classes (GCC, Clang) come from `vtable for` symbols or, in stripped programs, from `type_info` objects read through the relative relocations of position-independent x86-64 and AArch64 files; Ubuntu's stripped `gdb` gives 374 classes. `paranoia classes` lists them. Checked in CI against the PDB and the symbols of a test program built three ways ([docs/CPP.md](docs/CPP.md)).
 - Coverage-guided fuzzing with cargo-fuzz: targets for executables (`load`), firmware images (`raw`) and the files loaded next to a binary (`sidecar`: PDB, FLIRT, `.pat`, SVD, C types), a seed generator, and a CI job that runs each target for three minutes per push ([docs/FUZZING.md](docs/FUZZING.md)).
-
-### Changed
-- Decompilation of large functions is faster: GNU `ls` goes from 11.4 s to 4.5 s for all three views of every function; the text is byte-identical on 19 000 functions from nine binaries.
-
-### Fixed
-- The analysis-options test no longer fails when the test binary holds more strings than the list keeps.
-
-## 0.12.0 — 2026-12-23
-
-### Added
 - The «Про файл» (About the file) tab now says how the file was built (language, compiler, version, Go module), whether it looks packed, what its imports allow, and which functions and strings to look at first. The same report is on the command line as `paranoia triage <file>`. It lists abilities seen in the imports, not a verdict: ordinary programs use the same calls.
 - Toolchain detection for Go (`.go.buildinfo`), Rust, Rattle and C/C++ (GCC, Clang, MSVC, MinGW).
 - Functions that never return: runtime panics and aborts of Rust, Go and Rattle are recognised, and you can mark your own from the context menu of the listing. Marked functions are listed in the preferences.
@@ -31,6 +26,8 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - Generators for WinGet, Homebrew and AUR manifests from a release's `SHA256SUMS`. Nothing has been submitted to those package managers yet.
 
 ### Changed
+- Function extents: a switch-table case outside a function's known size (from symbols, the PDB or Go's table) is dropped, and a function found inside another one whose size is known ends where that one ends. Wrong table entries had merged whole regions of a program into one function: in a Rust ELF test program the largest function went from 17 575 blocks to 584, and decompiling the benchmark's sampled functions of the two Rust programs from 9.2 minutes to 5.3 s, with the same ground-truth functions found and call-name precision from 33 % to 62 %. Go programs list about 15 % more functions (entry points that other code jumps into, now their own functions) with the same ground truth found.
+- Decompilation of large functions is faster: GNU `ls` goes from 11.4 s to 4.5 s for all three views of every function; the text is byte-identical on 19 000 functions from nine binaries.
 - The first start follows the language of the system: Ukrainian on a Ukrainian system, English elsewhere. A language you have chosen stays. Before, it was always Ukrainian.
 - The Linux menu entry says Terrako, as the Windows shortcut does. The command and the package are still `paranoia`.
 - README and site screenshots are taken in the packaged app (`scripts/screenshots.mjs`), and [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) follows a real security update of `gzip` through it.
@@ -38,6 +35,10 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - CI installs the `.deb`, unpacks the AppImage, mounts the `.dmg` and runs the command-line tool on every system before a release ([docs/VALIDATION-MATRIX.md](docs/VALIDATION-MATRIX.md)). Signing of the Windows and macOS command-line tools is wired and waits for certificates ([docs/SIGNING.md](docs/SIGNING.md)).
 
 ### Fixed
+- Benchmark: Ghidra's addresses for position-independent ELF files are shifted back from its 0x100000 load address, so they compare with the ground truth. A second benchmark run on 11 ELF files is in [docs/BENCHMARK.md](docs/BENCHMARK.md).
+- The analysis-options test no longer fails when the test binary holds more strings than the list keeps.
+- Pseudocode: a conditional value with an unsigned arm (`c ? (unsigned)x >> 3 : y`) was shifted or compared as unsigned where the code is signed.
+- The C view of a function with thousands of variables took seconds (each variable was looked up in the whole text of the body); a 64 KiB Thumb function from the fuzzer goes from 1.1 s to 0.15 s, with the same text.
 - The desktop app no longer asks Google's servers for a spelling dictionary when it starts. Chromium, which Electron is built on, does this on its own; we had switched off spell checking for the window, and that does not stop the download. So our statement that the app makes no network connection by itself was wrong: we measured the request in the published Linux packages of 0.10.0 and 0.11.0. By Electron's documentation Windows does the same and macOS does not. The request names the language of the system and carries nothing about the files you open. The launch test in CI now reads Chromium's network log and fails on any request.
 - The commands that check a download name the repository as it is called now. The signatures of 0.11.0 carry the new name, so the commands printed in its release notes fail; use the ones in [docs/VERIFY.md](docs/VERIFY.md).
 - Imported functions keep their names in programs built with CET landing marks (the default on Ubuntu) and in AArch64 ELF files. Their stubs begin with `endbr64` or `adrp`, were not recognised, and calls showed as `sub_3500` instead of `free`; code after a call to `abort` or `exit` was also read as if the call returned. In the `gzip` of Ubuntu 24.04, 67 stubs are now named, before none were.

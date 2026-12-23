@@ -110,6 +110,10 @@ jobs:
           for seed in 1 2 3 4 5 6; do
             PARANOIA_QEMU_SEED=$seed PARANOIA_QEMU_FUNCS=600 cargo test --release -p paranoia-core --lib thumb_pseudocode_matches_qemu -- --nocapture
           done
+          # Thumb-2 `it` blocks (about four functions in five contain one); seed 17 once caught a signedness bug in `?:`
+          for seed in 1 2 3 4 5 6 17; do
+            PARANOIA_QEMU_IT=1 PARANOIA_QEMU_SEED=$seed PARANOIA_QEMU_FUNCS=2000 cargo test --release -p paranoia-core --lib thumb_pseudocode_matches_qemu -- --nocapture
+          done
           for seed in 1 2 3 4 5; do
             PARANOIA_QEMU_SEED=$seed PARANOIA_QEMU_FUNCS=600 cargo test --release -p paranoia-core --lib aarch64_pseudocode_matches_qemu -- --nocapture
           done
@@ -145,6 +149,43 @@ jobs:
           done
         env:
           PARANOIA_GCC_RUN: env
+          PARANOIA_GCC_FUNCS: "60"
+
+  # The same comparison for the other processors: gcc's cross compiler builds the program and QEMU's user emulation runs it.
+  gcc-cross:
+    name: Pseudocode vs gcc output (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64, packages: gcc-aarch64-linux-gnu }
+          - { target: arm, packages: gcc-arm-linux-gnueabihf }
+          - { target: thumb, packages: gcc-arm-linux-gnueabihf }
+          - { target: riscv64, packages: gcc-riscv64-linux-gnu }
+          - { target: mips, packages: gcc-mips-linux-gnu }
+          - { target: mipsel, packages: gcc-mipsel-linux-gnu }
+          - { target: ppc, packages: gcc-powerpc-linux-gnu }
+          - { target: ppc64le, packages: gcc-powerpc64le-linux-gnu }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-10-16
+        with:
+          toolchain: 1.94.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install the cross compiler and QEMU
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }} qemu-user-static
+      - name: Compare
+        run: |
+          for seed in 1 2 3; do
+            PARANOIA_GCC_SEED=$seed cargo test --release -p paranoia-core --lib compiled_c_pseudocode_matches -- --nocapture
+          done
+        env:
+          PARANOIA_GCC_RUN: env
+          PARANOIA_GCC_TARGET: ${{ matrix.target }}
           PARANOIA_GCC_FUNCS: "60"
 
   # C++ class recovery against the compiler: tests/data/classes.cpp is built with clang for Windows
@@ -340,7 +381,8 @@ jobs:
       - name: Package
         shell: bash
         run: |
-          name="paranoia-cli-${GITHUB_REF_NAME}-${{ matrix.name }}"
+          # A branch name can hold a slash (workflow_dispatch from feature/x); a tag never does.
+          name="paranoia-cli-${GITHUB_REF_NAME//\//-}-${{ matrix.name }}"
           mkdir "$name"
           cp "target/${{ matrix.target }}/release/paranoia" LICENSE "$name/"
           tar -czf "$name.tar.gz" "$name"
@@ -402,7 +444,7 @@ jobs:
           node scripts/smoke-cli.mjs --bin ./target/release/paranoia.exe --sample ./target/release/paranoia.exe --version "$version"
       - name: Package
         shell: bash
-        run: cp target/release/paranoia.exe "paranoia-cli-${GITHUB_REF_NAME}-windows-x64.exe"
+        run: cp target/release/paranoia.exe "paranoia-cli-${GITHUB_REF_NAME//\//-}-windows-x64.exe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-windows-x64
@@ -674,7 +716,7 @@ jobs:
   publish:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [engine, thumb-qemu, x86-native, gcc-native, frontend, audit, release-metadata, cli, cli-windows, desktop]
+    needs: [engine, thumb-qemu, x86-native, gcc-native, gcc-cross, cpp-classes, frontend, audit, release-metadata, cli, cli-windows, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write # upload release assets
