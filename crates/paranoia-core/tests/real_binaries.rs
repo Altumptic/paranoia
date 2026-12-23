@@ -1278,13 +1278,17 @@ fn analysis_options_apply_and_revert() {
     let exe = std::env::current_exe().expect("test binary");
     let mut bin = paranoia_core::Binary::load("self", std::fs::read(exe).expect("read")).expect("load");
     let full = bin.analyze();
+    // The test binary can hold more strings than the list keeps (a large debug build does), so
+    // compare what is listed, not how many: the default lists short strings, the narrow one none.
+    let short = bin.strings().iter().filter(|s| s.value.chars().count() < 12).count();
+    assert!(short > 0, "no string shorter than 12 characters among {}", full.strings);
     let mut options = bin.analysis_options();
     options.gap_scan = false;
     options.min_string_length = 12;
     bin.set_analysis_options(options);
     let narrow = bin.analyze();
     assert!(narrow.functions <= full.functions);
-    assert!(narrow.strings < full.strings, "{} strings of 12+, {} of 4+", narrow.strings, full.strings);
+    assert!(narrow.strings <= full.strings, "{} strings of 12+, {} of 4+", narrow.strings, full.strings);
     assert!(bin.strings().iter().all(|s| s.value.chars().count() >= 12));
     bin.set_analysis_options(paranoia_core::AnalysisOptions::default());
     let again = bin.analyze();
