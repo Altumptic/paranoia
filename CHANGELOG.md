@@ -5,6 +5,7 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 ## Unreleased
 
 ### Security
+- The build tools use node-tar 8.1.12 instead of 7.5.24, which removes the 22 node-tar advisories (symlink escapes, PAX header injection, memory exhaustion on crafted archives) that the dependency audit had accepted until 31 January 2027 (PSB-EX-7). tar runs only on the build machine; the app itself has no runtime dependencies.
 - Six defects in the handling of malformed or hostile input, found by coverage-guided fuzzing and fixed, each with a regression test ([docs/FUZZING.md](docs/FUZZING.md)): an engine abort (stack overflow) in the C·SSA view of a long instruction chain; a panic on a `.pat` file with non-ASCII bytes; a panic on C declarations with a no-break space; minutes of work on a Thumb image with a long run of zeros (SSA view: 158 s, now 0.16 s), on corrupt ELF files with very large functions (pseudocode: 200 s, now 3 s) and on a universal Mach-O header with a corrupt architecture count (refused at once).
 
 ### Added
