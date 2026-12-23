@@ -2455,17 +2455,28 @@ fn inline_exits(lines: &mut Vec<PseudoLine>) {
 
 /// Removes top-level statements between a `return` / `goto` and the next label or closing brace: nothing reaches them.
 fn drop_unreachable(lines: &mut Vec<PseudoLine>) {
-    let mut ended = false;
-    lines.retain(|l| {
-        if is_label(l) || l.indent == 0 {
-            ended = false;
+    let ends = |l: &PseudoLine| {
+        l.indent == 1 && (l.tokens.first().is_some_and(|t| t.k == TokenKind::Keyword && t.t == "return") || plain_goto(l).is_some())
+    };
+    let mut i = 0;
+    while i < lines.len() {
+        if !ends(&lines[i]) {
+            i += 1;
+            continue;
         }
-        let keep = !ended;
-        if l.indent == 1 {
-            ended |= l.tokens.first().is_some_and(|t| t.k == TokenKind::Keyword && t.t == "return") || plain_goto(l).is_some();
+        let end = lines[i + 1..].iter().position(|l| l.indent == 0).map_or(lines.len(), |k| i + 1 + k);
+        // A label inside a loop of that code may still be reached from elsewhere: then all of it stays, a part would
+        // leave a brace without its other half.
+        let inside: HashSet<&str> = lines[i + 1..end].iter().filter(|l| is_label(l)).map(|l| l.tokens[0].t.as_str()).collect();
+        let reached = !inside.is_empty()
+            && lines.iter().enumerate().any(|(k, l)| !(i + 1..end).contains(&k) && goto_target(l).is_some_and(|t| inside.contains(t)));
+        if !reached {
+            lines.drain(i + 1..end);
+            i += 1;
+        } else {
+            i = end;
         }
-        keep
-    });
+    }
 }
 
 fn drop_unused_labels(lines: &mut Vec<PseudoLine>) {
@@ -2711,6 +2722,31 @@ mod tests {
             assert!(depth >= 0, "{text}");
         }
         assert_eq!(depth, 0, "braces balance: {text}");
+    }
+
+    #[test]
+    fn unreachable_code_goes_with_the_braces_around_it() {
+        let l = |indent: u8, t: &[(&str, TokenKind)]| line(indent, None, t.iter().map(|(t, k)| tok(*t, *k)).collect());
+        let label = |indent: u8, name: &str| l(indent, &[(name, TokenKind::Symbol), (":", TokenKind::Punct)]);
+        let goto = |indent: u8, name: &str| {
+            l(indent, &[("goto", TokenKind::Keyword), (" ", TokenKind::Text), (name, TokenKind::Symbol), (";", TokenKind::Punct)])
+        };
+        let mut v = vec![
+            goto(1, "loc_1"),
+            l(1, &[("while (1) {", TokenKind::Punct)]),
+            label(1, "loc_2"),
+            goto(2, "loc_2"),
+            l(1, &[("}", TokenKind::Punct)]),
+            label(0, "loc_1"),
+        ];
+        assert!(is_label(&v[2]) && plain_goto(&v[0]).is_some());
+        // Reached from outside: nothing goes.
+        let mut kept = v.clone();
+        kept.push(goto(1, "loc_2"));
+        drop_unreachable(&mut kept);
+        assert_eq!(kept.len(), 7);
+        drop_unreachable(&mut v);
+        assert_eq!(v.len(), 2, "{v:?}");
     }
 
     #[test]

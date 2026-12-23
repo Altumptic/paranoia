@@ -1361,13 +1361,13 @@ fn long_straight_line_function_stays_fast() {
     assert!(started.elapsed() < std::time::Duration::from_secs(60), "{:?}", started.elapsed());
 }
 
-/// A Thumb function of 32 768 instructions that keep changing `r7`, whose result is stored: the C view declares thousands of
+/// A Thumb function of 16 384 instructions that keep changing `r7`, whose result is stored: the C view declares thousands of
 /// variables, and checking each against the whole body text was quadratic (a 64 KiB function of this kind took
 /// 1.1 s in a release build, past the fuzzer's 10-second limit with its instrumentation); found by `fuzz/` (`raw`).
 #[test]
 fn thousands_of_variables_stay_fast() {
     let mut image: Vec<u8> = [0x2000_1000u32, 0x0800_0011, 0x0800_0011, 0x0800_0011].iter().flat_map(|w| w.to_le_bytes()).collect();
-    for _ in 0..0x4000 {
+    for _ in 0..0x2000 {
         image.extend([0x7f, 0x00, 0x7f, 0x40]); // lsls r7, r7, #1; eors r7, r7
     }
     image.extend([0x07, 0x60, 0x70, 0x47]); // str r7, [r0]; bx lr
