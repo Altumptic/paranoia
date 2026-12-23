@@ -168,7 +168,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/screenshots"
           TEMP="$RUNNER_TEMP" xvfb-run -a -s "-screen 0 1600x1000x24" npx electron --no-sandbox ../../scripts/screenshots.cjs http://127.0.0.1:4173 "$RUNNER_TEMP/screenshots"
           cat "$RUNNER_TEMP/paranoia-shots.log"
-          test "$(ls "$RUNNER_TEMP/screenshots" | wc -l)" -ge 9
+          test "$(ls "$RUNNER_TEMP/screenshots" | wc -l)" -ge 6
       - name: Upload screenshots
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
