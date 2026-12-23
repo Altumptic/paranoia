@@ -216,6 +216,7 @@ impl Session {
             "triage" => to(b.triage()),
             "functions" => to(b.functions()),
             "symbols" => to(b.symbols()),
+            "classes" => to(b.classes()),
             "strings" => to(b.strings()),
             "disassemble" => {
                 let a: Disasm = args(args_v)?;

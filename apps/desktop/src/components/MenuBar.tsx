@@ -85,7 +85,7 @@ export function useMenus(): MenuGroup[] {
     const tab = (id: CenterTab, key: string): MenuItem => ({ label: t(TAB_KEY[id]), keys: key, checked: centerTab === id, disabled: noFile, run: () => st().set("centerTab", id) });
     const themeItem = (id: ThemePref, label: string): MenuItem => ({ label, checked: theme === id, run: () => setTheme(id) });
     const langItem = (l: "uk" | "en", label: string): MenuItem => ({ label, checked: readPrefs().lang === l, run: () => savePrefs({ ...readPrefs(), lang: l }) });
-    const panel = (id: "names" | "exports" | "symbols" | "types" | "bookmarks" | "sections", label: string): MenuItem => ({
+    const panel = (id: "names" | "exports" | "symbols" | "classes" | "types" | "bookmarks" | "sections", label: string): MenuItem => ({
       label,
       checked: sidebarOpen && sidebarTab === id,
       disabled: noFile,
@@ -180,6 +180,7 @@ export function useMenus(): MenuGroup[] {
           panel("exports", t("m.listExports")),
           panel("sections", t("m.listSections")),
           panel("symbols", t("m.listSymbols")),
+          panel("classes", t("m.listClasses")),
           panel("types", t("m.listTypes")),
           panel("bookmarks", t("m.listBookmarks")),
         ],

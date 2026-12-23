@@ -149,6 +149,8 @@ export function CommandPalette() {
                 e.preventDefault();
                 setSel((s) => Math.max(s - 1, 0));
               } else if (e.key === "Enter") {
+                // Closing gives focus back at once: without this, the same key press would click what gets it.
+                e.preventDefault();
                 run(items[sel]);
               } else if (e.key === "Escape") {
                 close();

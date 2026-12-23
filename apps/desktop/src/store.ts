@@ -10,7 +10,7 @@ import { t } from "./i18n";
 import { runScript } from "./scripting";
 import type { AnalysisStats, Annotations, BinaryInfo, FunctionSummary, InsnPatch, Instruction, SearchKind, TriageReport } from "./engine/types";
 
-export type SidebarTab = "functions" | "names" | "imports" | "exports" | "strings" | "sections" | "symbols" | "types" | "bookmarks";
+export type SidebarTab = "functions" | "names" | "imports" | "exports" | "strings" | "sections" | "symbols" | "classes" | "types" | "bookmarks";
 export type CenterTab = "overview" | "disasm" | "graph" | "pseudo" | "calls" | "hex";
 
 export interface Toast {

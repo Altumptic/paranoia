@@ -389,6 +389,16 @@ export interface TypeHit {
   origin: "user" | "debug";
 }
 
+/** A polymorphic C++ class found from run-time type information or `vtable for` symbols. */
+export interface CppClass {
+  name: string;
+  /** Address of its type descriptor or type_info object; 0 when it is known from a symbol only. */
+  type_info: number;
+  bases: string[];
+  /** One table per base sub-object that has one; `offset` is where that sub-object starts. */
+  vtables: { address: number; offset: number; methods: number[] }[];
+}
+
 export type SearchKind = "bytes" | "text" | "immediate";
 
 export interface Hit {

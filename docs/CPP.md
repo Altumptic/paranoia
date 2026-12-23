@@ -1,6 +1,6 @@
 # C++ classes
 
-Terrako reads the classes of a C++ program from what the compiler leaves in it, and uses them in the function list, the listing, the names list and `paranoia classes`.
+Terrako reads the classes of a C++ program from what the compiler leaves in it, and uses them in the function list, the listing, the pseudocode, the names list, the class list of the app (menu View → List: C++ classes) and `paranoia classes`.
 
 ## What it reads
 

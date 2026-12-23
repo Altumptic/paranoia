@@ -1,7 +1,7 @@
 import { ArrowDownAZ, ArrowDownWideNarrow, ArrowLeft, Bookmark, ChevronDown, ChevronRight, Link2, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { FunctionSource, FunctionSummary, NameEntry, StringEntry, StructDef, Symbol, TypeHit } from "../engine/types";
+import type { CppClass, FunctionSource, FunctionSummary, NameEntry, StringEntry, StructDef, Symbol, TypeHit } from "../engine/types";
 import { isAutoName } from "../explain";
 import { useT, type Key, type TFunction } from "../i18n";
 import { fmtAddr, fmtSize, hex, useStore, type SidebarTab } from "../store";
@@ -105,6 +105,7 @@ export function Sidebar() {
         {tab === "strings" && <StringsPanel />}
         {tab === "sections" && <SectionsPanel />}
         {tab === "symbols" && <SymbolsPanel />}
+        {tab === "classes" && <ClassesPanel />}
         {tab === "bookmarks" && <BookmarksPanel />}
         {tab === "types" && <TypesPanel />}
       </div>
@@ -462,6 +463,89 @@ function SymbolsPanel() {
               <span className="row-addr mono">{fmtAddr(s.address, info)}</span>
             </button>
           )}
+        />
+      )}
+    </>
+  );
+}
+
+/** C++ classes: a class opens to its virtual tables, a table lists the functions in its slots. */
+function ClassesPanel() {
+  const t = useT();
+  const session = useStore((s) => s.session)!;
+  const info = useStore((s) => s.info);
+  const stats = useStore((s) => s.stats);
+  const functions = useStore((s) => s.functions);
+  const goto = useStore((s) => s.goto);
+  const [classes, setClasses] = useState<CppClass[] | null>(null);
+  const [q, setQ, match] = useFilter();
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    let live = true;
+    session.classes().then((c) => live && setClasses(c.sort((a, b) => a.name.localeCompare(b.name))));
+    return () => {
+      live = false;
+    };
+  }, [session, stats]);
+
+  type Row = { kind: "class"; id: string; c: CppClass } | { kind: "table"; address: number; offset: number } | { kind: "method"; slot: number; address: number };
+  const names = useMemo(() => new Map(functions.map((f) => [f.address, f.name])), [functions]);
+  const rows = useMemo(() => {
+    const out: Row[] = [];
+    for (const c of classes ?? []) {
+      if (!match(c.name) && !c.bases.some(match)) continue;
+      const id = `${c.type_info} ${c.name}`;
+      out.push({ kind: "class", id, c });
+      if (!open.has(id)) continue;
+      for (const v of c.vtables) {
+        out.push({ kind: "table", address: v.address, offset: v.offset });
+        v.methods.forEach((address, slot) => out.push({ kind: "method", slot, address }));
+      }
+    }
+    return out;
+  }, [classes, q, open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggle = (id: string) => {
+    const s = new Set(open);
+    if (!s.delete(id)) s.add(id);
+    setOpen(s);
+  };
+
+  return (
+    <>
+      <Title title={t("side.classes")} count={classes?.length ?? 0} />
+      <FilterBox value={q} onChange={setQ} placeholder={t("side.filter.classes")} />
+      {classes == null ? (
+        <div className="empty">
+          <div className="spinner" />
+        </div>
+      ) : classes.length === 0 ? (
+        <div className="empty small">{t("side.noClasses")}</div>
+      ) : rows.length === 0 ? (
+        <div className="empty small">{t("side.noMatches")}</div>
+      ) : (
+        <VirtualList
+          items={rows}
+          rowHeight={36}
+          render={(r) => {
+            if (r.kind === "class") {
+              const title = r.c.bases.length ? `${r.c.name} : ${r.c.bases.join(", ")}` : r.c.name;
+              return (
+                <button className="row lib-row" aria-expanded={open.has(r.id)} onClick={() => toggle(r.id)} title={title}>
+                  {open.has(r.id) ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
+                  <span className="row-main">{title}</span>
+                </button>
+              );
+            }
+            const name = r.kind === "method" ? (names.get(r.address) ?? fmtAddr(r.address, info)) : r.offset ? t("side.vtableAt", { offset: `0x${hex(r.offset)}` }) : t("side.vtable");
+            return (
+              <button className="row" onClick={() => goto(r.address)} title={name}>
+                <span className="row-ord mono">{r.kind === "method" ? r.slot : ""}</span>
+                <span className={r.kind === "method" ? "row-main" : "row-main auto"}>{name}</span>
+                <span className="row-addr mono">{fmtAddr(r.address, info)}</span>
+              </button>
+            );
+          }}
         />
       )}
     </>

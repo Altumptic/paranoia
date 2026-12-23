@@ -4,7 +4,7 @@
 //  * WASM: the same engine compiled to WebAssembly in a Web Worker (browser build).
 
 import { isDefaultAnalysis, readAnalysisOptions, type AnalysisOptions } from "../analysisOptions";
-import type { AddressInfo, AnalysisStats, Annotations, BinaryInfo, CallGraph, Callee, Frame, FunctionGraph, FunctionSummary, Hit, InsnPatch, Instruction, ItemKind, NameEntry, PdbReport, Pseudocode, SearchHit, SearchKind, SigReport, StringEntry, StructDef, Symbol, TriageReport, TypeHit, TypeLibrary, Xref } from "./types";
+import type { AddressInfo, AnalysisStats, Annotations, BinaryInfo, CallGraph, Callee, CppClass, Frame, FunctionGraph, FunctionSummary, Hit, InsnPatch, Instruction, ItemKind, NameEntry, PdbReport, Pseudocode, SearchHit, SearchKind, SigReport, StringEntry, StructDef, Symbol, TriageReport, TypeHit, TypeLibrary, Xref } from "./types";
 import type { WorkerRequest, WorkerResponse } from "./wasm.worker";
 
 type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
@@ -407,6 +407,7 @@ export class Session {
   stats = () => this.c<AnalysisStats>("stats");
   functions = () => this.c<FunctionSummary[]>("functions");
   symbols = () => this.c<Symbol[]>("symbols");
+  classes = () => this.c<CppClass[]>("classes");
   strings = () => this.c<StringEntry[]>("strings");
   disassemble = (va: number, count: number) => this.c<Instruction[]>("disassemble", { va, count });
   previousAnchor = (va: number) => this.c<number | null>("previousAnchor", { va });

@@ -212,7 +212,11 @@ export function EditDialog() {
                   : tr("dlg.edit.ph.rename")
             }
             onKeyDown={(e) => {
-              if (e.key === "Enter") submit();
+              if (e.key === "Enter") {
+                // Closing gives focus back at once: without this, the same key press would click what gets it.
+                e.preventDefault();
+                submit();
+              }
               if (e.key === "Escape") close();
               if (dialog.kind === "enum" && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
                 e.preventDefault();
