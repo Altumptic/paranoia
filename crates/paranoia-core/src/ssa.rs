@@ -24,6 +24,7 @@ use crate::model::Edge;
 pub(crate) mod a64;
 pub(crate) mod arm;
 mod c;
+pub(crate) mod float;
 mod join;
 mod lower;
 pub(crate) mod mips;
@@ -62,7 +63,7 @@ const ARM_NAMES: [&str; 16] = ["r0", "r1", "r2", "r3", "sp", "r5", "r6", "r7", "
 const RSP: Var = 4;
 /// Variables per function: up to 32 registers, the hidden ones below, `lr` / `hi` / `lo` and the like, and the operands
 /// of PowerPC's eight condition fields.
-const VARS: usize = 56;
+const VARS: usize = float::FPBASE as usize + float::FPVARS;
 
 /// Two hidden variables that keep the operands of a `cmp` / `test` for a later `cmovcc` / `setcc`, when the compiler
 /// changes one of those registers in between (`cmp edx, edi; mov edx, 0; cmovle …`: `mov` leaves the flags alone).
@@ -134,6 +135,9 @@ struct Names {
 
 impl Names {
     fn get(self, v: Var) -> &'static str {
+        if float::is_fp(v) {
+            return float::name(self.isa, v);
+        }
         match (self.isa, v) {
             (Isa::A64 | Isa::RiscV | Isa::Mips | Isa::Ppc | Isa::Arm, SHADOW_A) => return "cmp_a",
             (Isa::A64 | Isa::RiscV | Isa::Mips | Isa::Ppc | Isa::Arm, SHADOW_B) => return "cmp_b",
