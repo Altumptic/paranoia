@@ -321,7 +321,8 @@ jobs:
       - name: Package
         shell: bash
         run: |
-          name="paranoia-cli-${GITHUB_REF_NAME}-${{ matrix.name }}"
+          # A branch name can hold a slash (workflow_dispatch from feature/x); a tag never does.
+          name="paranoia-cli-${GITHUB_REF_NAME//\//-}-${{ matrix.name }}"
           mkdir "$name"
           cp "target/${{ matrix.target }}/release/paranoia" LICENSE "$name/"
           tar -czf "$name.tar.gz" "$name"
@@ -355,7 +356,7 @@ jobs:
           ./target/release/paranoia.exe query ./target/release/paranoia.exe inventory > /dev/null
       - name: Package
         shell: bash
-        run: cp target/release/paranoia.exe "paranoia-cli-${GITHUB_REF_NAME}-windows-x64.exe"
+        run: cp target/release/paranoia.exe "paranoia-cli-${GITHUB_REF_NAME//\//-}-windows-x64.exe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-windows-x64
