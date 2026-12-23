@@ -157,6 +157,7 @@
   "overrides": {
     "app-builder-lib": {
       "semver": "7.8.6"
-    }
+    },
+    "tar": "8.1.12"
   }
 }
