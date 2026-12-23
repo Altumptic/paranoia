@@ -143,6 +143,9 @@ fn itanium_classes_in_a_stripped_pie() {
     }
     let tracked = bin.classes().iter().find(|c| c.name == "Tracked").unwrap();
     assert_eq!(tracked.vtables.len(), 2, "one table per polymorphic base");
+    // With symbols the classes come from the same type_info objects: bases and both tables too.
+    let twin = truth.classes().iter().find(|c| c.name == "Tracked").expect("Tracked in the unstripped copy");
+    assert_eq!((twin.bases.len(), twin.vtables.len()), (tracked.bases.len(), 2), "{twin:?}");
     for b in ["geo::Rect", "geo::Shape", "Logger"] {
         assert!(tracked.bases.iter().any(|x| x == b), "Tracked lacks base {b}: {:?}", tracked.bases);
     }
