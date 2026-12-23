@@ -794,6 +794,8 @@ fn decode_arm32(thumb: bool, bytes: &[u8], va: u64) -> (Option<Insn>, Decoded) {
                     d.data_ref = Some(a);
                     d.mem_size = 4;
                 }
+            } else if matches!(h1 & 0xfff0, 0xf850 | 0xf8d0) && h2 >> 12 == 15 {
+                d.flow = Flow::Jump; // ldr.w pc, [rn, …]: how a `switch` with far cases jumps
             } else if h1 & 0xfff0 == 0xe8d0 && h2 & 0xffe0 == 0xf000 {
                 d.flow = Flow::Jump; // tbb / tbh
             }
@@ -1413,6 +1415,17 @@ mod tests {
                 let r = render(arch, &noise, 0x10000, usize::MAX, &NoNames);
                 assert!(r.len() >= noise.len() / 4);
             }
+        }
+    }
+
+    #[test]
+    fn a_thumb_load_into_pc_is_a_jump() {
+        let mut d = Disassembler::new(Arch::Thumb);
+        // ldr.w pc, [r1, r3, lsl #2]; ldr.w pc, [r1, #4]; pop {pc} written as ldr pc, [sp], #4
+        for (code, flow) in
+            [([0x51, 0xf8, 0x23, 0xf0], Flow::Jump), ([0xd1, 0xf8, 0x04, 0xf0], Flow::Jump), ([0x5d, 0xf8, 0x04, 0xfb], Flow::Ret)]
+        {
+            assert_eq!(d.decode(&code, 0x1000).flow, flow, "{code:x?}");
         }
     }
 

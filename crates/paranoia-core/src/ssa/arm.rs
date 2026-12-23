@@ -367,6 +367,12 @@ impl At<'_> {
                 let off = ops[1..].iter().find_map(imm)?;
                 out.push(assign(dst(&ops[0])?, konst(((self.pc() & !3) as i64).wrapping_add(off))));
             }
+            // `adr.w` is decoded as an `add` or `sub` of `pc`
+            O::ADD | O::SUB if self.thumb && matches!(ops[rn], Operand::Reg(r) if r.number() == PC) && imm(&ops[op2]).is_some() => {
+                let off = imm(&ops[op2])?;
+                let base = (self.pc() & !3) as i64;
+                out.push(assign(dst(&ops[0])?, konst(if i.opcode == O::ADD { base + off } else { base - off })));
+            }
             O::ADD => {
                 let (a, b) = (self.reg(&ops[rn])?, self.src(&ops[op2])?);
                 // Adding a constant sets the flags like comparing with its negative.
@@ -1023,6 +1029,14 @@ mod tests {
         assert!(ssa.contains("*(u32 *)0x1010"), "the literal-pool address is folded: {ssa}");
         let c = c_text(&f, true);
         assert!(c.contains("return"), "{c}");
+    }
+
+    #[test]
+    fn an_address_from_pc_is_rounded_down_to_a_word() {
+        // nop; adr.w r0, #8 (at 0x1002: pc is 0x1006); bx lr
+        let b = blocks(&[(0x1000, &[0xbf00, 0xf20f, 0x0008, 0x4770], &[])]);
+        let t = c_text(&build(0x1000, &b), true);
+        assert!(t.contains("return 0x100c;"), "{t}");
     }
 
     #[test]

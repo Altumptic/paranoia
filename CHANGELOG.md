@@ -45,6 +45,7 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - A `switch` ends where its range check says. The check sits in the block in front of the jump and was not found, so the entries of the next tables were followed too, often into the middle of instructions; one function of the same `gzip` had 154 such blocks. Tables whose address is loaded in front of a loop are now recovered as well. On five programs (`gzip` 1.12 twice, 1.13, `ls`, `xz`) every block now starts on an instruction that `objdump` also lists.
 - References in code that several functions share were counted once for each function, so "called from 8 places" could stand next to a list of four. They count once now.
 - A function that is only called through a pointer no longer reads "nothing calls it". The panel says that no direct call was found and lists the places that take its address.
+- Thumb-2: `ldr.w pc, [r1, r3, lsl #2]`, how a `switch` with far cases jumps, ends its block; the table behind it was read as code. An address computed by `adr.w` is rounded down to a word as the processor does.
 - Enter in the search box (Ctrl+K), the rename dialog or the references dialog no longer also presses the button that had the focus before.
 - The file dialog on Linux and macOS lists every file at first. It listed only names with an extension such as `.so` or `.bin`, which hid most programs there.
 - `paranoia … | head` ends quietly instead of printing a Rust panic.
