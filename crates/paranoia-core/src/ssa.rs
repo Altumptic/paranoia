@@ -69,6 +69,20 @@ const VARS: usize = 56;
 pub(crate) const SHADOW_A: Var = 32;
 pub(crate) const SHADOW_B: Var = 33;
 
+/// `ah`, `bh`, `ch`, `dh`: bits 8 to 15 of their register.
+fn is_high_byte(r: Register) -> bool {
+    matches!(r, Register::AH | Register::BH | Register::CH | Register::DH)
+}
+
+/// Whether the first instruction after `i` that reads or replaces the flags reads the carry flag alone (`jb`, `setae`, `adc`).
+fn only_carry_read(after: &[Ins]) -> bool {
+    use iced_x86::{ConditionCode as C, RflagsBits};
+    after
+        .iter()
+        .find(|n| n.condition_code() != C::None || n.rflags_modified() != 0)
+        .is_some_and(|n| matches!(n.condition_code(), C::b | C::ae) || n.rflags_read() == RflagsBits::CF)
+}
+
 /// Whether the instructions after a `cmp` / `test` use its flags in a `cmovcc` / `setcc` / `jcc` after changing one of the
 /// registers (or the memory) it compared: the operands are then kept in the hidden variables.
 fn needs_shadow(after: &[Ins], read: &[Var]) -> bool {
@@ -312,8 +326,10 @@ fn in_segment(i: &Ins) -> bool {
 
 impl Lifter {
     fn reg(&self, r: Register) -> Expr {
+        use Expr::{Bin, Const, Use};
         match var_of(r) {
-            Some(v) => Expr::Use(v, 0),
+            Some(v) if is_high_byte(r) => Bin("&", Box::new(Bin(">>", Box::new(Use(v, 0)), Box::new(Const(8)))), Box::new(Const(0xff))),
+            Some(v) => Use(v, 0),
             None => Expr::Opaque(format!("{r:?}").to_ascii_lowercase()),
         }
     }
@@ -512,11 +528,10 @@ impl Lifter {
         if self.bits != 64 || i.op_kind(0) != OpKind::Register {
             return None;
         }
-        let high = |r: Register| matches!(r, Register::AH | Register::BH | Register::CH | Register::DH);
         let r = i.op_register(0);
         if !matches!(r.size(), 1 | 2)
-            || high(r)
-            || (i.op_count() == 2 && i.op_kind(1) == OpKind::Register && high(i.op_register(1)))
+            || is_high_byte(r)
+            || (i.op_count() == 2 && i.op_kind(1) == OpKind::Register && is_high_byte(i.op_register(1)))
             || (i.op_count() == 2 && i.op_kind(1) == OpKind::Memory)
         {
             return None;
@@ -634,7 +649,7 @@ impl Lifter {
             return Some(vec![Kind::Assign { def: v, ver: 0, expr: value, width: w }]);
         }
         // `setcc r8`: the low byte changes, the rest of the register stays
-        if matches!(i.op_register(0), Register::AH | Register::BH | Register::CH | Register::DH) {
+        if is_high_byte(i.op_register(0)) {
             return None;
         }
         let keep = Expr::Bin("&", Box::new(old), Box::new(Expr::Const(!0xff)));
@@ -786,9 +801,8 @@ impl Lifter {
                 let r = i.op_register(0);
                 let narrow = i.op_kind(0) == OpKind::Register
                     && matches!(r.size(), 1 | 2)
-                    && !matches!(r, Register::AH | Register::BH | Register::CH | Register::DH)
-                    && (i.op_kind(1) != OpKind::Register
-                        || !matches!(i.op_register(1), Register::AH | Register::BH | Register::CH | Register::DH));
+                    && !is_high_byte(r)
+                    && (i.op_kind(1) != OpKind::Register || !is_high_byte(i.op_register(1)));
                 if !narrow || !matches!(op, "+" | "-" | "&" | "|" | "^") {
                     return None;
                 }
@@ -818,10 +832,7 @@ impl Lifter {
                             let signed = m != Mnemonic::Movzx;
                             let e = self.operand(i, 1);
                             let size = if i.op_kind(1) == OpKind::Register { i.op_register(1).size() } else { i.memory_size().size() };
-                            let high = i.op_kind(1) == OpKind::Register
-                                && matches!(i.op_register(1), Register::AH | Register::BH | Register::CH | Register::DH);
                             match (size, signed) {
-                                _ if high => Expr::Opaque("high byte".into()),
                                 (4, true) => a64::sx32(e),
                                 (_, true) => a64::sign_extend(e, size as u8 * 8, 64),
                                 (_, false) if i.op_kind(1) == OpKind::Memory => e,
@@ -833,9 +844,8 @@ impl Lifter {
                 } else {
                     // `mov ax, …` / `mov al, …`: the low bits change, the rest of the register stays.
                     let r = i.op_register(0);
-                    let low = !matches!(r, Register::AH | Register::BH | Register::CH | Register::DH);
-                    let src_ok = i.op_kind(1) != OpKind::Register
-                        || !matches!(i.op_register(1), Register::AH | Register::BH | Register::CH | Register::DH);
+                    let low = !is_high_byte(r);
+                    let src_ok = i.op_kind(1) != OpKind::Register || !is_high_byte(i.op_register(1));
                     match (var_of(r), low && src_ok && matches!(m, Mnemonic::Mov | Mnemonic::Movsx | Mnemonic::Movzx)) {
                         (Some(v), true) => {
                             let bits = r.size() as u32 * 8;
@@ -1003,10 +1013,11 @@ impl Lifter {
             Mnemonic::Nop | Mnemonic::Endbr64 | Mnemonic::Endbr32 => Some(Vec::new()),
             _ => None,
         };
-        if let Some(k) = out {
-            return k;
-        }
-        // Generic: what it reads and writes, from iced's instruction info.
+        out.unwrap_or_else(|| vec![self.generic(i, info)])
+    }
+
+    /// An instruction that is not modelled: its text, and what it reads and writes, from iced's instruction info.
+    fn generic(&self, i: &Ins, info: &mut InstructionInfoFactory) -> Kind {
         let used = info.info(i);
         let mut uses = Vec::new();
         let mut defs = Vec::new();
@@ -1038,7 +1049,7 @@ impl Lifter {
         fmt.options_mut().set_hex_suffix("");
         fmt.options_mut().set_uppercase_hex(false);
         fmt.format(i, &mut text);
-        vec![Kind::Other { text, uses, defs }]
+        Kind::Other { text, uses, defs }
     }
 }
 
@@ -1345,13 +1356,21 @@ pub(crate) fn build_switches(
         for (at, i) in insns.iter().enumerate() {
             let first = stmts.len();
             // a rotate changes CF and OF only: ZF and SF still describe the instruction before it
-            let sets_flags = i.rflags_modified() != 0 && !matches!(i.mnemonic(), Mnemonic::Rol | Mnemonic::Ror);
+            let after = &insns[at + 1..];
+            let sets_flags = i.rflags_modified() != 0 && (!matches!(i.mnemonic(), Mnemonic::Rol | Mnemonic::Ror) || only_carry_read(after));
             let is_push = i.mnemonic() == Mnemonic::Push;
             let carry_in = carry.as_ref().map(|c| c.0.clone());
             let mut lifted_now = lifter.lift(i, &before, compare.as_ref().map(|c| &c.0), carry_in.as_ref(), &mut info);
+            // `bt x, n; jb`, `stc`: they compute nothing but the carry flag, and what reads it must not find an older compare
+            if lifted_now.is_empty() && sets_flags {
+                lifted_now.push(match lifter.carry_source(i) {
+                    Some(((a, b), _)) if only_carry_read(after) => Kind::Flags { test: false, a, b },
+                    _ => lifter.generic(i, &mut info),
+                });
+            }
             // keep the operands of a compare in hidden variables when a register it read is changed before the flags
             // are used
-            if let (Mnemonic::Cmp | Mnemonic::Test, Some(Kind::Flags { test, a, b })) = (i.mnemonic(), lifted_now.last()) {
+            if let (Mnemonic::Cmp | Mnemonic::Test | Mnemonic::Bt, Some(Kind::Flags { test, a, b })) = (i.mnemonic(), lifted_now.last()) {
                 let mut read = Vec::new();
                 a.uses(&mut read);
                 b.uses(&mut read);

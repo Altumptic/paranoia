@@ -418,7 +418,7 @@ impl Gen<'_> {
                 if matches!(*op, "+" | "-" | "*")
                     && self.wide64()
                     && !self.in32.get()
-                    && (self.is_int_cast(a) || self.is_int_cast(b))
+                    && (self.is_int_cast(a) || self.is_int_cast(b) || self.exceeds_int(e))
                     && !self.wide_typed(a)
                     && !self.wide_typed(b)
                 {
@@ -631,6 +631,26 @@ impl Gen<'_> {
         }
     }
 
+    /// Whether an operation on conditions (0 or 1, an `int` in C) and small constants leaves the range of an `int`:
+    /// `(a > b) + 0x7fffffff`.
+    fn exceeds_int(&self, e: &Expr) -> bool {
+        fn largest(g: &Gen<'_>, e: &Expr) -> Option<i64> {
+            if let Some(c) = g.const_value(e, 0) {
+                return c.checked_abs();
+            }
+            match e {
+                Expr::Use(v, n) => g.inline.get(&(*v, *n)).and_then(|x| largest(g, x)),
+                Expr::Bin("==" | "!=" | "<" | "<=" | ">" | ">=" | "&&" | "||", ..) => Some(1),
+                Expr::Bin("+" | "-" | "|" | "^", a, b) => largest(g, a)?.checked_add(largest(g, b)?),
+                Expr::Bin("*", a, b) => largest(g, a)?.checked_mul(largest(g, b)?),
+                Expr::Un("-", a) => largest(g, a),
+                Expr::Select(s) => Some(largest(g, &s.then)?.max(largest(g, &s.otherwise)?)),
+                _ => None,
+            }
+        }
+        largest(self, e).is_some_and(|m| m > i64::from(i32::MAX))
+    }
+
     /// Whether the expression is a load narrower than the register (a `uint8_t`, `uint16_t` or `uint32_t` read),
     /// possibly written in place.
     fn small_load(&self, e: &Expr) -> bool {
@@ -835,6 +855,13 @@ impl Gen<'_> {
             Some(Kind::Flags { test: false, a, b: Expr::Const(0) }) if matches!(cc, "e" | "ne") && self.truth(a).is_some() => {
                 let c = self.truth(a).unwrap_or_default();
                 return if cc == "ne" { c } else { negate(&c) };
+            }
+            // `0 < x` without signs, how the carry flag after `bt` is kept, is `x != 0`
+            Some(Kind::Flags { test: false, a: Expr::Const(0), b }) if matches!(cc, "b" | "ae") => {
+                self.operand(b, &mut out);
+                out.push(tok(if cc == "b" { " != " } else { " == " }, TokenKind::Punct));
+                out.push(num(0));
+                return out;
             }
             Some(Kind::Flags { test: false, a, b }) => {
                 if let Some((o, unsigned)) = op(cc) {
@@ -1997,6 +2024,14 @@ impl SsaFunction {
         for n in &g.narrow {
             types.insert(renum.get(n).cloned().unwrap_or_else(|| n.clone()), "uint32_t".into());
         }
+        // a stack slot has the width it is accessed with: a byte stored there keeps its low 8 bits
+        for (off, size) in &g.slots {
+            match size {
+                1 | 2 => types.insert(Gen::slot(*off), format!("uint{}_t", u32::from(*size) * 8)),
+                4 if f.bits == 64 => types.insert(Gen::slot(*off), "uint32_t".into()),
+                _ => None,
+            };
+        }
         let decl = |v: &str| -> Vec<Token> {
             match types.get(v) {
                 // `char *` reads as `char *v1`, other types as `size_t v1`.
@@ -2768,6 +2803,53 @@ mod tests {
         );
         let t = c(64, &b, true);
         assert!(t.contains("v3 = (int)v1;\n        v1 = 0;\n        if (v3 < -0xff) {"), "{t}");
+    }
+
+    #[test]
+    fn a_jump_on_a_bit_test_reads_the_bit() {
+        // `bt` sets the carry flag alone: the jump must not take an older compare for its condition.
+        let bit = |bt: &str| {
+            let b = func(
+                64,
+                &[
+                    (0x100, &["cmp ecx, edx", bt, "jae 0x200"], &[(0x200, EdgeKind::True), (0x140, EdgeKind::False)]),
+                    (0x140, &["mov eax, 1", "ret"], &[]),
+                    (0x200, &["xor eax, eax", "ret"], &[]),
+                ],
+            );
+            c(64, &b, true)
+        };
+        let t = bit("bt r8d, 0xf");
+        assert!(t.contains(">> 0xf") && !t.contains("a1 <") && !t.contains("a1 >"), "{t}");
+        let t = bit("stc");
+        assert!(!t.contains("a1 <") && !t.contains("a1 >"), "{t}");
+        let b = func(64, &[(0x100, &["bt ecx, 0x1f", "setb al", "movzx eax, al", "ret"], &[])]);
+        let t = c(64, &b, true);
+        assert!(t.contains(">> 0x1f") && !t.contains("__asm"), "{t}");
+    }
+
+    #[test]
+    fn a_high_byte_register_is_bits_8_to_15() {
+        let b = func(64, &[(0x100, &["mov eax, ecx", "test ah, 1", "setne al", "movzx eax, al", "ret"], &[])]);
+        let t = c(64, &b, true);
+        assert!(t.contains(">> 8"), "{t}");
+        let b = func(64, &[(0x100, &["mov eax, ecx", "movzx eax, ah", "ret"], &[])]);
+        let t = c(64, &b, true);
+        assert!(t.contains(">> 8") && t.contains("0xff"), "{t}");
+    }
+
+    #[test]
+    fn a_byte_stored_on_the_stack_is_a_byte() {
+        let b = func(64, &[(0x100, &["not ecx", "mov byte ptr [rsp-8], cl", "movzx eax, byte ptr [rsp-8]", "ret"], &[])]);
+        let t = c(64, &b, true);
+        assert!(t.contains("uint8_t var_8;"), "{t}");
+    }
+
+    #[test]
+    fn a_condition_plus_a_large_constant_is_not_an_int_sum() {
+        let b = func(64, &[(0x100, &["xor eax, eax", "cmp ecx, edx", "setg al", "add rax, 0x7fffffff", "ret"], &[])]);
+        let t = c(64, &b, true);
+        assert!(t.contains("(__int64)") && t.contains("+ 0x7fffffff"), "{t}");
     }
 
     #[test]
