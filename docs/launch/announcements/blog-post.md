@@ -49,7 +49,7 @@ The line-based view agrees on about a fifth. It ignores operand width in places 
 
 The nine differences were real mistakes, for example an unsigned comparison with `0x80000000` that came out signed. After fixing them, and after teaching both the generator and the C-SSA view rotates, carries, 8- and 16-bit arithmetic and bit instructions, 20 000 random functions of 20 seeds agree.
 
-Random functions are not what compilers write, so a second test compiles random C with gcc at `-O1`, `-O2` and `-Os` and compares the same way. Of 900 functions, 801 agree, none differ and 99 could not be compared, because the pseudocode still leaves an instruction in them as `__asm`.
+Random functions are not what compilers write, so a second test compiles random C with gcc at `-O1`, `-O2` and `-Os` and compares the same way. Of 810 000 functions for nine processor targets, none differ and 12 376 could not be compared, because the pseudocode still leaves an instruction in them as `__asm`.
 
 C·SSA is the default x86 view on main since #64, and the line-based C view is one click away. Whether a particular release has that default is stated in its `CHANGELOG.md` section: check it for the version you run. The default was chosen because C·SSA agrees with the processor far more often on these functions; it also shows more casts.
 

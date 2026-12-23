@@ -127,20 +127,20 @@ Line-based C view: sign extension from memory or a narrow register read the valu
 
 The functions above are hand-made and hostile on purpose. `compiled_c_pseudocode_matches_the_processor` (`crates/paranoia-core/src/compiled_diff.rs`) checks what a compiler really writes: random C functions (32- and 64-bit parameters, locals of 8 to 64 bits, arithmetic, shifts, `/` and `%` with a non-zero positive divisor, comparisons, `?:`, `if` / `else`, bounded `for` loops, reads from a byte buffer) are compiled by gcc at `-O1`, `-O2` and `-Os` (`-fwrapv`, no vectorisation), the program runs natively and prints each result, and the same ELF is decompiled and the C·SSA text executed by the interpreter. Set `PARANOIA_GCC_RUN` to the prefix that runs Linux commands (`env`, or `wsl -d kali --` on Windows; gcc must be there); `PARANOIA_GCC_FUNCS`, `PARANOIA_GCC_SEED`, `PARANOIA_GCC_VIEW=c` (the line-based view), `PARANOIA_GCC_SHOW=<text of a reason>` (prints the first function that could not be compared for it) and `PARANOIA_GCC_STRICT` (fail on a function that cannot be compared) work as for the other comparisons. CI runs it (job `gcc-native`, seeds 1 to 5, 60 functions each); it fails on a mismatch, not on a function it cannot compare.
 
-`PARANOIA_GCC_TARGET` picks another processor: gcc's cross compiler builds the program and QEMU's user emulation runs it. Fifteen seeds (1–5 and 11–20), 150 functions each, three optimisation levels, eight inputs per function, C·SSA:
+`PARANOIA_GCC_TARGET` picks another processor: gcc's cross compiler builds the program and QEMU's user emulation runs it. Two hundred seeds (1–200), 150 functions each, three optimisation levels, eight inputs per function, C·SSA:
 
 | Target | Compiled functions | Agree | Differ | Not comparable |
 | --- | ---: | ---: | ---: | ---: |
-| x86-64 (this processor) | 6 750 | 6 187 | 0 | 563 |
-| `aarch64` | 6 750 | 6 615 | 0 | 135 |
-| `arm` (ARMv7) | 6 750 | 6 680 | 0 | 70 |
-| `thumb` (ARMv7) | 6 750 | 6 688 | 0 | 62 |
-| `riscv64` | 6 750 | 6 730 | 0 | 20 |
-| `mips` (big-endian) | 6 750 | 6 727 | 0 | 23 |
-| `mipsel` | 6 750 | 6 727 | 0 | 23 |
-| `ppc` (32 bits, big-endian) | 6 750 | 6 705 | 0 | 45 |
-| `ppc64le` | 6 750 | 6 691 | 0 | 59 |
+| x86-64 (this processor) | 90 000 | 83 024 | 0 | 6 976 |
+| `aarch64` | 90 000 | 88 371 | 0 | 1 629 |
+| `arm` (ARMv7) | 90 000 | 89 189 | 0 | 811 |
+| `thumb` (ARMv7) | 90 000 | 89 292 | 0 | 708 |
+| `riscv64` | 90 000 | 89 667 | 0 | 333 |
+| `mips` (big-endian) | 90 000 | 89 836 | 0 | 164 |
+| `mipsel` | 90 000 | 89 836 | 0 | 164 |
+| `ppc` (32 bits, big-endian) | 90 000 | 89 451 | 0 | 549 |
+| `ppc64le` | 90 000 | 88 958 | 0 | 1 042 |
 
-No function that could be compared computes something else than gcc's code. A function that cannot be compared contains an instruction the pseudocode still writes as `__asm`, on x86-64 mostly 8- and 16-bit register forms and SSE moves. The numbers were measured on 23 December 2026 with the gcc of Ubuntu; CI repeats a smaller run on every push (jobs *Pseudocode vs gcc output*). These functions do not call each other, use no floating point, no structures and no jump tables, and no 64-bit types on the 32-bit targets, so the table does not describe real programs.
+No function that could be compared computes something else than gcc's code. A function that cannot be compared contains an instruction the pseudocode still writes as `__asm`, on x86-64 mostly 8- and 16-bit register forms and SSE moves. The numbers were measured on 23 December 2026 with the gcc of Ubuntu; CI repeats a smaller run on every push (jobs *Pseudocode vs gcc output*). The size of the run matters: 60 750 functions had shown no difference when larger runs found eleven rare errors. Five were in how C reads the text: a negated condition whose inner comparison was flipped instead of the outer one; the sign of a 32-bit difference kept in a 64-bit variable; `-0x80000000`, which C reads as unsigned, in a signed division; the negative of a sign-extended lowest `int`, and the sum of a condition and `0x7fffffff`, both computed in 32 bits. Two were about stack slots: a 16-bit read written as the whole variable, and a byte variable that kept more than a byte. Four were x86-64 instructions: a branch that read a register overwritten after the compare; `dec dl; setg al`, which compares the old `dl` with 1; `bt` followed by a jump, which took its condition from an older compare; and `test ah, 1`, read as a test of `al`. All are fixed, and the table is one run of the fixed version. A rarer one may still be there. These functions do not call each other, use no floating point, no structures and no jump tables, and no 64-bit types on the 32-bit targets, so the table does not describe real programs.
 
 Found by it, and fixed: a function that returns a value computed in a loop was written as `void` (the return type was guessed from the last instructions of the block with the `ret`; it now follows the accumulator in the SSA form); `div` / `idiv` were `__asm` unless `xor edx, edx` / `cdq` came right before them (gcc puts other instructions between, and uses `xor edx, edx` before a signed division it knows is non-negative); `mul` / `imul` with one operand (how gcc divides by a constant), `cdqe` and `cwde` were `__asm`; `cmovcc` / `setcc` were not recognised when the compiler changed a compared register after the `cmp` (`cmp edx, edi; mov edx, 0; cmovle …`). A second round: `movsx` / `movzx` into a 16-bit register (`movsx dx, dl`, the rest of the register stays) and `cbw` were `__asm` (120 to 99 functions not comparable).

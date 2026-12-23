@@ -151,7 +151,7 @@ The first published run names its own weaknesses ([BENCHMARK.md](BENCHMARK.md));
 
 - [x] Import the COFF symbol table that GNU ld leaves in PE images: GNU-linked Rust PE naming went from 5.6 % to 84.2 % (Ghidra 83.7 % on the same files)
 - [x] 32-bit PE function discovery: a scan for prologues and relocation targets takes `comctl32` from 380 to 1 913 functions (Ghidra 1 883) and agrees with Ghidra on five system DLLs at about 98 % both ways
-- [x] A correctness metric for decompiled C: x86-64 C·SSA is executed against the processor on hand-made functions and on gcc's output (900 compiled functions, 0 mismatches, 13 % not comparable; [VERIFICATION.md](VERIFICATION.md#compiler-output-gcc)). Still open: other compilers (clang, MSVC) and other architectures
+- [x] A correctness metric for decompiled C: x86-64 C·SSA is executed against the processor on hand-made functions and on gcc's output for nine targets (810 000 compiled functions, 0 mismatches, 1.5 % not comparable; [VERIFICATION.md](VERIFICATION.md#compiler-output-gcc)). Still open: other compilers (clang, MSVC), floating point, calls and jump tables
 - [x] A second, ELF-only corpus on Linux: 11 files (Go, Rust, Ubuntu system programs), with the fixes it led to ([BENCHMARK.md](BENCHMARK.md#second-run-an-elf-corpus-on-linux-23-december-2026))
 - [ ] Mach-O and stripped C++ in the corpus, and a malware corpus published as hashes
 

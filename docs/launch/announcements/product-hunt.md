@@ -42,7 +42,7 @@ What I would like you to know before you download it:
 
 - It is an early release and nobody has audited it independently.
 - The Windows files are not signed with a Microsoft-trusted certificate, so SmartScreen may warn. The macOS app is not notarised, so you have to allow it by hand. The checksums are signed with Sigstore, and the README shows how to check them.
-- The pseudocode is a reading aid. We run it against a real processor: of 900 small functions compiled by gcc, 801 agree, none differ and 99 could not be compared. Real programs are harder than that. Keep the listing next to it.
+- The pseudocode is a reading aid. We run it against a real processor and QEMU: of 810 000 small functions compiled by gcc for nine processor targets, none differ and 12 376 (1.5 %) could not be compared. Real programs are harder than that. Keep the listing next to it.
 - There is an optional AI assistant. It is off until you choose a server, and then it sends decompiled text to that server. It works with local models too.
 
 I would like to hear where it fails: a file it reads wrongly, or a step that confused you. Issues are open on GitHub.

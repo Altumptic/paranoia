@@ -14,7 +14,7 @@ Terrako is an open-source reverse-engineering tool for PE, ELF and Mach-O. It ru
 
 ## 100 words
 
-Terrako is an Apache-2.0 reverse-engineering tool for PE, ELF and Mach-O, made for people who cannot upload samples. It disassembles, draws control-flow graphs, decompiles, debugs and scripts, and it remembers the functions you name so the next related file starts with your names. It runs on your machine with no telemetry. Its pseudocode is checked against QEMU and a real CPU, and the failures are published: of 900 compiled x86-64 functions 801 agree with the processor, none differ and 99 could not be compared. It is an early release, has no independent audit, and the Windows builds are not signed.
+Terrako is an Apache-2.0 reverse-engineering tool for PE, ELF and Mach-O, made for people who cannot upload samples. It disassembles, draws control-flow graphs, decompiles, debugs and scripts, and it remembers the functions you name so the next related file starts with your names. It runs on your machine with no telemetry. Its pseudocode is checked against QEMU and a real CPU, and the failures are published: of 810 000 small functions compiled by gcc for nine processor targets, none differ and 12 376 (1.5 %) could not be compared. It is an early release, has no independent audit, and the Windows builds are not signed.
 
 ## Tweet-length (under 280 characters)
 
