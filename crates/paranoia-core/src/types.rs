@@ -294,9 +294,11 @@ fn scalar(ty: &str, ptr: u64) -> Option<u64> {
     })
 }
 
-/// Strips `//` and `/* */` comments.
+/// Strips `//` and `/* */` comments. Works on bytes but keeps whole characters: everything it
+/// drops starts and ends at an ASCII byte, so what is left is still UTF-8 (it used to turn each
+/// byte of a non-ASCII character into a character of its own).
 fn strip_comments(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
+    let mut out = Vec::with_capacity(s.len());
     let b = s.as_bytes();
     let mut i = 0;
     while i < b.len() {
@@ -311,11 +313,11 @@ fn strip_comments(s: &str) -> String {
             }
             i += 2;
         } else {
-            out.push(b[i] as char);
+            out.push(b[i]);
             i += 1;
         }
     }
-    out
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Parses C declarations. `ptr_size` is 4 or 8.
@@ -418,7 +420,11 @@ pub fn parse(source: &str, ptr_size: u64) -> Result<TypeLibrary, String> {
             // `TYPE name[N]`, `TYPE *name`, `struct X name`
             let decl = decl.trim_start_matches("struct ").trim_start_matches("union ").trim_start_matches("enum ");
             let (ty_part, name_part) = match decl.rfind(|c: char| c.is_whitespace() || c == '*') {
-                Some(p) => (&decl[..=p], decl[p + 1..].trim()),
+                // The separator may be a multi-byte space (U+00A0): split after the whole character.
+                Some(p) => {
+                    let end = p + decl[p..].chars().next().map_or(1, char::len_utf8);
+                    (&decl[..end], decl[end..].trim())
+                }
                 None => return Err(format!("cannot parse field `{decl}`")),
             };
             let pointer = ty_part.contains('*');
@@ -470,6 +476,15 @@ pub fn parse(source: &str, ptr_size: u64) -> Result<TypeLibrary, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A no-break space (two bytes in UTF-8) between a field's type and name used to panic on a
+    /// slice inside it (found by `fuzz/`, the `sidecar` target). It separates them like a space.
+    #[test]
+    fn multibyte_space_in_a_field() {
+        let lib = parse("struct S { DWORD\u{a0}a; WORD b; };", 8).unwrap();
+        let s = &lib.structs["S"];
+        assert_eq!(s.fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+    }
 
     #[test]
     fn user_types_shadow_debug_types() {

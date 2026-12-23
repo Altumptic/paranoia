@@ -1314,3 +1314,14 @@ fn long_straight_line_function_stays_fast() {
     // Linear now: well under a second in a release build, a few seconds in a debug build.
     assert!(started.elapsed() < std::time::Duration::from_secs(60), "{:?}", started.elapsed());
 }
+
+/// A universal (fat) Mach-O header whose architecture count is corrupt (0xcffaedfe, four billion)
+/// made loading iterate over billions of entries before failing; found by `fuzz/` (`load`).
+#[test]
+fn fat_macho_with_a_huge_count_fails_fast() {
+    let mut bytes = vec![0xca, 0xfe, 0xba, 0xbe, 0xcf, 0xfa, 0xed, 0xfe];
+    bytes.resize(4096, 0);
+    let started = std::time::Instant::now();
+    assert!(paranoia_core::Binary::load("fat", bytes).is_err());
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+}
