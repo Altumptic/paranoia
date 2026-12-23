@@ -116,15 +116,7 @@ const TARGETS: [Target; 9] = [
         false,
         Extend::Zero,
     ),
-    target(
-        "ppc",
-        "powerpc-linux-gnu-gcc",
-        &["-fno-pie", "-no-pie"],
-        &["qemu-ppc", "-L", "/usr/powerpc-linux-gnu"],
-        32,
-        true,
-        Extend::Zero,
-    ),
+    target("ppc", "powerpc-linux-gnu-gcc", &["-fno-pie", "-no-pie"], &["qemu-ppc", "-L", "/usr/powerpc-linux-gnu"], 32, true, Extend::Zero),
     target(
         "ppc64le",
         "powerpc64le-linux-gnu-gcc",
