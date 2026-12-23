@@ -4,6 +4,8 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+## 0.12.0 — 2026-12-23
+
 ### Added
 - The «Про файл» (About the file) tab now says how the file was built (language, compiler, version, Go module), whether it looks packed, what its imports allow, and which functions and strings to look at first. The same report is on the command line as `paranoia triage <file>`. It lists abilities seen in the imports, not a verdict: ordinary programs use the same calls.
 - Toolchain detection for Go (`.go.buildinfo`), Rust, Rattle and C/C++ (GCC, Clang, MSVC, MinGW).
@@ -16,6 +18,7 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - Generators for WinGet, Homebrew and AUR manifests from a release's `SHA256SUMS`. Nothing has been submitted to those package managers yet.
 
 ### Changed
+- The first start follows the language of the system: Ukrainian on a Ukrainian system, English elsewhere. A language you have chosen stays. Before, it was always Ukrainian.
 - The Linux menu entry says Terrako, as the Windows shortcut does. The command and the package are still `paranoia`.
 - README and site screenshots are taken in the packaged app (`scripts/screenshots.mjs`), and [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) follows a real security update of `gzip` through it.
 - Compare with another file: a new variable no longer marks every line after it as changed.

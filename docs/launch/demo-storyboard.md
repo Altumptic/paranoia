@@ -8,7 +8,7 @@ Re-check before recording: every step below against the app of the release you s
 
 Use the two `gzip` programs of [docs/WALKTHROUGH.md](../WALKTHROUGH.md): Ubuntu 24.04, packages `1.12-1ubuntu3` and `1.12-1ubuntu3.2`, hashes on that page. The README screenshots show the same files, taken in the packaged app by [scripts/screenshots.mjs](../../scripts/screenshots.mjs). Put the hashes in the video description. Do not use a malware sample in a public video.
 
-The keys are the ones in the README Keys table. Switch the interface to English first.
+The keys are the ones in the README Keys table.
 
 ## Screencast, 60 to 90 seconds
 

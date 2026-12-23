@@ -98,13 +98,13 @@ Moved to the next releases: redaction of symbol and function names on request. S
 - [x] More prototypes: 146 for POSIX/bionic, Objective-C runtime, libdispatch, Core Foundation, Mach, Security, IOKit, dyld and Android (log, properties, assets, native window, JNI entry points)
 - [ ] A corpus of clang and Rust arm64 binaries on CI
 - [x] C·SSA recovers `else` (nested too), `while`, `do … while` and `for`, and writes a jump table as `switch (index)`, moving the blocks its cases name inside the `case`s when they form a run after the switch (27 of the 31 real switches measured; a case whose block is elsewhere keeps its `goto`, and fall-through still works); well-formedness (balanced braces, every `goto` has its label, no unused label) is checked on 3 393 real functions from three files (762 have an `else`), and all 31 functions whose jump table the line-based pseudocode finds get a `switch` in C·SSA too
-- [x] A comparison of x86-64 pseudocode with the processor itself ([VERIFICATION.md](VERIFICATION.md#x86-64)); C·SSA agrees on 99.6 % of 3 000 random functions
+- [x] A comparison of x86-64 pseudocode with the processor itself ([VERIFICATION.md](VERIFICATION.md#x86-64)); C·SSA agrees on 20 000 random functions
 - [x] The line-based C view (now the second view) is labelled as less exact: it agrees with the processor on about a fifth of the random functions (it ignores operand widths and partial registers), and its tooltip says so and points to C·SSA
 - [ ] Widen what the comparison generates (`rol`, `adc`, string instructions, 8-bit shifts, calls, stack variables, jump tables) and fix what it finds
 - [x] C·SSA declares 32-bit variables `uint32_t` (step 1 of the plan below); further cast reduction needs signedness recovery (`int` vs `unsigned`)
 - [x] The QEMU comparison for AArch64 (64-bit and 32-bit forms; 60 000 random functions agree, see [VERIFICATION.md](VERIFICATION.md#aarch64))
 - [x] Accessibility: a high-contrast theme with an automated contrast test, and a static lint of accessible names, labels and dialog semantics that CI runs ([PRIVACY.md](PRIVACY.md#accessibility))
-- [x] Interface language: Ukrainian by default, English available (Мова / Language in the preferences); both dictionaries have the same keys, checked by a test. Documentation and the engine output stay English
+- [x] Interface language: the language of the system at first (Ukrainian, otherwise English), changed with Мова / Language in the preferences; both dictionaries have the same keys, checked by a test. Documentation and the engine output stay English
 - [ ] Accessibility, still open: a screen-reader audit (the lint is static; it is not a screen-reader test)
 - [x] Make C·SSA the default on x86/x64: (1) 32-bit variables are `uint32_t` (signedness still open); (2) it applies the prototype and variable types you set and struct member access; (3) API constants; (4) `case` bodies inside the `switch` instead of `goto`s; (5) the app opens it first, and the line-based C view stays one click away
 

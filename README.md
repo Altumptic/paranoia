@@ -42,7 +42,7 @@ Terrako (formerly Paranoia) does disassembly, control-flow graphs, decompilation
   <img src="docs/screenshots/listing-light.png" alt="The Code tab (listing) in the light theme" width="49%" />
   <img src="docs/screenshots/overview-uk-light.png" alt="The same About the file tab with the interface in Ukrainian" width="49%" />
 </p>
-<p align="center"><sub>The packaged app on Linux with the <code>gzip</code> of Ubuntu 24.04, taken by <a href="scripts/screenshots.mjs"><code>scripts/screenshots.mjs</code></a>. The interface starts in Ukrainian; for English open the settings menu at the right end of the header and choose <b>Мова / Language</b>. Every command is in that menu, and the menu paths in these documents (for example Help → Check for updates) name its groups.</sub></p>
+<p align="center"><sub>The packaged app on Linux with the <code>gzip</code> of Ubuntu 24.04, taken by <a href="scripts/screenshots.mjs"><code>scripts/screenshots.mjs</code></a>. The interface is Ukrainian on a Ukrainian system and English elsewhere; <b>Мова / Language</b> in the settings menu, at the right end of the header, changes it. Every command is in that menu, and the menu paths in these documents (for example Help → Check for updates) name its groups.</sub></p>
 
 **See it at work:** [what did a security update change?](docs/WALKTHROUGH.md) takes a real Ubuntu fix for `gzip` and finds it in the program without the source, step by step, with the files and hashes to repeat it.
 

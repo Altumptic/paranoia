@@ -16,7 +16,7 @@ export interface Prefs {
   codeSize: number;
   /** High contrast: true/false when chosen here, null to follow the system (prefers-contrast: more). */
   highContrast: boolean | null;
-  /** Interface language (Мова / Language): Ukrainian by default, English as the alternative. */
+  /** Interface language (Мова / Language): the language of the system at first, Ukrainian or English. */
   lang: Lang;
   /** First tab shown when opening a file. */
   defaultTab: DefaultTabPref;
