@@ -784,7 +784,7 @@ fn c_from_ssa_on_real_code() {
         for va in funcs {
             let Some(new) = bin.pseudocode_from_ssa(va) else { continue };
             let t = text(&new);
-            let depth: i64 = t.iter().map(|l| l.matches('{').count() as i64 - l.matches('}').count() as i64).sum();
+            let depth = brace_depth(&new);
             assert_eq!(depth, 0, "{name} {va:#x}: unbalanced\n{}", t.join("\n"));
             let labels: Vec<String> = t.iter().filter_map(|l| l.strip_suffix(':').map(str::to_string)).collect();
             for l in &t {
@@ -1217,6 +1217,12 @@ fn arm64_types_flow_from_caller_to_callee() {
     }
 }
 
+/// Opening minus closing braces of a function, those inside string literals (`"`vtordisp{"`) not counted.
+fn brace_depth(p: &paranoia_core::Pseudocode) -> i64 {
+    let code = p.lines.iter().flat_map(|l| &l.tokens).filter(|t| !t.t.contains('"'));
+    code.map(|t| t.t.matches('{').count() as i64 - t.t.matches('}').count() as i64).sum()
+}
+
 /// The C·SSA text stays well formed on real x86 code now that it also recovers `else`: braces balance, every
 /// `goto` has its label, and every label that is left is jumped to.
 #[test]
@@ -1237,7 +1243,7 @@ fn c_ssa_structure_is_well_formed_on_real_code() {
             let Some(pc) = bin.pseudocode_from_ssa(va) else { continue };
             let t: Vec<String> = pc.lines.iter().map(|l| l.tokens.iter().map(|t| t.t.as_str()).collect()).collect();
             let text = t.join("\n");
-            let depth: i64 = t.iter().map(|l| l.matches('{').count() as i64 - l.matches('}').count() as i64).sum();
+            let depth = brace_depth(&pc);
             assert_eq!(depth, 0, "{path} {va:#x}: unbalanced\n{text}");
             // `case N:` ends with a colon too, but it is not a label this check is about.
             let labels: Vec<&str> = t.iter().filter_map(|l| l.strip_suffix(':')).filter(|l| l.starts_with("loc_")).collect();

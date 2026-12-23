@@ -154,7 +154,7 @@ jobs:
   # The same comparison for the other processors: gcc's cross compiler builds the program and QEMU's user emulation runs it.
   gcc-cross:
     name: Pseudocode vs gcc output (${{ matrix.target }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # 26.04 has no gcc for MIPS
     timeout-minutes: 30
     strategy:
       fail-fast: false

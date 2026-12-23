@@ -39,8 +39,11 @@ __attribute__((noinline)) int total(Item **v, int n) {
 }
 
 int main(int c, char **) {
-    Item *v[2] = {new Book(c), new Pen};
+    Book *book = new Book(c);
+    Pen *pen = new Pen;
+    Item *v[2] = {book, pen};
     int t = total(v, 2);
-    for (Item *x : v) delete x;
+    delete book;
+    delete pen;
     return t;
 }
