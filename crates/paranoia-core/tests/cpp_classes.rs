@@ -162,6 +162,42 @@ fn itanium_classes_in_a_stripped_pie() {
     assert!(same >= 8, "only {same} owners agree ({unknowable} defined by a class without a table)");
 }
 
+/// The pseudocode of the stripped program: `this` has its class, fields have names, and a virtual call on an object of
+/// a known class names the slot.
+#[test]
+fn classes_in_pseudocode() {
+    let dir = out_dir();
+    let exe = dir.join("shop");
+    let built = Command::new("c++")
+        .args(["-O1", "-fno-devirtualize", "-s", "-o"])
+        .arg(&exe)
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/shop.cpp"))
+        .status()
+        .is_ok_and(|s| s.success());
+    if !built || !cfg!(target_os = "linux") {
+        return missing("a C++ compiler for this host");
+    }
+    let mut bin = Binary::load("shop", std::fs::read(&exe).unwrap()).unwrap();
+    bin.analyze();
+    let text = |bin: &Binary, va: u64| -> String {
+        let p = bin.pseudocode_from_ssa(va).unwrap();
+        p.lines.iter().map(|l| l.tokens.iter().map(|t| t.t.as_str()).collect::<String>() + "\n").collect()
+    };
+    let class = |n: &str| bin.classes().iter().find(|c| c.name == n).unwrap_or_else(|| panic!("no class {n}")).clone();
+    // Slots 0 and 1 are the two destructors, 2 is `price`, 3 is `label`.
+    let price = text(&bin, class("Book").vtables[0].methods[2]);
+    assert!(price.contains("(Book *a1, uint32_t a2)") || price.contains("(Book * a1, uint32_t a2)"), "{price}");
+    assert!(price.contains("a1->field_"), "members have names:\n{price}");
+    let fields: Vec<(String, u64)> = bin.class_fields("Book").into_iter().map(|f| (f.name, f.elem_size)).collect();
+    let field = |n: &str, size: u64| fields.contains(&(n.to_string(), size));
+    assert!(field("vftable", 8) && field("field_8", 4) && field("field_10", 8) && field("field_18", 4), "{fields:?}");
+    // `main` builds both objects and deletes them through their tables.
+    let main = bin.xrefs_to(class("Pen").vtables[0].address).iter().find_map(|x| x.function).expect("a function that uses the table");
+    let main = text(&bin, main);
+    assert!(main.contains("->vftable = &Book::vftable;") && main.contains("->vftable = &Pen::vftable;"), "{main}");
+    assert!(main.contains("->vfunc_1();"), "a virtual call on a known object names the slot:\n{main}");
+}
+
 #[test]
 fn itanium_classes_from_symbols() {
     let dir = out_dir();

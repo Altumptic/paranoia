@@ -100,6 +100,8 @@ impl Binary {
         // shape to their common base, even when that base has no table of its own.
         let lineage = |c: &CppClass| -> Vec<String> { std::iter::once(c.name.clone()).chain(c.bases.iter().cloned()).collect() };
         let by_name: HashMap<&str, &CppClass> = classes.iter().map(|c| (c.name.as_str(), c)).collect();
+        let index_of: HashMap<&str, usize> = classes.iter().enumerate().map(|(i, c)| (c.name.as_str(), i)).collect();
+        let mut methods = HashMap::new();
         for (m, at) in &sites {
             let mut common = lineage(at[0].0);
             for (c, _, _) in &at[1..] {
@@ -111,12 +113,17 @@ impl Binary {
             let owner = common.iter().max_by(|a, b| depth(a).cmp(&depth(b)).then_with(|| b.cmp(a))).cloned();
             let (first, offset, slot) = at[0];
             let owner = owner.unwrap_or_else(|| first.name.clone());
+            // An owner without a table of its own (an abstract base) has no entry; the first class stands for it.
+            let class = index_of.get(owner.as_str()).or_else(|| index_of.get(first.name.as_str())).copied().unwrap_or(0);
+            methods.insert(*m, (class, offset));
             let name = if offset == 0 { format!("{owner}::vfunc_{slot}") } else { format!("{owner}::vfunc_{offset:X}_{slot}") };
             if !taken.contains(&name) {
                 taken.insert(name.clone());
                 names.insert(*m, name);
             }
         }
+        self.vtable_at = classes.iter().enumerate().flat_map(|(i, c)| c.vtables.iter().map(move |t| (t.address, (i, t.offset)))).collect();
+        self.class_methods = methods;
         self.class_names = names;
         self.classes = classes;
     }

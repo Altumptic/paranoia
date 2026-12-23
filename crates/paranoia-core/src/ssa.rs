@@ -260,7 +260,21 @@ pub struct SsaFacts {
     pub consts: HashMap<(u64, &'static str), i64>,
 }
 
+/// What a function does with its argument registers, see [`SsaFunction::argument_reads`].
+#[derive(Debug, Default)]
+pub(crate) struct ArgumentReads {
+    /// How many arguments the function's own code reads (the last one read implies those before it).
+    pub direct: usize,
+    /// Callees and the argument positions they get unchanged from the caller.
+    pub passed: Vec<(u64, Vec<usize>)>,
+    /// The function returns a value it computed, or one from a call through a pointer.
+    pub returns: bool,
+    /// Functions of the program whose result it returns.
+    pub returned: Vec<u64>,
+}
+
 /// A function in SSA form.
+#[derive(Clone)]
 pub struct SsaFunction {
     blocks: Vec<Block>,
     bits: u32,
@@ -286,6 +300,11 @@ struct Lifter {
     /// Indirect jumps through a jump table (by address) and the register that indexes it: the index
     /// becomes the last value the jump reads, so the C generator can write `switch (index)`.
     switch_idx: HashMap<u64, Var>,
+}
+
+/// Whether an instruction's memory operand is relative to `fs` / `gs` (thread-local storage, the TEB).
+fn in_segment(i: &Ins) -> bool {
+    matches!(i.memory_segment(), Register::FS | Register::GS)
 }
 
 impl Lifter {
@@ -325,6 +344,21 @@ impl Lifter {
     fn operand(&self, i: &Ins, n: u32) -> Expr {
         match i.op_kind(n) {
             OpKind::Register => self.reg(i.op_register(n)),
+            // Thread-local storage: an address inside the segment, not one of the program's.
+            OpKind::Memory if in_segment(i) => {
+                let name = match (i.memory_segment(), i.memory_size().size()) {
+                    (Register::FS, 1) => "__readfsbyte",
+                    (Register::FS, 2) => "__readfsword",
+                    (Register::FS, 4) => "__readfsdword",
+                    (Register::FS, 8) => "__readfsqword",
+                    (Register::GS, 1) => "__readgsbyte",
+                    (Register::GS, 2) => "__readgsword",
+                    (Register::GS, 4) => "__readgsdword",
+                    (Register::GS, 8) => "__readgsqword",
+                    _ => return Expr::Opaque("?".into()),
+                };
+                Expr::Un(name, Box::new(self.mem(i)))
+            }
             OpKind::Memory => Expr::Load(i.memory_size().size() as u8, Box::new(self.mem(i))),
             OpKind::Immediate8
             | OpKind::Immediate16
@@ -998,6 +1032,8 @@ fn low_bits_only(e: Expr) -> Expr {
         other => Box::new(low_bits_only(other)),
     };
     match e {
+        // the operand's own mask comes off when nothing but the mask is asked of it
+        Expr::Bin("&", inner, m) if *m == Expr::Const(0xffff_ffff) => low_bits_only(*inner),
         Expr::Bin(op @ ("+" | "-" | "*" | "&" | "|" | "^"), a, b) => Expr::Bin(op, strip(a), strip(b)),
         Expr::Bin("<<", a, b) => Expr::Bin("<<", strip(a), b),
         other => other,
@@ -1008,6 +1044,13 @@ fn low_bits_only(e: Expr) -> Expr {
 // Expressions: walking, printing, evaluating
 
 impl Expr {
+    /// The register values the expression reads.
+    fn reads(&self) -> Vec<(Var, u32)> {
+        let mut v = Vec::new();
+        self.uses(&mut v);
+        v
+    }
+
     fn uses_mut(&mut self, f: &mut dyn FnMut(&mut Var, &mut u32)) {
         match self {
             Expr::Use(v, n) => f(v, n),
@@ -1756,6 +1799,98 @@ impl SsaFunction {
         st.constants = self.consts.len();
         st.copies = self.copies.len();
         self.stats = st;
+    }
+
+    /// Which argument registers (`args`, in convention order) the function reads itself, and which it hands to its
+    /// callees unchanged in the same position.
+    pub(crate) fn argument_reads(&self, args: &[Var]) -> ArgumentReads {
+        let at = |v: Var| args.iter().position(|a| *a == v);
+        let mut out = ArgumentReads::default();
+        let mut needed: HashSet<(Var, u32)> = HashSet::new();
+        for s in self.blocks.iter().flat_map(|b| &b.stmts).filter(|s| !s.dead) {
+            let (callee, list) = match &s.kind {
+                Kind::Call { target, args: a, .. } if target.starts_with('[') => {
+                    needed.extend(a.first().map(Expr::reads).unwrap_or_default());
+                    (None, a.get(1..).unwrap_or_default())
+                }
+                Kind::Call { target, args: a, .. } => (u64::from_str_radix(target.trim_start_matches("sub_"), 16).ok(), a.as_slice()),
+                Kind::Branch { cond: None, uses, target: Some(t) } => (Some(*t), uses.as_slice()),
+                // A jump through a pointer names every argument register, in case it is a tail call.
+                Kind::Branch { cond: None, uses, target: None } => {
+                    needed.extend(uses.iter().flat_map(Expr::reads).filter(|k| k.1 != 0 || at(k.0).is_none()));
+                    continue;
+                }
+                k => {
+                    needed.extend(k.uses());
+                    continue;
+                }
+            };
+            let mut passed = Vec::new();
+            for (k, e) in list.iter().enumerate() {
+                match e {
+                    Expr::Use(v, 0) if at(*v) == Some(k) => passed.push(k),
+                    // What the function computed itself, or a leftover of the calling convention.
+                    Expr::Use(v, _) if at(*v) == Some(k) => {}
+                    _ => needed.extend(e.reads()),
+                }
+            }
+            if let (Some(c), false) = (callee, passed.is_empty()) {
+                out.passed.push((c, passed));
+            }
+        }
+        // An entry value may reach its reader through merges.
+        let mut grew = true;
+        while grew {
+            grew = false;
+            for p in self.blocks.iter().flat_map(|b| &b.phis).filter(|p| p.var != RSP && !p.dead) {
+                if needed.contains(&(p.var, p.ver)) {
+                    for (_, n) in &p.args {
+                        grew |= needed.insert((p.var, *n));
+                    }
+                }
+            }
+        }
+        let (returned, through_pointer) = self.returned_calls();
+        out.returns = through_pointer || c::returns_a_written_value(self);
+        out.returned = returned;
+        out.direct = needed.iter().filter(|k| k.1 == 0).filter_map(|k| at(k.0)).map(|k| k + 1).max().unwrap_or(0);
+        out
+    }
+
+    /// The functions whose result this one returns as its own, and whether it returns the result of a call through a
+    /// pointer.
+    pub(crate) fn returned_calls(&self) -> (Vec<u64>, bool) {
+        let mut wanted: HashSet<u32> = HashSet::new();
+        for s in self.blocks.iter().flat_map(|b| &b.stmts) {
+            if let Kind::Return { val: Some(Expr::Use(0, n)) } = &s.kind {
+                wanted.insert(*n);
+            }
+        }
+        let mut grew = true;
+        while grew {
+            grew = false;
+            for p in self.blocks.iter().flat_map(|b| &b.phis).filter(|p| p.var == 0 && !p.dead) {
+                if wanted.contains(&p.ver) {
+                    for (_, n) in &p.args {
+                        grew |= wanted.insert(*n);
+                    }
+                }
+            }
+        }
+        let (mut direct, mut pointer) = (Vec::new(), false);
+        for s in self.blocks.iter().flat_map(|b| &b.stmts) {
+            match &s.kind {
+                Kind::Call { target, ret: Some((0, n)), .. } if wanted.contains(n) => {
+                    match u64::from_str_radix(target.trim_start_matches("sub_"), 16) {
+                        Ok(a) => direct.push(a),
+                        Err(_) => pointer = true,
+                    }
+                }
+                Kind::Branch { cond: None, target: Some(t), .. } if !self.blocks.iter().any(|b| b.start == *t) => direct.push(*t),
+                _ => {}
+            }
+        }
+        (direct, pointer)
     }
 
     /// Dead code: pure definitions without uses, iterated (a dead use frees its inputs).

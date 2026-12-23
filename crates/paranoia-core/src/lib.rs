@@ -24,6 +24,7 @@ mod arm;
 mod asm_x86;
 #[cfg(test)]
 mod compiled_diff;
+mod cpp_view;
 mod demangle;
 pub mod disasm;
 mod discover;
@@ -69,6 +70,7 @@ mod types;
 mod user_proto;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
@@ -223,6 +225,13 @@ pub struct Binary {
     /// (recomputed by every analysis; see `rtti`).
     classes: Vec<CppClass>,
     class_names: HashMap<u64, String>,
+    /// Tables and virtual functions by address: the class (index in `classes`) and the offset of the table.
+    vtable_at: HashMap<u64, (usize, u32)>,
+    class_methods: HashMap<u64, (usize, u32)>,
+    /// Struct layouts of the classes, read from the code that uses them (see `cpp_view`); filled when first needed.
+    class_layouts: Mutex<HashMap<String, Arc<StructDef>>>,
+    /// Which argument registers each function reads (see `callee_shape`); filled when first needed.
+    arg_reads: Mutex<HashMap<u64, Arc<Option<ssa::ArgumentReads>>>>,
     /// Pointer slots the dynamic loader fills (`R_*_RELATIVE`), for reading tables of a PIE.
     relocated: HashMap<u64, u64>,
     /// Annotation snapshots for undo / redo.
@@ -449,6 +458,10 @@ impl Binary {
             lib_names: HashMap::new(),
             classes: Vec::new(),
             class_names: HashMap::new(),
+            vtable_at: HashMap::new(),
+            class_methods: HashMap::new(),
+            class_layouts: Mutex::default(),
+            arg_reads: Mutex::default(),
             relocated,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
@@ -543,6 +556,8 @@ impl Binary {
             // C++ classes come from data alone; their virtual functions are functions even when
             // nothing calls them directly.
             self.build_classes();
+            self.class_layouts = Mutex::default();
+            self.arg_reads = Mutex::default();
             let known: HashSet<u64> = seeds.iter().map(|s| s.address).collect();
             let virtuals: BTreeSet<u64> =
                 self.classes.iter().flat_map(|c| c.vtables.iter().flat_map(|t| t.methods.iter().copied())).collect();
@@ -671,7 +686,7 @@ impl Binary {
 
     /// The user's Local Types over the types from debug info (DWARF, PDB).
     pub fn type_view(&self) -> types::TypeView<'_> {
-        types::TypeView { user: &self.annotations.types, debug: &self.debug_types }
+        types::TypeView { user: &self.annotations.types, debug: &self.debug_types, classes: None }
     }
 
     /// Struct / enum definitions recovered from debug info; runtime data, never saved.

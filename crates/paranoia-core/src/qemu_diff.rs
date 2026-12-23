@@ -1017,6 +1017,12 @@ pub(super) fn compile(lines: &[String]) -> Result<Program, String> {
                 prog.code.push(Op::Jmp(0));
                 continue;
             }
+            // `if (c) return v;`
+            if let Some((cond, v)) = rest.strip_prefix("if (").and_then(|r| r.split_once(") return")) {
+                prog.code.push(Op::Jz(parse_expr(cond)?, here + 2));
+                prog.code.push(Op::Ret(if v.trim().is_empty() { None } else { Some(parse_expr(v.trim())?) }));
+                continue;
+            }
             if rest.starts_with("case ") {
                 // `case 0: case 2: goto L`
                 let mut nums = Vec::new();

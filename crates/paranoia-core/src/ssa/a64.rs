@@ -402,7 +402,14 @@ fn lift(i: &Instruction, ip: u64, state: Compared) -> Lifted {
 
         // Arithmetic and logic: `op rd, rn, op2`.
         O::ADD | O::SUB | O::AND | O::ORR | O::EOR | O::BIC | O::ORN | O::EON | O::ADDS | O::SUBS | O::ANDS | O::BICS => {
-            let (Some(a), Some(b)) = (src(&ops[1]), src(&ops[2])) else { return generic() };
+            // `add x0, x1, w2, uxtw`: the decoder calls the extension `lsl` and only the operand's size tells.
+            let second = match ops[2] {
+                Operand::RegShift(ShiftStyle::LSL, n, size, r) if width(size) == 32 && op_width(&ops[1]) == 64 => {
+                    src(&Operand::RegShift(ShiftStyle::UXTW, n, size, r))
+                }
+                ref op => src(op),
+            };
+            let (Some(a), Some(b)) = (src(&ops[1]), second) else { return generic() };
             let (op, b) = match i.opcode {
                 O::ADD | O::ADDS => ("+", b),
                 O::SUB | O::SUBS => ("-", b),
@@ -634,6 +641,9 @@ fn lift(i: &Instruction, ip: u64, state: Compared) -> Lifted {
 
 /// The low `bits` bits of `e` sign-extended to the register width `w`: `(e << 56) >> 56` for a byte in an x register.
 pub(super) fn sign_extend(e: Expr, bits: u8, w: u8) -> Expr {
+    if bits == 32 && w == 64 {
+        return sx32(e);
+    }
     let by = Expr::Const(i64::from(w - bits));
     bin(">>s", bin("<<", e, by.clone()), by)
 }
@@ -748,8 +758,15 @@ mod tests {
 
     fn c_text(f: &SsaFunction, returns: bool) -> String {
         let names = |_: u64| None;
-        let o =
-            super::super::COptions { name: "f", entry: 0x1000, returns, args: ARGS.to_vec(), names: &names, switches: Default::default() };
+        let o = super::super::COptions {
+            name: "f",
+            entry: 0x1000,
+            returns,
+            args: ARGS.to_vec(),
+            names: &names,
+            callee: &|_| None,
+            switches: Default::default(),
+        };
         f.to_c(&o)
             .iter()
             .map(|l| "  ".repeat(l.indent as usize) + &l.tokens.iter().map(|t| t.t.as_str()).collect::<String>())
@@ -787,6 +804,14 @@ mod tests {
         let c = c_text(&f, true);
         assert!(c.contains("sub_1108("), "{c}");
         assert!(!c.contains("sp"), "stack bookkeeping disappears in C:\n{c}");
+    }
+
+    #[test]
+    fn a_zero_extended_operand_keeps_its_low_half() {
+        // add x0, x0, w1, uxtw ; ret
+        let b = blocks(&[(0x1000, &[0x8b21_4000, 0xd65f_03c0], &[])]);
+        let c = c_text(&build(0x1000, &b), true);
+        assert!(c.contains("uint32_t a2") && c.contains("a1 + "), "the 32-bit operand is zero-extended:\n{c}");
     }
 
     #[test]

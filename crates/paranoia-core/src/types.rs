@@ -71,17 +71,19 @@ impl TypeSource for TypeLibrary {
 pub struct TypeView<'a> {
     pub user: &'a TypeLibrary,
     pub debug: &'a TypeLibrary,
+    /// Layouts of C++ classes read from the code; the last resort.
+    pub classes: Option<&'a TypeLibrary>,
 }
 
 impl TypeSource for TypeView<'_> {
     fn struct_def(&self, name: &str) -> Option<&StructDef> {
-        self.user.structs.get(name).or_else(|| self.debug.structs.get(name))
+        self.user.structs.get(name).or_else(|| self.debug.structs.get(name)).or_else(|| self.classes?.structs.get(name))
     }
     fn enum_def(&self, name: &str) -> Option<&EnumDef> {
         self.user.enums.get(name).or_else(|| self.debug.enums.get(name))
     }
     fn has_structs(&self) -> bool {
-        !self.user.structs.is_empty() || !self.debug.structs.is_empty()
+        !self.user.structs.is_empty() || !self.debug.structs.is_empty() || self.classes.is_some_and(|c| !c.structs.is_empty())
     }
 }
 
@@ -491,7 +493,7 @@ mod tests {
         let user = parse("struct Packet { DWORD a; DWORD b; };", 8).unwrap();
         let mut debug = parse("struct Packet { BYTE a; }; struct Packet2 { QWORD q; }; enum Mode { A, B };", 8).unwrap();
         debug.source.clear();
-        let v = TypeView { user: &user, debug: &debug };
+        let v = TypeView { user: &user, debug: &debug, classes: None };
         // The user's definition wins, and the debug one with the same name is not listed.
         assert_eq!(v.struct_def("Packet").unwrap().size, 8);
         assert!(v.struct_def("Packet2").is_some() && v.enum_def("Mode").is_some());

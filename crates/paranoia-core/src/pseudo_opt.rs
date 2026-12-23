@@ -522,7 +522,7 @@ pub(crate) fn parse_c_number(s: &str) -> Option<i64> {
         Some(h) => u64::from_str_radix(h, 16).ok()? as i64,
         None => s.parse::<i64>().ok()?,
     };
-    Some(if neg { -v } else { v })
+    Some(if neg { v.wrapping_neg() } else { v })
 }
 
 /// Runs all clean-up passes.
