@@ -132,6 +132,8 @@ Built from the `libc.a` that ships inside the pinned
 gcc 11.2.1), linked whole-archive into a single ELF. The tarball is pinned by
 SHA-256 in `scripts/build-sigpack.mjs`; a changed upstream tarball fails the build
 with an explicit "re-pin" message instead of silently changing the signatures.
+musl.cc does not answer GitHub's runners, so the generator first tries two public
+mirrors of the same file; only bytes with the pinned SHA-256 are used.
 
 * Only binaries statically linked against that toolchain's `libc.a` match. Alpine,
   a distribution's `libc.so`, or a musl built with another compiler produce

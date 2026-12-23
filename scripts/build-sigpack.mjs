@@ -40,9 +40,16 @@ const WIN = process.platform === 'win32';
 const EXE = WIN ? '.exe' : '';
 const CLI = process.env.PARANOIA_CLI || path.join(ROOT, 'target', 'release', `paranoia${EXE}`);
 const PACK_FORMAT = 1;
-// Pinned musl.cc cross toolchain. musl.cc rebuilds its tarballs occasionally; a
-// changing digest is reported instead of silently producing different signatures.
-const MUSLCC_URL = 'https://musl.cc/x86_64-linux-musl-cross.tgz';
+// Pinned musl.cc cross toolchain. musl.cc blocks GitHub's runners (their requests time
+// out), so the same tarball is tried from two public mirrors of it first. The SHA-256 is
+// the only thing trusted: a source that serves anything else is skipped. musl.cc also
+// rebuilds its tarballs occasionally; a changing digest is reported instead of silently
+// producing different signatures.
+const MUSLCC_URLS = [
+  'https://github.com/jonatanklosko/musl_cc_mirror/releases/download/20250915-100603/x86_64-linux-musl-cross.tgz',
+  'https://github.com/AaronChen0/musl-cc-mirror/releases/download/2021-09-23/x86_64-linux-musl-cross.tgz',
+  'https://musl.cc/x86_64-linux-musl-cross.tgz',
+];
 const MUSLCC_SHA256 = process.env.MUSLCC_SHA256 || 'c5d410d9f82a4f24c549fe5d24f988f85b2679b452413a9f7e5f7b956f2fe7ea';
 const MUSL_VERSION = '1.2.5';
 const MSVC_FORCE = '/FORCE:MULTIPLE /FORCE:UNRESOLVED';
@@ -987,18 +994,28 @@ WORK=${shellQuote(toPosix(dir))}
 mkdir -p "$CACHE" "$WORK"
 cd "$CACHE"
 TARBALL=x86_64-linux-musl-cross.tgz
-if [ ! -f "$TARBALL" ]; then
-  curl -fSL --retry 3 --retry-delay 3 -o "$TARBALL" "${MUSLCC_URL}"
-fi
-ACTUAL=$(sha256sum "$TARBALL" | cut -d' ' -f1)
-if [ -n "${MUSLCC_SHA256}" ]; then
-  if [ "$ACTUAL" != "${MUSLCC_SHA256}" ]; then
-    echo "musl.cc toolchain SHA-256 changed: expected ${MUSLCC_SHA256}, got $ACTUAL" >&2
-    echo "Re-pin MUSLCC_SHA256 in scripts/build-sigpack.mjs (musl.cc rebuilds its tarballs)." >&2
+pinned() {
+  [ -f "$1" ] && [ "$(sha256sum "$1" | cut -d' ' -f1)" = "${MUSLCC_SHA256}" ]
+}
+if ! pinned "$TARBALL"; then
+  # A truncated or stale cached file is fetched again, not reported as a changed toolchain.
+  rm -f "$TARBALL" "$TARBALL.part"
+  for url in ${MUSLCC_URLS.map(shellQuote).join(' ')}; do
+    if ! curl -fSL --connect-timeout 20 --retry 2 --retry-delay 3 -o "$TARBALL.part" "$url"; then
+      echo "musl toolchain: could not download $url" >&2
+    elif pinned "$TARBALL.part"; then
+      mv "$TARBALL.part" "$TARBALL"
+      break
+    else
+      echo "musl toolchain: $url serves SHA-256 $(sha256sum "$TARBALL.part" | cut -d' ' -f1), not the pinned ${MUSLCC_SHA256}" >&2
+    fi
+    rm -f "$TARBALL.part"
+  done
+  if ! pinned "$TARBALL"; then
+    echo "No source gave the pinned musl toolchain (SHA-256 ${MUSLCC_SHA256})." >&2
+    echo "If musl.cc rebuilt it, re-pin MUSLCC_SHA256 in scripts/build-sigpack.mjs." >&2
     exit 1
   fi
-else
-  echo "MUSLCC_SHA256=$ACTUAL"
 fi
 if [ ! -d x86_64-linux-musl-cross ]; then
   tar xzf "$TARBALL"
