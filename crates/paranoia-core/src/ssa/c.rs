@@ -459,6 +459,10 @@ impl Gen<'_> {
             Expr::Un(op, a) => {
                 out.push(tok(*op, TokenKind::Punct));
                 let mut inner = Vec::new();
+                // the lowest `int` has no negative in 32 bits, the processor negates all 64
+                if *op == "-" && self.wide64() && !self.in32.get() && self.is_int_cast(a) {
+                    inner.push(tok(self.signed_cast(), TokenKind::Keyword));
+                }
                 self.operand_widened(a, !matches!(*op, "(int)" | "(unsigned)"), &mut inner);
                 // `-` before a negation or a negative literal would read as `--` (the decrement operator)
                 if *op == "-" && inner.first().is_some_and(|t| t.t.starts_with('-')) {
@@ -564,6 +568,9 @@ impl Gen<'_> {
         // (`-0x80000000` is an unsigned int in C: the literal 0x80000000 does not fit an int)
         if self.wide64() && (force || i32::try_from(v).is_err() || v == i64::from(i32::MIN)) {
             return tok(format!("{}LL", t.t), TokenKind::Number);
+        }
+        if !self.wide64() && v == i64::from(i32::MIN) {
+            return tok("(int)0x80000000", TokenKind::Number);
         }
         t
     }
@@ -1251,6 +1258,14 @@ impl SsaFunction {
                     b.stmts.iter().enumerate().skip(i + 1).find(|(_, t)| !t.dead && t.kind.uses().contains(&(*def, *ver))).map(|(j, _)| j)
                 else {
                     continue;
+                };
+                // What a comparison reads is written at the branch that uses its flags.
+                let j = match b.stmts[j].kind {
+                    Kind::Flags { .. } => {
+                        let branch = b.stmts.iter().skip(j).position(|t| matches!(t.kind, Kind::Branch { cond: Some(_), .. }));
+                        branch.map_or(j, |k| j + k)
+                    }
+                    _ => j,
                 };
                 let loads = {
                     let mut l = false;
@@ -2642,6 +2657,23 @@ mod tests {
         let t = c(64, &b, true);
         assert!(!t.contains("rax") && !t.contains("eax"), "no raw register leaks into the C: {t}");
         assert!(t.contains(" - 5") || t.contains("a1 != 5") || t.contains("a1 == 5"), "the condition is about a1 - 5: {t}");
+    }
+
+    #[test]
+    fn a_branch_reads_what_was_compared_not_what_the_register_holds_now() {
+        // for (;;) { old = eax; eax = 0; if (old >= -255) break to the latch; eax = 7 }: `eax` is one variable in C
+        let b = func(
+            64,
+            &[
+                (0x100, &["mov eax, ecx", "mov edx, 5"], &[(0x110, EdgeKind::Fall)]),
+                (0x110, &["cmp eax, -255", "mov eax, 0", "jge 0x130"], &[(0x130, EdgeKind::True), (0x120, EdgeKind::False)]),
+                (0x120, &["mov eax, 7"], &[(0x130, EdgeKind::Fall)]),
+                (0x130, &["dec edx", "jne 0x110"], &[(0x110, EdgeKind::True), (0x140, EdgeKind::False)]),
+                (0x140, &["ret"], &[]),
+            ],
+        );
+        let t = c(64, &b, true);
+        assert!(t.contains("v3 = (int)v1;\n        v1 = 0;\n        if (v3 < -0xff) {"), "{t}");
     }
 
     #[test]

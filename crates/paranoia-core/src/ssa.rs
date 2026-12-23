@@ -69,13 +69,16 @@ const VARS: usize = 56;
 pub(crate) const SHADOW_A: Var = 32;
 pub(crate) const SHADOW_B: Var = 33;
 
-/// Whether the instructions after a `cmp` / `test` use its flags in a `cmovcc` / `setcc` after changing one of the
+/// Whether the instructions after a `cmp` / `test` use its flags in a `cmovcc` / `setcc` / `jcc` after changing one of the
 /// registers (or the memory) it compared: the operands are then kept in the hidden variables.
 fn needs_shadow(after: &[Ins], read: &[Var]) -> bool {
     let mut written = false;
     for ins in after {
         let name = format!("{:?}", ins.mnemonic());
         if (name.starts_with("Cmov") || name.starts_with("Set")) && ins.condition_code() != iced_x86::ConditionCode::None {
+            return written;
+        }
+        if ins.flow_control() == FlowControl::ConditionalBranch && ins.condition_code() != iced_x86::ConditionCode::None {
             return written;
         }
         if ins.rflags_modified() != 0 || ins.flow_control() != FlowControl::Next {
@@ -1332,7 +1335,7 @@ pub(crate) fn build_switches(
             let carry_in = carry.as_ref().map(|c| c.0.clone());
             let mut lifted_now = lifter.lift(i, &before, compare.as_ref().map(|c| &c.0), carry_in.as_ref(), &mut info);
             // keep the operands of a compare in hidden variables when a register it read is changed before the flags
-            // are used by a `cmov` / `setcc`
+            // are used
             if let (Mnemonic::Cmp | Mnemonic::Test, Some(Kind::Flags { test, a, b })) = (i.mnemonic(), lifted_now.last()) {
                 let mut read = Vec::new();
                 a.uses(&mut read);
