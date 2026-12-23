@@ -8,6 +8,7 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - Six defects in the handling of malformed or hostile input, found by coverage-guided fuzzing and fixed, each with a regression test ([docs/FUZZING.md](docs/FUZZING.md)): an engine abort (stack overflow) in the C·SSA view of a long instruction chain; a panic on a `.pat` file with non-ASCII bytes; a panic on C declarations with a no-break space; minutes of work on a Thumb image with a long run of zeros (SSA view: 158 s, now 0.16 s), on corrupt ELF files with very large functions (pseudocode: 200 s, now 3 s) and on a universal Mach-O header with a corrupt architecture count (refused at once).
 
 ### Added
+- Thumb-2 `it` blocks in pseudocode: an instruction in a block that is a single assignment becomes a conditional value read from the compare before the block (`cmp r0, #0; it eq; moveq r0, #1` is `a1 == 0 ? 1 : a1`). Stores in a block stay as text with their condition. Checked against QEMU's Cortex-M model on 52 000 random functions, 41 048 of them with `it` blocks; CI runs seven seeds.
 - C++ classes from MSVC run-time type information in PE files (x86 and x64), stripped ones included: class names, base classes and virtual tables; every virtual function becomes a function and, without a better name, is named after its class (`Widget::vfunc_2`). Itanium classes (GCC, Clang) come from `vtable for` symbols or, in stripped programs, from `type_info` objects read through the relative relocations of position-independent x86-64 and AArch64 files; Ubuntu's stripped `gdb` gives 374 classes. `paranoia classes` lists them. Checked in CI against the PDB and the symbols of a test program built three ways ([docs/CPP.md](docs/CPP.md)).
 - Coverage-guided fuzzing with cargo-fuzz: targets for executables (`load`), firmware images (`raw`) and the files loaded next to a binary (`sidecar`: PDB, FLIRT, `.pat`, SVD, C types), a seed generator, and a CI job that runs each target for three minutes per push ([docs/FUZZING.md](docs/FUZZING.md)).
 
@@ -18,6 +19,8 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 ### Fixed
 - Benchmark: Ghidra's addresses for position-independent ELF files are shifted back from its 0x100000 load address, so they compare with the ground truth. A second benchmark run on 11 ELF files is in [docs/BENCHMARK.md](docs/BENCHMARK.md).
 - The analysis-options test no longer fails when the test binary holds more strings than the list keeps.
+- Pseudocode: a conditional value with an unsigned arm (`c ? (unsigned)x >> 3 : y`) was shifted or compared as unsigned where the code is signed.
+- The C view of a function with thousands of variables took seconds (each variable was looked up in the whole text of the body); a 64 KiB Thumb function from the fuzzer goes from 1.1 s to 0.15 s, with the same text.
 
 ## 0.11.0 — 2026-12-22
 

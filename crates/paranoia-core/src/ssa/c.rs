@@ -1624,20 +1624,19 @@ impl SsaFunction {
         let body_text: String = out.iter().flat_map(|l| l.tokens.iter().map(|t| t.t.as_str())).collect::<Vec<_>>().join(" ");
         let mut head = vec![line(0, Some(o.entry), sig), line(0, None, vec![tok("{", TokenKind::Punct)])];
         let mut slots: Vec<String> = Vec::new();
+        let mut seen: HashSet<&str> = HashSet::new();
         for l in &out {
             for t in &l.tokens {
-                if t.k == TokenKind::Register && (t.t.starts_with("var_") || t.t.starts_with("arg_")) && !slots.contains(&t.t) {
+                if t.k == TokenKind::Register && (t.t.starts_with("var_") || t.t.starts_with("arg_")) && seen.insert(t.t.as_str()) {
                     slots.push(t.t.clone());
                 }
             }
         }
         slots.sort();
-        for v in g
-            .locals
-            .iter()
-            .filter(|v| body_text.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == v.as_str()))
-            .chain(slots.iter())
-        {
+        // The words of the body, split once: a scan of the whole text per local was quadratic (a 64 KiB
+        // Thumb function with thousands of locals took seconds).
+        let words: HashSet<&str> = body_text.split(|c: char| !c.is_alphanumeric() && c != '_').collect();
+        for v in g.locals.iter().filter(|v| words.contains(v.as_str())).chain(slots.iter()) {
             let mut t = decl(v);
             t.push(tok(v.clone(), TokenKind::Register));
             t.push(tok(";", TokenKind::Punct));

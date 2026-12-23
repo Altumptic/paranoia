@@ -28,7 +28,7 @@ CI runs each target for three minutes on every push (the `fuzz` job in [`.github
 
 ## What it found
 
-The first campaign ran the three targets on 23 December 2026, 4 CPU cores, about two and a half hours in all. Every finding below was fixed, has a regression test, and the fix was checked against the SSA, C and C·SSA text of 19 000 functions from nine binaries (GNU `ls`, coreutils `true`, gcc and clang ELF, Go programs for Linux x64 and ARM64, Windows x64 and x86 and macOS ARM64), which is byte-identical before and after.
+The first campaign ran the three targets on 23 December 2026, 4 CPU cores, about two and a half hours in all; a second ran each target for 40 minutes after the fixes (`load` and `sidecar` found nothing, `raw` the last row of the table). Every finding below was fixed, has a regression test, and the fix was checked against the SSA, C and C·SSA text of 19 000 functions from nine binaries (GNU `ls`, coreutils `true`, gcc and clang ELF, Go programs for Linux x64 and ARM64, Windows x64 and x86 and macOS ARM64), which is byte-identical before and after.
 
 | Found by | Input | Effect | Fix |
 | --- | --- | --- | --- |
@@ -38,6 +38,7 @@ The first campaign ran the three targets on 23 December 2026, 4 CPU cores, about
 | `sidecar` | A `.pat` line with a non-ASCII pattern | Panic (a slice inside a character) | Non-ASCII patterns are refused with an error |
 | `sidecar` | C declarations with a no-break space | Panic; the comment stripper also turned each byte of a non-ASCII character into a character of its own | Characters kept whole; the field split takes the whole separator |
 | `load` | A universal Mach-O header whose architecture count reads four billion | 8 s in the CLI and 90 s in the fuzzer before the load failed | A count that does not fit in the file is refused at once |
+| `raw` (second campaign, 40 min per target) | A Thumb image whose 64 KiB function gives about 3 000 variables | 10 s under the fuzzer's instrumentation, 1.1 s in a release build: the C view checked each variable against the whole text of the body | The body's words are split once: 0.15 s, same text |
 
 ## Limits
 
