@@ -1827,15 +1827,26 @@ fn structure_do_while(lines: &mut [PseudoLine]) {
         changed = false;
         guard += 1;
         let totals = goto_counts(lines);
+        // The last `if (…) goto X;` line for each X: a label with none after it has no back edge,
+        // and the scan below need not go past it.
+        let mut last_if_goto: HashMap<String, usize> = HashMap::new();
+        for (j, l) in lines.iter().enumerate() {
+            if l.tokens.first().is_some_and(|t| t.k == TokenKind::Keyword && t.t == "if") {
+                if let Some(t) = goto_target(l) {
+                    last_if_goto.insert(t.to_string(), j);
+                }
+            }
+        }
         for h in 0..lines.len() {
             if !is_label(&lines[h]) {
                 continue;
             }
             let head = lines[h].tokens[0].t.clone();
+            let Some(&last) = last_if_goto.get(&head).filter(|&&j| j > h) else { continue };
             let d = lines[h].indent + 1;
             // The conditional back edge at depth d, before the block ends.
             let mut back = None;
-            for (j, l) in lines.iter().enumerate().skip(h + 1) {
+            for (j, l) in lines.iter().enumerate().take(last + 1).skip(h + 1) {
                 if l.indent < d && !(is_label(l) && l.indent + 1 == d) {
                     break;
                 }
