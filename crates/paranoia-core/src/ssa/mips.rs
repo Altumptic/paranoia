@@ -530,34 +530,65 @@ pub(crate) fn build(entry: u64, blocks: &Blocks, wide: bool) -> Option<SsaFuncti
     Some(build_lifted(entry, lower(items), if wide { 64 } else { 32 }, Isa::Mips, args(wide)))
 }
 
-/// A double handled in halves (`mfc1` + `mfhc1` to read the two words, `mtc1` + `mthc1` to write them) is a double: the
-/// word moves of a register the block also moves the high word of are the low word of the double.
+/// A double handled in halves (`mfc1` + `mfhc1` to read the two words, `mtc1` + `mthc1` to write them) is a double: a
+/// word move that has its other half next to it, with no write of the register in between, is the low word of the
+/// double. A register the code reuses for something else keeps its plain moves.
 fn pair_halves(list: &mut [Item]) {
-    let mut doubles: Vec<Var> = Vec::new();
-    for item in list.iter() {
-        for k in &item.kinds {
-            match k {
-                Kind::Assign { def, expr: Expr::Bin("f.sethi.d", ..), .. } => doubles.push(*def),
-                Kind::Assign { expr: Expr::Un("f.hi.d", a), .. } => {
-                    if let Expr::Use(v, _) = **a {
-                        doubles.push(v);
+    let at: Vec<(usize, usize)> = list.iter().enumerate().flat_map(|(i, it)| (0..it.kinds.len()).map(move |k| (i, k))).collect();
+    let kind = |list: &[Item], p: usize| list[at[p].0].kinds[at[p].1].clone();
+    let writes = |k: &Kind, v: Var| matches!(k, Kind::Assign { def, .. } if *def == v);
+    for p in 0..at.len() {
+        match kind(list, p) {
+            // mtc1 rt, fs: the low word of fs; mthc1 rt, fs follows
+            Kind::Assign { def, expr: Expr::Un("f.from.s", x), ver, width } => {
+                let mut found = false;
+                for q in p + 1..at.len() {
+                    let k = kind(list, q);
+                    if matches!(&k, Kind::Assign { def: d, expr: Expr::Bin("f.sethi.d", ..), .. } if *d == def) {
+                        found = true;
+                        break;
+                    }
+                    if writes(&k, def) || k.uses().iter().any(|(v, _)| *v == def) {
+                        break;
                     }
                 }
-                _ => {}
-            }
-        }
-    }
-    for item in list.iter_mut() {
-        for k in &mut item.kinds {
-            if let Kind::Assign { def, expr, .. } = k {
-                match expr {
-                    Expr::Un("f.from.s", x) if doubles.contains(def) => *expr = Expr::Un("f.lo2.d", x.clone()),
-                    Expr::Un("f.to.s", x) if matches!(**x, Expr::Use(v, _) if doubles.contains(&v)) => {
-                        *expr = Expr::Un("f.lo.d", x.clone());
-                    }
-                    _ => {}
+                if found {
+                    list[at[p].0].kinds[at[p].1] = Kind::Assign { def, expr: Expr::Un("f.lo2.d", x), ver, width };
                 }
             }
+            // mfc1 rt, fs: the low word of fs; mfhc1 of the same fs is next to it
+            Kind::Assign { def, expr: Expr::Un("f.to.s", x), ver, width } => {
+                let Expr::Use(src, _) = *x else { continue };
+                let is_hi =
+                    |k: &Kind| matches!(k, Kind::Assign { expr: Expr::Un("f.hi.d", y), .. } if matches!(**y, Expr::Use(v, _) if v == src));
+                let mut found = false;
+                for q in (0..p).rev() {
+                    let k = kind(list, q);
+                    if is_hi(&k) {
+                        found = true;
+                        break;
+                    }
+                    if writes(&k, src) {
+                        break;
+                    }
+                }
+                if !found {
+                    for q in p + 1..at.len() {
+                        let k = kind(list, q);
+                        if is_hi(&k) {
+                            found = true;
+                            break;
+                        }
+                        if writes(&k, src) {
+                            break;
+                        }
+                    }
+                }
+                if found {
+                    list[at[p].0].kinds[at[p].1] = Kind::Assign { def, expr: Expr::Un("f.lo.d", x), ver, width };
+                }
+            }
+            _ => {}
         }
     }
 }
