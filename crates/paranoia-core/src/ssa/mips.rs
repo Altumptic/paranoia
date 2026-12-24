@@ -555,6 +555,7 @@ mod tests {
             names: &names,
             callee: &|_| None,
             switches: Default::default(),
+            constant: &|_, _| None,
         };
         f.to_c(&o).iter().map(|l| l.tokens.iter().map(|t| t.t.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n")
     }
@@ -591,6 +592,7 @@ mod tests {
             names: &names,
             callee: &|_| None,
             switches: Default::default(),
+            constant: &|_, _| None,
         };
         let c = f.to_c(&o).iter().map(|l| l.tokens.iter().map(|t| t.t.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n");
         assert!(c.contains("double f(double a1, double a2)") && c.contains("if (a1 >= a2)") && c.contains("a1 = a2;"), "{c}");

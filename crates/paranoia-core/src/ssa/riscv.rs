@@ -393,6 +393,7 @@ mod tests {
             names: &names,
             callee: &|_| None,
             switches: Default::default(),
+            constant: &|_, _| None,
         };
         f.to_c(&o).iter().map(|l| l.tokens.iter().map(|t| t.t.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n")
     }

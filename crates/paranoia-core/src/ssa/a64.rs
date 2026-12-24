@@ -766,6 +766,7 @@ mod tests {
             names: &names,
             callee: &|_| None,
             switches: Default::default(),
+            constant: &|_, _| None,
         };
         f.to_c(&o)
             .iter()

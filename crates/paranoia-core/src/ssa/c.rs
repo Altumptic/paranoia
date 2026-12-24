@@ -47,6 +47,9 @@ pub(crate) struct COptions<'a> {
     pub callee: &'a dyn Fn(u64) -> Option<(usize, bool)>,
     /// Jump-table jumps by address: the targets in table order. The jump's last read value is the index.
     pub switches: HashMap<u64, Vec<u64>>,
+    /// The bytes (as one number in the program's byte order) at an address of memory the program does not write, for
+    /// the constants floating-point code loads from beside the code.
+    pub constant: &'a dyn Fn(u64, u8) -> Option<u64>,
 }
 
 impl COptions<'_> {
@@ -1224,6 +1227,9 @@ impl Gen<'_> {
                 out.push(tok("(unsigned)", TokenKind::Keyword));
                 self.float_operand(a, out);
             }
+            ("ld", [a]) if self.constant_of(a, fp).is_some() => {
+                out.push(tok(self.constant_of(a, fp).expect("checked"), TokenKind::Number));
+            }
             ("ld", [a]) => {
                 if let Some(off) = self.stack_off(a) {
                     out.push(tok(Self::slot(off), TokenKind::Register));
@@ -1248,6 +1254,29 @@ impl Gen<'_> {
             _ => return false,
         }
         true
+    }
+
+    /// The text of a floating-point constant read from memory the program does not write.
+    fn constant_of(&self, addr: &Expr, fp: super::float::Fp) -> Option<String> {
+        use super::float::Fp;
+        let Expr::Const(a) = self.resolved(addr) else { return None };
+        let bits = (self.o.constant)(u64::try_from(a).ok()?, fp.bytes())?;
+        Some(match fp {
+            Fp::S => {
+                let v = f32::from_bits(bits as u32);
+                if !v.is_finite() {
+                    return None;
+                }
+                format!("{v:?}f")
+            }
+            Fp::D => {
+                let v = f64::from_bits(bits);
+                if !v.is_finite() {
+                    return None;
+                }
+                format!("{v:?}")
+            }
+        })
     }
 
     /// `e` with the variables that are printed in its place put back.
@@ -3020,6 +3049,7 @@ mod tests {
             names: &names,
             callee: &|_| None,
             switches: Default::default(),
+            constant: &|_, _| None,
         };
         s.to_c(&o)
             .iter()
@@ -3225,7 +3255,16 @@ mod tests {
         let s = super::super::build_switches(0x100, &b, 64, &[R::RAX, R::RCX, R::RDX], &[R::RCX, R::RDX], &index);
         let names = |_: u64| None;
         let switches = std::collections::HashMap::from([(jmp, vec![0x200, 0x240, 0x200])]);
-        let o = COptions { name: "f", entry: 0x100, returns: true, args: vec![1, 2], names: &names, callee: &|_| None, switches };
+        let o = COptions {
+            name: "f",
+            entry: 0x100,
+            returns: true,
+            args: vec![1, 2],
+            names: &names,
+            callee: &|_| None,
+            switches,
+            constant: &|_, _| None,
+        };
         let text = s
             .to_c(&o)
             .iter()
@@ -3266,7 +3305,16 @@ mod tests {
         let s = super::super::build_switches(0x100, &b, 64, &[R::RAX, R::RCX, R::RDX], &[R::RCX, R::RDX], &index);
         let names = |_: u64| None;
         let switches = std::collections::HashMap::from([(jmp, vec![0x200, 0x240])]);
-        let o = COptions { name: "f", entry: 0x100, returns: true, args: vec![1, 2], names: &names, callee: &|_| None, switches };
+        let o = COptions {
+            name: "f",
+            entry: 0x100,
+            returns: true,
+            args: vec![1, 2],
+            names: &names,
+            callee: &|_| None,
+            switches,
+            constant: &|_, _| None,
+        };
         let text = s
             .to_c(&o)
             .iter()
