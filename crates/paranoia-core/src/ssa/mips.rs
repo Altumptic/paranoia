@@ -206,6 +206,17 @@ impl Lifter {
                 let sum = Expr::Bin(float::op(name, fp), Box::new(a), Box::new(b));
                 Some(set(*fd, if parts[0] == "nmadd" { un(float::op("neg", fp), sum) } else { sum }))
             }
+            // conditional moves: one condition code is modelled (`$fcc0`), the one `c.cond.fmt` sets
+            (["movt" | "movf", fmt], [FReg(fd), FReg(fs), Op::Imm(0)]) => {
+                prec(fmt)?;
+                let c = Cond { cc: if parts[0] == "movt" { "ne" } else { "e" }.into(), a: use_of(FCC), b: Expr::Const(0) };
+                Some(set(*fd, choose(&c, u(*fs), u(*fd))))
+            }
+            (["movz" | "movn", fmt], [FReg(fd), FReg(fs), Reg(rt)]) => {
+                prec(fmt)?;
+                let c = Cond { cc: if parts[0] == "movz" { "e" } else { "ne" }.into(), a: reg(*rt), b: Expr::Const(0) };
+                Some(set(*fd, choose(&c, u(*fs), u(*fd))))
+            }
             (["sqrt" | "abs" | "neg", fmt], [FReg(fd), FReg(fs)]) => Some(set(*fd, un(float::op(parts[0], prec(fmt)?), u(*fs)))),
             (["mov", fmt], [FReg(fd), FReg(fs)]) => {
                 prec(fmt)?;

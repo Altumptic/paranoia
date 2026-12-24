@@ -459,6 +459,11 @@ fn decode_cop1(w: u32, va: u64) -> Option<Insn> {
                 33 => ("cvt.d", vec![FReg(fd), FReg(fs)]),
                 36 => ("cvt.w", vec![FReg(fd), FReg(fs)]),
                 37 => ("cvt.l", vec![FReg(fd), FReg(fs)]),
+                // `movf.d fd, fs, $fccN` / `movt`: ft holds the condition code (bits 4..2) and the sense (bit 0)
+                17 => (if ft & 1 == 1 { "movt" } else { "movf" }, vec![FReg(fd), FReg(fs), Imm(i64::from(ft >> 2))]),
+                // `movz.d fd, fs, rt` / `movn`: ft is a general register
+                18 => ("movz", vec![FReg(fd), FReg(fs), Reg(ft)]),
+                19 => ("movn", vec![FReg(fd), FReg(fs), Reg(ft)]),
                 50 => ("c.eq", vec![FReg(fs), FReg(ft)]),
                 60 => ("c.lt", vec![FReg(fs), FReg(ft)]),
                 62 => ("c.le", vec![FReg(fs), FReg(ft)]),
