@@ -23,6 +23,7 @@ use crate::model::Edge;
 
 pub(crate) mod a64;
 pub(crate) mod arm;
+mod arm_fp;
 mod c;
 pub(crate) mod float;
 mod join;

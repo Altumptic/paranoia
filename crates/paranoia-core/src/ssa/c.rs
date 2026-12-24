@@ -1199,15 +1199,15 @@ impl Gen<'_> {
                 out.push(tok(format!("({})", fp.c_type()), TokenKind::Keyword));
                 self.float_operand(a, out);
             }
-            ("i2f", [a]) => {
+            ("i2f" | "u2f", [a]) => {
                 out.push(tok(format!("({})", fp.c_type()), TokenKind::Keyword));
-                out.push(tok("(int)", TokenKind::Keyword));
-                self.float_operand(a, out);
-            }
-            ("u2f", [a]) => {
-                out.push(tok(format!("({})", fp.c_type()), TokenKind::Keyword));
-                out.push(tok("(unsigned)", TokenKind::Keyword));
-                self.float_operand(a, out);
+                match self.bits_of(a) {
+                    Some(z) => self.expr(&z, false, out),
+                    None => {
+                        out.push(tok(if name == "i2f" { "(int)" } else { "(unsigned)" }, TokenKind::Keyword));
+                        self.float_operand(a, out);
+                    }
+                }
             }
             ("f2i", [a]) => {
                 out.push(tok("(int)", TokenKind::Keyword));
@@ -1228,6 +1228,10 @@ impl Gen<'_> {
                 }
             }
             // The bits of a value, and a value made from bits: a copy of the memory, as C writes it
+            ("to", [a]) if self.bits_of(&Expr::Un(op_static(op), Box::new((*a).clone()))).is_some() => {
+                let z = self.bits_of(&Expr::Un(op_static(op), Box::new((*a).clone()))).expect("checked");
+                self.expr(&z, top, out);
+            }
             ("from" | "to" | "lo" | "hi", [a]) => {
                 out.push(tok(format!("__{name}_{p}"), TokenKind::Keyword));
                 out.push(tok("(", TokenKind::Punct));
@@ -1237,6 +1241,24 @@ impl Gen<'_> {
             _ => return false,
         }
         true
+    }
+
+    /// `e` with the variables that are printed in its place put back.
+    fn resolved(&self, e: &Expr) -> Expr {
+        match e {
+            Expr::Use(v, n) => self.inline.get(&(*v, *n)).map_or_else(|| e.clone(), |x| self.resolved(x)),
+            _ => e.clone(),
+        }
+    }
+
+    /// The integer a single register holds the bits of, when it was moved there from a core register
+    /// (`vmov s0, r0`) or is read back into one (`vmov r0, s0`, and the integer `vcvt` takes).
+    fn bits_of(&self, e: &Expr) -> Option<Expr> {
+        match self.resolved(e) {
+            Expr::Un("f.from.s", z) => Some(*z),
+            Expr::Un("f.to.s", x) => self.bits_of(&x),
+            _ => None,
+        }
     }
 
     /// An operand of a floating-point operation: a parenthesised sub-expression, or a variable.
@@ -1262,6 +1284,13 @@ impl Gen<'_> {
         self.float_operand(b, &mut out);
         Some(out)
     }
+}
+
+fn op_static(op: &str) -> &'static str {
+    super::float::op(
+        op.strip_prefix("f.").and_then(|r| r.rsplit_once('.')).map_or("to", |x| x.0),
+        if op.ends_with(".s") { super::float::Fp::S } else { super::float::Fp::D },
+    )
 }
 
 /// Negates a condition: flips a top-level comparison, else wraps it in `!(…)`.

@@ -36,13 +36,6 @@ impl Fp {
             Fp::D => 8,
         }
     }
-    pub(crate) fn from_bytes(n: u8) -> Option<Fp> {
-        match n {
-            4 => Some(Fp::S),
-            8 => Some(Fp::D),
-            _ => None,
-        }
-    }
 }
 
 pub(crate) fn is_fp(v: Var) -> bool {
@@ -76,7 +69,9 @@ pub(crate) fn op(name: &str, fp: Fp) -> &'static str {
             }
         };
     }
-    table!("add", "sub", "mul", "div", "min", "max", "neg", "abs", "sqrt", "ld", "i2f", "u2f", "f2i", "f2u", "from", "to", "lo", "hi", "cvt")
+    table!(
+        "add", "sub", "mul", "div", "min", "max", "neg", "abs", "sqrt", "ld", "i2f", "u2f", "f2i", "f2u", "from", "to", "lo", "hi", "cvt"
+    )
 }
 
 /// Whether the operator is a floating-point one at all.
@@ -100,7 +95,8 @@ fn split(op: &str) -> Option<(&str, Fp)> {
 /// operator that yields an integer (a conversion to an integer, the bits of a value), and for any other operator.
 pub(crate) fn result_of(op: &str) -> Option<Fp> {
     let (name, fp) = split(op)?;
-    matches!(name, "add" | "sub" | "mul" | "div" | "min" | "max" | "neg" | "abs" | "sqrt" | "ld" | "from" | "i2f" | "u2f" | "cvt").then_some(fp)
+    matches!(name, "add" | "sub" | "mul" | "div" | "min" | "max" | "neg" | "abs" | "sqrt" | "ld" | "from" | "i2f" | "u2f" | "cvt")
+        .then_some(fp)
 }
 
 /// The precision of the floating-point operand of an operator (`None` for one that reads integers).
@@ -115,7 +111,7 @@ pub(crate) fn operand_of(op: &str) -> Option<Fp> {
 }
 
 /// The precision of an expression, given the precision of each value it reads.
-pub(crate) fn kind_of(e: &Expr, of: &dyn Fn(Var, u32) -> Option<Fp>) -> Option<Fp> {
+pub(super) fn kind_of(e: &Expr, of: &dyn Fn(Var, u32) -> Option<Fp>) -> Option<Fp> {
     match e {
         Expr::Use(v, n) => of(*v, *n),
         Expr::Bin(op, ..) | Expr::Un(op, _) => result_of(op),
@@ -124,13 +120,13 @@ pub(crate) fn kind_of(e: &Expr, of: &dyn Fn(Var, u32) -> Option<Fp>) -> Option<F
 }
 
 const S_NAMES: [&str; 32] = [
-    "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "s13", "s14", "s15", "s16", "s17", "s18", "s19", "s20",
-    "s21", "s22", "s23", "s24", "s25", "s26", "s27", "s28", "s29", "s30", "s31",
+    "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "s12", "s13", "s14", "s15", "s16", "s17", "s18", "s19",
+    "s20", "s21", "s22", "s23", "s24", "s25", "s26", "s27", "s28", "s29", "s30", "s31",
 ];
 const D_NAMES: [&str; 16] = ["d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9", "d10", "d11", "d12", "d13", "d14", "d15"];
 const F_NAMES: [&str; 32] = [
-    "f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12", "f13", "f14", "f15", "f16", "f17", "f18", "f19", "f20",
-    "f21", "f22", "f23", "f24", "f25", "f26", "f27", "f28", "f29", "f30", "f31",
+    "f0", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12", "f13", "f14", "f15", "f16", "f17", "f18", "f19",
+    "f20", "f21", "f22", "f23", "f24", "f25", "f26", "f27", "f28", "f29", "f30", "f31",
 ];
 
 /// The name of a floating-point variable.
@@ -156,11 +152,6 @@ pub(crate) fn args(isa: Isa) -> Vec<Var> {
     }
 }
 
-/// The floating-point registers a call may read as arguments, in the order `args` has them.
-pub(crate) fn call_args(isa: Isa) -> Vec<Var> {
-    args(isa)
-}
-
 /// The registers a call leaves unchanged: saving and restoring them is bookkeeping.
 pub(crate) fn saved(isa: Isa) -> Vec<Var> {
     match isa {
@@ -170,18 +161,6 @@ pub(crate) fn saved(isa: Isa) -> Vec<Var> {
         Isa::Ppc => (14..32).map(|n| FPBASE + n).collect(),
         Isa::X86 | Isa::A64 => Vec::new(),
     }
-}
-
-/// The register a function returns a floating-point value in, for each precision.
-pub(crate) fn ret(isa: Isa, fp: Fp) -> Option<Var> {
-    Some(match (isa, fp) {
-        (Isa::Arm, Fp::S) => arm_s(0),
-        (Isa::Arm, Fp::D) => arm_d(0),
-        (Isa::RiscV, _) => FPBASE + 10,
-        (Isa::Mips, _) => FPBASE,
-        (Isa::Ppc, _) => FPBASE + 1,
-        (Isa::X86 | Isa::A64, _) => return None,
-    })
 }
 
 #[cfg(test)]

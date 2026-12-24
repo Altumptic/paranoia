@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use yaxpeax_arm::armv7::{ConditionCode, Instruction, Opcode, Operand, Reg, RegShift, RegShiftStyle, ShiftStyle};
 
+use super::arm_fp;
 use super::lower::{
     self, bin, byte_swap, choose, jump_if, plus, reaching, rotl, text_of, truth, un, use_of, Compared, Cond, Item, Items, CARRY, FLAG_A,
     FLAG_B, TEMP,
@@ -29,7 +30,7 @@ const LR: u8 = 14;
 const PC: u8 = 15;
 
 /// The variable of register `n`: `sp` (13) is the stack pointer slot, `r4` takes 31.
-fn var(n: u8) -> Var {
+pub(super) fn var(n: u8) -> Var {
     match n {
         4 => 31,
         13 => RSP,
@@ -256,6 +257,32 @@ impl At<'_> {
         let i = match i {
             Insn::Core(i) => i,
             Insn::Fp(f) => {
+                // Unconditional, or with nothing but plain assignments to guard.
+                if let Some((kinds, flow)) = arm_fp::lift(f, self.pc(), self.literal) {
+                    let kinds = match &under {
+                        None => Some(kinds),
+                        Some(c) => kinds
+                            .into_iter()
+                            .map(|k| match k {
+                                Kind::Assign { def, ver, expr, width } => {
+                                    Some(Kind::Assign { def, ver, expr: choose(c, expr, use_of(def)), width })
+                                }
+                                _ => None,
+                            })
+                            .collect(),
+                    };
+                    if let (Some(mut kinds), true) = (kinds, under.is_none() || !matches!(flow, arm_fp::Flow::Compare(..))) {
+                        match flow {
+                            arm_fp::Flow::Compare(a, b) => {
+                                kinds.push(assign(FLAG_A, a));
+                                kinds.push(assign(FLAG_B, b));
+                                state = [Compared::Both, Compared::Both];
+                            }
+                            arm_fp::Flow::KeepsFlags | arm_fp::Flow::Plain => {}
+                        }
+                        return Lifted { kinds, under: None, state };
+                    }
+                }
                 if f.sets_flags {
                     state = [Compared::Unknown; 2];
                 }
@@ -934,6 +961,63 @@ fn lift_block(insns: &[(u64, Insn)], thumb: bool, mut state: Flags, literal: Lit
     (items, state)
 }
 
+/// A function returns in `d0` or `s0` instead of `r0` when what reaches a return last wrote a floating-point value
+/// there: going back from the return through the blocks, the nearest write of `r0`, `s0` or `d0` (a call counts as
+/// writing `r0`). Paths that disagree, or that write `r0`, keep the integer return.
+fn float_returns(items: &mut Items) {
+    use super::float::{arm_d, arm_s};
+    let (s0, d0) = (arm_s(0), arm_d(0));
+    let mut preds: HashMap<u64, Vec<u64>> = HashMap::new();
+    for (start, (_, succs)) in items.iter() {
+        for e in succs {
+            preds.entry(e.to).or_default().push(*start);
+        }
+    }
+    let nearest = |items: &Items, from: u64, upto: Option<usize>| -> Vec<Var> {
+        let mut found = Vec::new();
+        let mut seen = vec![from];
+        let mut work = vec![(from, upto)];
+        while let Some((block, upto)) = work.pop() {
+            let list = &items[&block].0;
+            let end = upto.unwrap_or(list.len());
+            let write = list[..end].iter().rev().flat_map(|i| i.kinds.iter().rev()).find_map(|k| match k {
+                Kind::Assign { def, .. } if *def == 0 || *def == s0 || *def == d0 => Some(*def),
+                Kind::Call { .. } => Some(0),
+                _ => None,
+            });
+            match write {
+                Some(v) => found.push(v),
+                None => {
+                    for p in preds.get(&block).into_iter().flatten() {
+                        if !seen.contains(p) {
+                            seen.push(*p);
+                            work.push((*p, None));
+                        }
+                    }
+                }
+            }
+        }
+        found
+    };
+    let starts: Vec<u64> = items.keys().copied().collect();
+    for start in starts {
+        let Some(at) =
+            items[&start].0.iter().position(|i| i.kinds.iter().any(|k| matches!(k, Kind::Return { val: Some(Expr::Use(0, _)) })))
+        else {
+            continue;
+        };
+        let found = nearest(items, start, Some(at));
+        let pick = found.first().copied().filter(|v| *v != 0 && found.iter().all(|w| w == v));
+        if let Some(v) = pick {
+            for k in &mut items.get_mut(&start).expect("a block").0[at].kinds {
+                if let Kind::Return { val } = k {
+                    *val = Some(use_of(v));
+                }
+            }
+        }
+    }
+}
+
 /// Builds the SSA form of an ARM or Thumb function from its decoded blocks.
 pub(crate) fn build(entry: u64, blocks: &Blocks, thumb: bool, literal: Literal<'_>) -> SsaFunction {
     let edges: HashMap<u64, Vec<u64>> =
@@ -948,6 +1032,7 @@ pub(crate) fn build(entry: u64, blocks: &Blocks, thumb: bool, literal: Literal<'
         let state = states.get(start).copied().unwrap_or([Compared::Unknown; 2]);
         items.insert(*start, (lift_block(insns, thumb, state, literal).0, succs.clone()));
     }
+    float_returns(&mut items);
     build_lifted(entry, lower::lower(items), 32, Isa::Arm, &ARGS)
 }
 
@@ -1017,6 +1102,47 @@ mod tests {
         assert!(c.contains("sub_") && c.contains('('), "the bl is a call: {c}");
         assert!(c.contains("return"), "pop {{pc}} returns: {c}");
         assert!(!c.contains("sp"), "stack bookkeeping disappears: {c}");
+    }
+
+    #[test]
+    fn double_arithmetic_reads_like_c() {
+        // vadd.f64 d2, d0, d1; vmul.f64 d0, d2, d1; bx lr: double f(double a, double b) { return (a + b) * b; }
+        let b = blocks(&[(0x1000, &[0xee30, 0x2b01, 0xee22, 0x0b01, 0x4770], &[])]);
+        let f = build(0x1000, &b);
+        let c = c_text(&f, true);
+        assert!(c.contains("double f(double a1, double a2)") && c.contains("return (a1 + a2) * a2;"), "{c}");
+    }
+
+    #[test]
+    fn a_double_compare_and_branch() {
+        // vcmpe.f64 d0, d1; vmrs APSR_nzcv, fpscr; ble +; vmov.f64 d0, d1; bx lr: the larger of two
+        let b = blocks(&[
+            (0x1000, &[0xeeb4, 0x0bc1, 0xeef1, 0xfa10, 0xdd01], &[(0x100c, EdgeKind::False), (0x1010, EdgeKind::True)]),
+            (0x100c, &[0xeeb0, 0x0b41], &[(0x1010, EdgeKind::Fall)]),
+            (0x1010, &[0x4770], &[]),
+        ]);
+        let c = c_text(&build(0x1000, &b), true);
+        assert!(c.contains("double f(double a1, double a2)") && c.contains("if (a1 > a2)") && c.contains("return a1;"), "{c}");
+    }
+
+    #[test]
+    fn double_loads_stores_and_conversions() {
+        // vldr d0, [r0]; vsqrt.f64 d0, d0; bx lr
+        let b = blocks(&[(0x1000, &[0xed90, 0x0b00, 0xeeb1, 0x0bc0, 0x4770], &[])]);
+        let c = c_text(&build(0x1000, &b), true);
+        assert!(c.starts_with("double f(") && c.contains("sqrt") && c.contains("*(double *)"), "{c}");
+        // vmul.f64 d0, d0, d0; vstr d0, [r0, #8]; bx lr
+        let b = blocks(&[(0x1000, &[0xee20, 0x0b00, 0xed80, 0x0b02, 0x4770], &[])]);
+        let c = c_text(&build(0x1000, &b), false);
+        assert!(c.contains("*(double *)(a1 + 8) = a2 * a2") || c.contains("(a1 + 8)"), "{c}");
+        // vmov s0, r0; vcvt.f64.s32 d0, s0; bx lr
+        let b = blocks(&[(0x1000, &[0xee00, 0x0a10, 0xeeb8, 0x0bc0, 0x4770], &[])]);
+        let c = c_text(&build(0x1000, &b), true);
+        assert!(c.starts_with("double f(int a1)") && c.contains("(double)a1"), "{c}");
+        // vcvt.s32.f64 s0, d0; vmov r0, s0; bx lr
+        let b = blocks(&[(0x1000, &[0xeebd, 0x0bc0, 0xee10, 0x0a10, 0x4770], &[])]);
+        let c = c_text(&build(0x1000, &b), true);
+        assert!(c.starts_with("int f(double a1)") && c.contains("(int)a1"), "{c}");
     }
 
     #[test]
