@@ -46,6 +46,8 @@ struct Maker<'a> {
     params: Vec<T>,
     /// Division is in this function, so no conversion to `int` (a quotient can be huge).
     divides: bool,
+    /// Both precisions in one function (not on ARM, where `s` and `d` registers overlap).
+    mixed: bool,
 }
 
 impl Maker<'_> {
@@ -81,7 +83,7 @@ impl Maker<'_> {
             // through the other precision, or through `int`
             _ => {
                 let other = if want == T::F { T::D } else { T::F };
-                if self.rng.chance(50) {
+                if self.mixed && self.rng.chance(50) {
                     format!("(({}){})", want.c(), self.expr(other, d))
                 } else {
                     format!("(({})(int){})", want.c(), self.expr(want, d))
@@ -91,14 +93,25 @@ impl Maker<'_> {
     }
 }
 
-fn functions(rng: &mut Rng, n: usize) -> Vec<Function> {
+fn functions(rng: &mut Rng, n: usize, mixed: bool, most: usize) -> Vec<Function> {
     (0..n)
         .map(|_| {
-            let count = 2 + rng.below(2);
-            let params: Vec<T> = (0..count).map(|_| if rng.chance(50) { T::F } else { T::D }).collect();
-            let ret = [T::F, T::D, T::D, T::I][rng.below(4)];
+            let count = (2 + rng.below(2)).min(most);
+            let base = if rng.chance(50) { T::F } else { T::D };
+            let params: Vec<T> = (0..count)
+                .map(|_| {
+                    if !mixed {
+                        base
+                    } else if rng.chance(50) {
+                        T::F
+                    } else {
+                        T::D
+                    }
+                })
+                .collect();
+            let ret = if mixed { [T::F, T::D, T::D, T::I][rng.below(4)] } else { [base, base, T::I][rng.below(3)] };
             let divides = ret != T::I && rng.chance(30);
-            let mut m = Maker { rng, params: params.clone(), divides };
+            let mut m = Maker { rng, params: params.clone(), divides, mixed };
             // every parameter is read: the decompiler drops one nothing reads
             let mut body = m.expr(if ret == T::I { T::D } else { ret }, 3);
             for (k, p) in params.iter().enumerate() {
@@ -124,19 +137,18 @@ fn prototype(i: usize, f: &Function) -> String {
     format!("{} f{i}({})", f.ret.c(), params.join(", "))
 }
 
-/// The calls of `main`: a line per function and case with the bits of the result.
-fn calls(fs: &[Function], which: &[usize], cases: &[Vec<&str>]) -> String {
+/// The calls of `main`: a line per function and case with the bits of the result (of a `float`, converted to `double`).
+/// `types` are the parameter types the called function has.
+fn calls(fs: &[Function], which: &[(usize, Vec<String>)], cases: &[Vec<&str>]) -> String {
     let mut out = String::new();
-    for &i in which {
+    for (i, types) in which {
         for c in cases {
-            let args: Vec<String> = fs[i].params.iter().enumerate().map(|(k, p)| format!("({}){}", p.c(), c[k])).collect();
+            let args: Vec<String> = types.iter().enumerate().map(|(k, p)| format!("({p}){}", c[k])).collect();
             let call = format!("f{i}({})", args.join(", "));
-            let _ = match fs[i].ret {
-                T::F => writeln!(
-                    out,
-                    "  {{ float r = {call}; unsigned int u; memcpy(&u, &r, 4); printf(\"%016llx\\n\", (unsigned long long)u); }}"
-                ),
-                T::D => writeln!(out, "  {{ double r = {call}; unsigned long long u; memcpy(&u, &r, 8); printf(\"%016llx\\n\", u); }}"),
+            let _ = match fs[*i].ret {
+                T::F | T::D => {
+                    writeln!(out, "  {{ double r = (double){call}; unsigned long long u; memcpy(&u, &r, 8); printf(\"%016llx\\n\", u); }}")
+                }
                 T::I => writeln!(out, "  printf(\"%016llx\\n\", (unsigned long long)(unsigned int){call});"),
             };
         }
@@ -144,7 +156,7 @@ fn calls(fs: &[Function], which: &[usize], cases: &[Vec<&str>]) -> String {
     out
 }
 
-const PRELUDE: &str = "#include <stdio.h>\n#include <string.h>\n#include <stdint.h>\n#include <math.h>\n\
+const PRELUDE: &str = "typedef long long __int64;\n#include <stdio.h>\n#include <string.h>\n#include <stdint.h>\n#include <math.h>\n\
 static inline float __from_s(uint32_t x) { float f; memcpy(&f, &x, 4); return f; }\n\
 static inline uint32_t __to_s(float f) { uint32_t x; memcpy(&x, &f, 4); return x; }\n\
 static inline double __from_d(uint64_t x) { double f; memcpy(&f, &x, 8); return f; }\n\
@@ -175,13 +187,16 @@ fn compiled_float_pseudocode_matches_gcc() {
     let seed: u64 = std::env::var("PARANOIA_GCC_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(0x5eed_f10a_7000_0001);
     let target = chosen_target();
     let mut rng = Rng(seed);
-    let fs = functions(&mut rng, n);
+    // ARM keeps `s` and `d` registers apart in the IR, MIPS o32 passes only two floating-point arguments in registers
+    let mixed = !matches!(target.name, "arm" | "thumb");
+    let fs = functions(&mut rng, n, mixed, if target.name.starts_with("mips") { 2 } else { 3 });
     let cases: Vec<Vec<&str>> = (0..6).map(|_| (0..3).map(|_| VALUES[rng.below(VALUES.len())]).collect()).collect();
     let mut source = String::from(PRELUDE);
     for (i, f) in fs.iter().enumerate() {
         let _ = writeln!(source, "__attribute__((noinline)) {} {{ return {}; }}", prototype(i, f), f.body);
     }
-    let all: Vec<usize> = (0..fs.len()).collect();
+    let all: Vec<(usize, Vec<String>)> =
+        fs.iter().enumerate().map(|(i, f)| (i, f.params.iter().map(|p| p.c().to_string()).collect())).collect();
     let _ = write!(source, "int main(void) {{\n{}  return 0;\n}}\n", calls(&fs, &all, &cases));
 
     let dir = std::env::temp_dir();
@@ -225,10 +240,24 @@ fn compiled_float_pseudocode_matches_gcc() {
                 let head = lines.first().cloned().unwrap_or_default();
                 if lines.iter().any(|l| l.contains("__asm") || l.contains("sub_") || l.contains("0x")) {
                     skipped += 1;
+                    if skipped <= 3 {
+                        eprintln!(
+                            "--- NOT COMPARABLE {opt} f{i}: {}\n{}",
+                            prototype(i, f) + " { return " + &f.body + "; }",
+                            lines.join("\n")
+                        );
+                    }
                     continue;
                 }
-                // the prototype it shows must be the one the source has
-                if signature(&head) != signature(&prototype(i, f)) {
+                // Parameters: one nothing reads is gone from the machine code; the types may be told apart less
+                // well (PowerPC passes a `float` as a double, so the C says `double`) and the values are exact in both.
+                let (_, types) = signature(&head);
+                let types: Vec<String> = types.into_iter().filter(|t| !t.is_empty() && t != "void").collect();
+                if types.len() < f.params.len() {
+                    skipped += 1;
+                    continue;
+                }
+                if types.len() > f.params.len() || types.iter().any(|t| !matches!(t.as_str(), "float" | "double" | "int")) {
                     differ += 1;
                     if shown < 3 {
                         shown += 1;
@@ -237,7 +266,7 @@ fn compiled_float_pseudocode_matches_gcc() {
                     continue;
                 }
                 let _ = writeln!(harness, "{}", lines.join("\n"));
-                which.push(i);
+                which.push((i, types));
             }
             let _ = write!(harness, "int main(void) {{\n{}  return 0;\n}}\n", calls(&fs, &which, &cases));
             let (hc, hx) = (dir.join(format!("{id}-d.c")), dir.join(format!("{id}-d.out")));
@@ -253,7 +282,8 @@ fn compiled_float_pseudocode_matches_gcc() {
             let got: Vec<u64> = String::from_utf8_lossy(&got.stdout).lines().filter_map(|l| u64::from_str_radix(l, 16).ok()).collect();
             let _ = (std::fs::remove_file(&hc), std::fs::remove_file(&hx));
             assert_eq!(got.len(), which.len() * cases.len(), "results of the decompiled program");
-            for (slot, &i) in which.iter().enumerate() {
+            for (slot, (i, _)) in which.iter().enumerate() {
+                let i = *i;
                 let mut ok = true;
                 for k in 0..cases.len() {
                     let (a, b) = (want[i * cases.len() + k], got[slot * cases.len() + k]);

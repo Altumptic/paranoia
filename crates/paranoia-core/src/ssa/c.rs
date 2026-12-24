@@ -496,6 +496,7 @@ impl Gen<'_> {
                 out.push(tok(")", TokenKind::Punct));
             }
             Expr::Un(op, a) => {
+                let at = out.len();
                 out.push(tok(*op, TokenKind::Punct));
                 let mut inner = Vec::new();
                 // the lowest `int` has no negative in 32 bits, the processor negates all 64
@@ -509,6 +510,12 @@ impl Gen<'_> {
                     out.extend(inner);
                     out.push(tok(")", TokenKind::Punct));
                 } else {
+                    // a cast of a value that is already that cast (`(int)(int)x`, a float converted to `int` and extended)
+                    if matches!(*op, "(int)" | "(unsigned)")
+                        && matches!(&**a, Expr::Un(inner_op, _) if inner_op == op || (*op == "(int)" && inner_op.starts_with("f.f2i")))
+                    {
+                        out.truncate(at);
+                    }
                     out.extend(inner);
                 }
             }

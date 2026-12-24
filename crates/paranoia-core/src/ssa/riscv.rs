@@ -273,7 +273,7 @@ impl Lifter {
             (["fcvt", to @ ("w" | "wu"), fmt], [Reg(rd), FReg(a)]) => {
                 let p = if *fmt == "s" { Fp::S } else { Fp::D };
                 let e = un(float::op(if *to == "w" { "f2i" } else { "f2u" }, p), u(*a));
-                Some(self.def(*rd, if self.wide { sx32(e) } else { e }))
+                Some(self.def(*rd, e))
             }
             // `fcvt.d.w fd, rs`: integer to float
             (["fcvt", fmt @ ("s" | "d"), from @ ("w" | "wu")], [FReg(rd), Reg(rs)]) => {
