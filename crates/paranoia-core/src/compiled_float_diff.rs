@@ -173,22 +173,13 @@ fn signature(s: &str) -> (String, Vec<String>) {
     (word(pre), rest.trim_end().trim_end_matches(')').split(',').map(word).collect())
 }
 
-/// The machine code of a function, for a report: up to the first return (and one more instruction, a delay slot).
+/// The machine code of a function, for a report: its first 70 instructions.
 fn listing(bin: &crate::Binary, at: u64) -> String {
-    let Ok(code) = bin.disassemble(at, 120) else { return String::new() };
-    let mut out = Vec::new();
-    let mut after = None;
-    for i in &code {
-        let ops: String = i.operands.iter().map(|t| t.t.as_str()).collect();
-        out.push(format!("  {:x}  {} {ops}", i.address, i.mnemonic));
-        if after.is_some() {
-            break;
-        }
-        if i.flow == crate::model::Flow::Ret {
-            after = Some(());
-        }
-    }
-    out.join("\n")
+    let Ok(code) = bin.disassemble(at, 70) else { return String::new() };
+    code.iter()
+        .map(|i| format!("  {:x}  {} {}", i.address, i.mnemonic, i.operands.iter().map(|t| t.t.as_str()).collect::<String>()))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn is_nan(bits: u64, t: T) -> bool {
