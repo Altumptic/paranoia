@@ -300,6 +300,7 @@ pub fn decode_word(w: u32, va: u64, bits64: bool) -> Option<Insn> {
             _ => return None,
         },
         17 => decode_cop1(w, va)?,
+        19 => decode_cop1x(w)?,
         28 => match funct {
             0 => i("madd", vec![Reg(rs), Reg(rt)]),
             1 => i("maddu", vec![Reg(rs), Reg(rt)]),
@@ -388,6 +389,24 @@ pub fn decode_word(w: u32, va: u64, bits64: bool) -> Option<Insn> {
         _ => return None,
     };
     Some(insn)
+}
+
+/// The multiply-add family of the extended coprocessor-1 opcode: `fd = fs * ft ± fr` (each product rounded first).
+fn decode_cop1x(w: u32) -> Option<Insn> {
+    use Op::*;
+    let (fr, ft, fs, fd) = (((w >> 21) & 31) as u8, ((w >> 16) & 31) as u8, ((w >> 11) & 31) as u8, ((w >> 6) & 31) as u8);
+    let m = match w & 63 {
+        0x20 => "madd.s",
+        0x21 => "madd.d",
+        0x28 => "msub.s",
+        0x29 => "msub.d",
+        0x30 => "nmadd.s",
+        0x31 => "nmadd.d",
+        0x38 => "nmsub.s",
+        0x39 => "nmsub.d",
+        _ => return None,
+    };
+    Some(i(m, vec![FReg(fd), FReg(fr), FReg(fs), FReg(ft)]))
 }
 
 fn decode_cop1(w: u32, va: u64) -> Option<Insn> {

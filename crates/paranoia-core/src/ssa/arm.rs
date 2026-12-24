@@ -271,14 +271,14 @@ impl At<'_> {
                             })
                             .collect(),
                     };
-                    if let (Some(mut kinds), true) = (kinds, under.is_none() || !matches!(flow, arm_fp::Flow::Compare(..))) {
+                    if let (Some(mut kinds), true) = (kinds, under.is_none() || !matches!(flow, arm_fp::Flow::Compare)) {
                         match flow {
-                            arm_fp::Flow::Compare(a, b) => {
-                                kinds.push(assign(FLAG_A, a));
-                                kinds.push(assign(FLAG_B, b));
+                            arm_fp::Flow::CopiesFlags => {
+                                kinds.push(assign(FLAG_A, use_of(super::float::FPSCR_A)));
+                                kinds.push(assign(FLAG_B, use_of(super::float::FPSCR_B)));
                                 state = [Compared::Both, Compared::Both];
                             }
-                            arm_fp::Flow::KeepsFlags | arm_fp::Flow::Plain => {}
+                            arm_fp::Flow::Compare | arm_fp::Flow::Plain => {}
                         }
                         return Lifted { kinds, under: None, state };
                     }

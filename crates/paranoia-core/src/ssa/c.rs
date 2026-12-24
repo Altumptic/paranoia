@@ -1788,7 +1788,7 @@ impl SsaFunction {
                 // A floating-point register a conditional instruction leaves as it was (`vaddmi d0, d0, d1` on the other
                 // way) is not read there: the scratch registers of a compiler overlap the argument registers.
                 if let Kind::Assign { def, expr: Expr::Select(sel), .. } = &s.kind {
-                    if super::float::is_fp(*def) && sel.otherwise == Expr::Use(*def, 0) {
+                    if sel.otherwise == Expr::Use(*def, 0) {
                         reads.retain(|r| *r != (*def, 0));
                         let mut kept = Vec::new();
                         for e in [&sel.a, &sel.b, &sel.then] {

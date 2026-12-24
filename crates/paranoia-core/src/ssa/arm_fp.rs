@@ -16,9 +16,9 @@ use crate::arm::Fp as Insn;
 pub(super) enum Flow {
     Plain,
     /// `vcmp a, b`: the flags a following `vmrs APSR_nzcv, fpscr` copies.
-    Compare(Expr, Expr),
-    /// `vmrs APSR_nzcv, fpscr`: the flags stay those of the last compare.
-    KeepsFlags,
+    Compare,
+    /// `vmrs APSR_nzcv, fpscr`: the integer flags become those of the last compare.
+    CopiesFlags,
 }
 
 fn assign(def: Var, expr: Expr) -> Kind {
@@ -214,9 +214,9 @@ pub(super) fn lift(f: &Insn, pc: u64, literal: &dyn Fn(u64) -> Option<u32>) -> O
                 "#0.0" => un(float::op("from", fp), Expr::Const(0)),
                 b => use_of(freg(b)?.0),
             };
-            Some((Vec::new(), Flow::Compare(use_of(a), b)))
+            Some((vec![assign(float::FPSCR_A, use_of(a)), assign(float::FPSCR_B, b)], Flow::Compare))
         }
-        "vmrs" if f.sets_flags => Some((Vec::new(), Flow::KeepsFlags)),
+        "vmrs" if f.sets_flags => Some((Vec::new(), Flow::CopiesFlags)),
         "vcvt" | "vcvtr" => {
             let [d, s] = ops[..] else { return None };
             let (d, ds) = (freg(d)?, freg(s)?);

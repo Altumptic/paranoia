@@ -265,7 +265,7 @@ fn compiled_float_pseudocode_matches_gcc() {
                     continue;
                 };
                 let head = lines.first().cloned().unwrap_or_default();
-                if lines.iter().any(|l| l.contains("__asm") || l.contains("sub_") || l.contains("0x")) {
+                if lines.iter().any(|l| l.contains("__asm") || l.contains("sub_") || (l.contains("*(") && l.contains("0x"))) {
                     skipped += 1;
                     if skipped <= 3 {
                         eprintln!(

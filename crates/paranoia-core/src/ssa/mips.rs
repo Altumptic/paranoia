@@ -194,6 +194,18 @@ impl Lifter {
             (["add" | "sub" | "mul" | "div", fmt], [FReg(fd), FReg(fs), FReg(ft)]) => {
                 Some(set(*fd, Expr::Bin(float::op(parts[0], prec(fmt)?), Box::new(u(*fs)), Box::new(u(*ft)))))
             }
+            // `madd.d fd, fr, fs, ft` and its relatives: the product is rounded, then added to or taken from `fr`
+            (["madd" | "msub" | "nmadd" | "nmsub", fmt], [FReg(fd), FReg(fr), FReg(fs), FReg(ft)]) => {
+                let fp = prec(fmt)?;
+                let product = Expr::Bin(float::op("mul", fp), Box::new(u(*fs)), Box::new(u(*ft)));
+                let (name, a, b) = match parts[0] {
+                    "madd" | "nmadd" => ("add", product, u(*fr)),
+                    "msub" => ("sub", product, u(*fr)),
+                    _ => ("sub", u(*fr), product),
+                };
+                let sum = Expr::Bin(float::op(name, fp), Box::new(a), Box::new(b));
+                Some(set(*fd, if parts[0] == "nmadd" { un(float::op("neg", fp), sum) } else { sum }))
+            }
             (["sqrt" | "abs" | "neg", fmt], [FReg(fd), FReg(fs)]) => Some(set(*fd, un(float::op(parts[0], prec(fmt)?), u(*fs)))),
             (["mov", fmt], [FReg(fd), FReg(fs)]) => {
                 prec(fmt)?;

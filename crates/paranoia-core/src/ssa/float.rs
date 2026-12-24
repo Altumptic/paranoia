@@ -16,7 +16,11 @@ use std::collections::HashMap;
 /// The first floating-point variable.
 pub(crate) const FPBASE: Var = 64;
 /// How many floating-point variables there are.
-pub(crate) const FPVARS: usize = 48;
+pub(crate) const FPVARS: usize = 50;
+
+/// The two operands of the last floating-point compare (`vcmp`), which `vmrs APSR_nzcv, fpscr` copies to the integer flags.
+pub(crate) const FPSCR_A: Var = FPBASE + 48;
+pub(crate) const FPSCR_B: Var = FPBASE + 49;
 
 /// Precision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
