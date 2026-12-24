@@ -247,7 +247,12 @@ fn compiled_float_pseudocode_matches_gcc() {
             let mut bin = crate::Binary::load("prog.elf", std::fs::read(&elf).expect("read")).expect("load");
             bin.analyze();
             let by_name: std::collections::BTreeMap<String, u64> = bin.functions().into_iter().map(|f| (f.name, f.address)).collect();
+            // registers a function reads that nothing set (the compiler's scratch registers are named as they are)
             let mut harness = String::from(PRELUDE);
+            for k in 0..32 {
+                let _ = write!(harness, "float s{k}; double d{k}; ");
+            }
+            harness.push('\n');
             let mut which = Vec::new();
             let mut shown = 0;
             for (i, f) in fs.iter().enumerate() {
@@ -327,7 +332,12 @@ fn compiled_float_pseudocode_matches_gcc() {
                                 harness
                                     .split(&format!("{} f{i}(", fs[i].ret.c()))
                                     .nth(1)
-                                    .map(|s| s.lines().take(12).collect::<Vec<_>>().join("\n"))
+                                    .map(|s| format!(
+                                        "{} f{i}({}\n{}",
+                                        fs[i].ret.c(),
+                                        s.split("\nint main").next().unwrap_or(""),
+                                        listing(&bin, by_name[&format!("f{i}")])
+                                    ))
                                     .unwrap_or_default()
                             );
                         }
