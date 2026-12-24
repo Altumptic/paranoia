@@ -40,6 +40,8 @@ for (const cc of ['gcc', 'clang']) {
     for (const level of ['O0', 'O2']) {
         builds.push({ id: `${cc}-${level}`, version, cmd: cc, argv: [`-${level}`, '-g0', '-o', '{out}', src('toolchain.c')] });
     }
+    // the same functions with nothing pointing at them: only the calls tell where they are
+    builds.push({ id: `${cc}-O2-calls`, version, cmd: cc, argv: ['-O2', '-g0', '-DNOTABLE', '-o', '{out}', src('toolchain.c')] });
 }
 if (has('rustc')) {
     const version = run('rustc', ['--version']).stdout.trim();

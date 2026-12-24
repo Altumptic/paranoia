@@ -48,6 +48,30 @@ KEEP double tc_mean(const double *a, int n) { double s = 0; for (int i = 0; i < 
 KEEP float tc_lerp(float a, float b, float t) { return a + (b - a) * t; }
 KEEP int tc_print_sum(int n) { int s = tc_sum_to(n); printf("sum %d\n", s); return s; }
 
+#ifdef NOTABLE
+/* No function pointers to them: they are known only from the calls. */
+KEEP int tc_driver(int n) {
+    int a[8] = {0};
+    char buf[8] = "abc";
+    double d[2] = {1, 2};
+    struct node *h = 0;
+    int s = tc_add(n, 1) + tc_sum_to(n) + (int)tc_fib(n) + tc_gcd(n, 6) + tc_max3(n, 2, 3) + tc_abs_diff(n, 5) + (int)tc_popcount(n) +
+            (int)tc_rotl(n, 3) + tc_clamp(n, 0, 9) + tc_switch(n);
+    h = tc_list_push(h, n);
+    s += tc_list_sum(h) + (int)tc_strlen(buf) + tc_strcmp(buf, "abd");
+    tc_reverse(buf);
+    s += tc_count_char(buf, 'a');
+    tc_fill(a, 8, n);
+    s += (int)tc_dot(a, a, 8) + tc_bsearch(a, 8, n);
+    tc_bubble(a, 8);
+    s += tc_apply(tc_add, n, 2) + (int)tc_mean(d, 2) + (int)tc_lerp(1, 2, 0.5f);
+    return s + tc_print_sum(n);
+}
+int main(int argc, char **argv) {
+    (void)argv;
+    return tc_driver(argc);
+}
+#else
 static void *const tc_table[] = {
     (void *)tc_add, (void *)tc_sum_to, (void *)tc_fib, (void *)tc_gcd, (void *)tc_max3, (void *)tc_abs_diff, (void *)tc_popcount,
     (void *)tc_rotl, (void *)tc_clamp, (void *)tc_switch, (void *)tc_list_sum, (void *)tc_list_push, (void *)tc_strlen,
@@ -60,3 +84,4 @@ int main(int argc, char **argv) {
     volatile void *const *t = (volatile void *const *)tc_table;
     return argc > 100 ? (int)(long)t[argc % 24] : tc_print_sum(3);
 }
+#endif
