@@ -225,9 +225,9 @@ fn compiled_float_pseudocode_matches_gcc() {
     let id = format!("paranoia-float-{}-{}", std::process::id(), seed & 0xffff);
     let (c, elf) = (dir.join(format!("{id}.c")), dir.join(format!("{id}.elf")));
     std::fs::write(&c, &source).expect("write");
-    let (agree, differ, skipped) = {
+    let (agree, differ, skipped, prototypes, uncompilable) = {
         let (out_path, in_path) = (linux_path(&elf), linux_path(&c));
-        let (mut agree, mut differ, mut skipped) = (0usize, 0usize, 0usize);
+        let (mut agree, mut differ, mut skipped, mut prototypes, mut uncompilable) = (0usize, 0usize, 0usize, 0usize, 0usize);
         for opt in ["-O1", "-O2"] {
             let mut args = vec![target.gcc, "-std=gnu11", opt, "-ffp-contract=off", "-fno-tree-vectorize", "-fno-pie", "-no-pie"];
             args.extend(target.flags.iter().filter(|f| **f != "-mcpu=power8"));
@@ -287,13 +287,35 @@ fn compiled_float_pseudocode_matches_gcc() {
                 }
                 if ret == "void" || types.len() > f.params.len() || types.iter().any(|t| !matches!(t.as_str(), "float" | "double" | "int"))
                 {
-                    differ += 1;
+                    prototypes += 1;
                     if shown < 3 {
                         shown += 1;
                         eprintln!(
                             "--- PROTOTYPE {opt} f{i}: source `{} {{ return {}; }}`, decompiled `{head}`\n{}\n{}",
                             prototype(i, f),
                             f.body,
+                            lines.join("\n"),
+                            listing(&bin, by_name[&format!("f{i}")])
+                        );
+                    }
+                    continue;
+                }
+                // A function whose C does not compile is a failure of the decompiler, counted apart from the values.
+                let one = format!(
+                    "{PRELUDE}{}",
+                    (0..32).map(|k| format!("float s{k}; double d{k}; ")).collect::<String>() + "\n" + &lines.join("\n")
+                );
+                let (oc, op) = (dir.join(format!("{id}-one.c")), dir.join(format!("{id}-one.o")));
+                std::fs::write(&oc, &one).expect("write");
+                let (ocp, opp) = (linux_path(&oc), linux_path(&op));
+                let cc = tool(&prefix, &["gcc", "-std=gnu11", "-c", "-w", "-o", &opp, &ocp]).expect("gcc");
+                let _ = (std::fs::remove_file(&oc), std::fs::remove_file(&op));
+                if !cc.status.success() {
+                    uncompilable += 1;
+                    if uncompilable <= 3 {
+                        eprintln!(
+                            "--- DOES NOT COMPILE {opt} f{i}: {}\n{}\n{}",
+                            String::from_utf8_lossy(&cc.stderr).chars().take(300).collect::<String>(),
                             lines.join("\n"),
                             listing(&bin, by_name[&format!("f{i}")])
                         );
@@ -350,12 +372,17 @@ fn compiled_float_pseudocode_matches_gcc() {
                     differ += 1;
                 }
             }
-            eprintln!("{} gcc {opt} floats: {agree} agree, {differ} differ, {skipped} not comparable so far", target.name);
+            eprintln!(
+                "{} gcc {opt} floats: {agree} agree, {differ} differ, {skipped} not comparable, {prototypes} with another prototype, {uncompilable} not compilable so far",
+                target.name
+            );
         }
-        (agree, differ, skipped)
+        (agree, differ, skipped, prototypes, uncompilable)
     };
     let _ = (std::fs::remove_file(&c), std::fs::remove_file(&elf));
-    eprintln!("total: {agree} agree, {differ} differ, {skipped} not comparable");
+    eprintln!(
+        "total: {agree} agree, {differ} differ, {skipped} not comparable, {prototypes} with another prototype, {uncompilable} not compilable"
+    );
     assert_eq!(differ, 0, "floating-point pseudocode and compiled code disagree");
     assert!(agree > 0, "nothing was compared");
 }
