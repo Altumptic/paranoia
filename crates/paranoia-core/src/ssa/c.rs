@@ -1415,6 +1415,7 @@ impl SsaFunction {
             }
             None
         };
+        let isa = self.isa;
         for b in &mut self.blocks {
             // Argument registers set since the last call. Those that merge several values here were set on the way in.
             let mut set: HashSet<Var> =
@@ -1448,7 +1449,16 @@ impl SsaFunction {
                             _ => u64::from_str_radix(target.trim_start_matches("sub_"), 16).ok(),
                         };
                         let n = o.call_arity(addr, fed);
+                        // The floating-point registers follow the integer ones: the ones set since the last call stay.
+                        let from = (o.args.len() + usize::from(indirect)).min(args.len());
+                        let kept: Vec<Expr> = super::float::args(isa)
+                            .into_iter()
+                            .zip(args.split_off(from))
+                            .filter(|(r, _)| set.contains(r))
+                            .map(|(_, e)| e)
+                            .collect();
                         args.truncate(n + usize::from(indirect));
+                        args.extend(kept);
                         set.clear();
                     }
                     Kind::Branch { cond: None, uses, target: Some(t) } => {

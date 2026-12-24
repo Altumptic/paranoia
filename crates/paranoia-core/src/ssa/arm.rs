@@ -842,7 +842,9 @@ fn sign_extend(e: Expr, bits: u8) -> Expr {
 fn call(target: String, extra: Option<Expr>) -> Kind {
     let mut args: Vec<Expr> = extra.into_iter().collect();
     args.extend(ARGS.iter().map(|v| use_of(*v)));
-    Kind::Call { target, args, ret: Some((0, 0)), clobbers: CLOBBERED.iter().map(|n| (var(*n), 0)).collect() }
+    args.extend(super::float::args(Isa::Arm).into_iter().map(use_of));
+    let clobbers = CLOBBERED.iter().map(|n| (var(*n), 0)).chain(super::float::volatile(Isa::Arm).into_iter().map(|v| (v, 0))).collect();
+    Kind::Call { target, args, ret: Some((0, 0)), clobbers }
 }
 
 fn ret() -> Kind {
@@ -961,63 +963,6 @@ fn lift_block(insns: &[(u64, Insn)], thumb: bool, mut state: Flags, literal: Lit
     (items, state)
 }
 
-/// A function returns in `d0` or `s0` instead of `r0` when what reaches a return last wrote a floating-point value
-/// there: going back from the return through the blocks, the nearest write of `r0`, `s0` or `d0` (a call counts as
-/// writing `r0`). Paths that disagree, or that write `r0`, keep the integer return.
-fn float_returns(items: &mut Items) {
-    use super::float::{arm_d, arm_s};
-    let (s0, d0) = (arm_s(0), arm_d(0));
-    let mut preds: HashMap<u64, Vec<u64>> = HashMap::new();
-    for (start, (_, succs)) in items.iter() {
-        for e in succs {
-            preds.entry(e.to).or_default().push(*start);
-        }
-    }
-    let nearest = |items: &Items, from: u64, upto: Option<usize>| -> Vec<Var> {
-        let mut found = Vec::new();
-        let mut seen = vec![from];
-        let mut work = vec![(from, upto)];
-        while let Some((block, upto)) = work.pop() {
-            let list = &items[&block].0;
-            let end = upto.unwrap_or(list.len());
-            let write = list[..end].iter().rev().flat_map(|i| i.kinds.iter().rev()).find_map(|k| match k {
-                Kind::Assign { def, .. } if *def == 0 || *def == s0 || *def == d0 => Some(*def),
-                Kind::Call { .. } => Some(0),
-                _ => None,
-            });
-            match write {
-                Some(v) => found.push(v),
-                None => {
-                    for p in preds.get(&block).into_iter().flatten() {
-                        if !seen.contains(p) {
-                            seen.push(*p);
-                            work.push((*p, None));
-                        }
-                    }
-                }
-            }
-        }
-        found
-    };
-    let starts: Vec<u64> = items.keys().copied().collect();
-    for start in starts {
-        let Some(at) =
-            items[&start].0.iter().position(|i| i.kinds.iter().any(|k| matches!(k, Kind::Return { val: Some(Expr::Use(0, _)) })))
-        else {
-            continue;
-        };
-        let found = nearest(items, start, Some(at));
-        let pick = found.first().copied().filter(|v| *v != 0 && found.iter().all(|w| w == v));
-        if let Some(v) = pick {
-            for k in &mut items.get_mut(&start).expect("a block").0[at].kinds {
-                if let Kind::Return { val } = k {
-                    *val = Some(use_of(v));
-                }
-            }
-        }
-    }
-}
-
 /// Builds the SSA form of an ARM or Thumb function from its decoded blocks.
 pub(crate) fn build(entry: u64, blocks: &Blocks, thumb: bool, literal: Literal<'_>) -> SsaFunction {
     let edges: HashMap<u64, Vec<u64>> =
@@ -1032,7 +977,9 @@ pub(crate) fn build(entry: u64, blocks: &Blocks, thumb: bool, literal: Literal<'
         let state = states.get(start).copied().unwrap_or([Compared::Unknown; 2]);
         items.insert(*start, (lift_block(insns, thumb, state, literal).0, succs.clone()));
     }
-    float_returns(&mut items);
+    let fp = [super::float::arm_s(0), super::float::arm_d(0)];
+    super::float::float_returns(&mut items, 0, &fp);
+    super::float::float_call_results(&mut items, Isa::Arm, 0);
     build_lifted(entry, lower::lower(items), 32, Isa::Arm, &ARGS)
 }
 

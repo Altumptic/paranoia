@@ -9,7 +9,9 @@
 //! the result (or of the operand for a conversion to an integer): `f.add.d`, `f.neg.s`, `f.cvt.s`, `f.i2f.d`,
 //! `f.ld.d` (a load). Nothing folds them: the integer passes see operators they do not know and leave them.
 
-use super::{Expr, Isa, Var};
+use super::lower::{use_of, Items};
+use super::{Expr, Isa, Kind, Var};
+use std::collections::HashMap;
 
 /// The first floating-point variable.
 pub(crate) const FPBASE: Var = 64;
@@ -160,6 +162,126 @@ pub(crate) fn saved(isa: Isa) -> Vec<Var> {
         Isa::Mips => (20..32).map(|n| FPBASE + n).collect(),
         Isa::Ppc => (14..32).map(|n| FPBASE + n).collect(),
         Isa::X86 | Isa::A64 => Vec::new(),
+    }
+}
+
+/// A function returns in `d0` or `s0` instead of `r0` when what reaches a return last wrote a floating-point value
+/// there: going back from the return through the blocks, the nearest write of `r0`, `s0` or `d0` (a call counts as
+/// writing `r0`). Paths that disagree, or that write `r0`, keep the integer return.
+pub(super) fn float_returns(items: &mut Items, int_ret: Var, fp_rets: &[Var]) {
+    let mut preds: HashMap<u64, Vec<u64>> = HashMap::new();
+    for (start, (_, succs)) in items.iter() {
+        for e in succs {
+            preds.entry(e.to).or_default().push(*start);
+        }
+    }
+    let nearest = |items: &Items, from: u64, upto: Option<usize>| -> Vec<Var> {
+        let mut found = Vec::new();
+        let mut seen = vec![from];
+        let mut work = vec![(from, upto)];
+        while let Some((block, upto)) = work.pop() {
+            let list = &items[&block].0;
+            let end = upto.unwrap_or(list.len());
+            let write = list[..end].iter().rev().flat_map(|i| i.kinds.iter().rev()).find_map(|k| match k {
+                Kind::Assign { def, .. } if *def == int_ret || fp_rets.contains(def) => Some(*def),
+                Kind::Call { .. } => Some(int_ret),
+                _ => None,
+            });
+            match write {
+                Some(v) => found.push(v),
+                None => {
+                    for p in preds.get(&block).into_iter().flatten() {
+                        if !seen.contains(p) {
+                            seen.push(*p);
+                            work.push((*p, None));
+                        }
+                    }
+                }
+            }
+        }
+        found
+    };
+    let starts: Vec<u64> = items.keys().copied().collect();
+    for start in starts {
+        let Some(at) = items[&start]
+            .0
+            .iter()
+            .position(|i| i.kinds.iter().any(|k| matches!(k, Kind::Return { val: Some(Expr::Use(r, _)) } if *r == int_ret)))
+        else {
+            continue;
+        };
+        let found = nearest(items, start, Some(at));
+        let pick = found.first().copied().filter(|v| *v != int_ret && found.iter().all(|w| w == v));
+        if let Some(v) = pick {
+            for k in &mut items.get_mut(&start).expect("a block").0[at].kinds {
+                if let Kind::Return { val } = k {
+                    *val = Some(use_of(v));
+                }
+            }
+        }
+    }
+}
+
+/// How many floating-point variables an ISA has.
+fn count(isa: Isa) -> u8 {
+    if isa == Isa::Arm {
+        48
+    } else {
+        32
+    }
+}
+
+/// The floating-point registers a call destroys: all but the saved ones.
+pub(crate) fn volatile(isa: Isa) -> Vec<Var> {
+    let saved = saved(isa);
+    (0..count(isa)).map(|n| FPBASE + n).filter(|v| !saved.contains(v)).collect()
+}
+
+/// The floating-point register a function returns in, of those that carry a result.
+pub(crate) fn rets(isa: Isa) -> Vec<Var> {
+    match isa {
+        Isa::Arm => vec![arm_s(0), arm_d(0)],
+        Isa::RiscV => vec![FPBASE + 10],
+        Isa::Mips => vec![FPBASE],
+        Isa::Ppc => vec![FPBASE + 1],
+        Isa::X86 | Isa::A64 => Vec::new(),
+    }
+}
+
+/// A call returns a floating-point value when, of the registers it may return in, the code after it reads the
+/// floating-point one first (the next call ends the search: its arguments read everything).
+pub(super) fn float_call_results(items: &mut Items, isa: Isa, int_ret: Var) {
+    let fp = rets(isa);
+    for (list, _) in items.values_mut() {
+        for at in 0..list.len() {
+            let Some(k) = list[at].kinds.iter().position(|k| matches!(k, Kind::Call { ret: Some((r, _)), .. } if *r == int_ret)) else {
+                continue;
+            };
+            let mut found = None;
+            'scan: for item in &list[at + 1..] {
+                for kind in &item.kinds {
+                    if matches!(kind, Kind::Call { .. }) {
+                        break 'scan;
+                    }
+                    let reads = kind.uses();
+                    if reads.iter().any(|(v, _)| *v == int_ret) {
+                        break 'scan;
+                    }
+                    if let Some((v, _)) = reads.iter().find(|(v, _)| fp.contains(v)) {
+                        found = Some(*v);
+                        break 'scan;
+                    }
+                    if matches!(kind, Kind::Assign { def, .. } if *def == int_ret || fp.contains(def)) {
+                        break 'scan;
+                    }
+                }
+            }
+            if let (Some(v), Kind::Call { ret, clobbers, .. }) = (found, &mut list[at].kinds[k]) {
+                clobbers.push((int_ret, 0));
+                clobbers.retain(|c| c.0 != v);
+                *ret = Some((v, 0));
+            }
+        }
     }
 }
 
