@@ -118,7 +118,7 @@
           "Name": "Terrako"
         }
       },
-      "maintainer": "Terrako contributors <altumptic@gmail.com>",
+      "maintainer": "Terrako contributors <contact@altumptic.com>",
       "synopsis": "Local-first reverse-engineering tool for PE, ELF and Mach-O",
       "artifactName": "Paranoia-${version}-linux-${arch}.${ext}",
       "extraResources": [
