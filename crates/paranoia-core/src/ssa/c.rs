@@ -1245,6 +1245,19 @@ impl Gen<'_> {
                 let z = self.bits_of(&Expr::Un(op_static(op), Box::new((*a).clone()))).expect("checked");
                 self.expr(&z, top, out);
             }
+            // A double whose low word is `a` and whose high word is 0, and a double with its high word replaced
+            ("lo2", [a]) => {
+                out.push(tok("__lo2_d(", TokenKind::Keyword));
+                self.expr(a, true, out);
+                out.push(tok(")", TokenKind::Punct));
+            }
+            ("sethi", [a, b]) => {
+                out.push(tok("__sethi_d(", TokenKind::Keyword));
+                self.expr(a, true, out);
+                out.push(tok(", ", TokenKind::Punct));
+                self.expr(b, true, out);
+                out.push(tok(")", TokenKind::Punct));
+            }
             ("from" | "to" | "lo" | "hi", [a]) => {
                 out.push(tok(format!("__{name}_{p}"), TokenKind::Keyword));
                 out.push(tok("(", TokenKind::Punct));
@@ -1771,7 +1784,20 @@ impl SsaFunction {
         let mut used_entry: Vec<Var> = Vec::new();
         for b in &f.blocks {
             for s in b.stmts.iter().filter(|s| !s.dead) {
-                for (v, n) in s.kind.uses() {
+                let mut reads = s.kind.uses();
+                // A floating-point register a conditional instruction leaves as it was (`vaddmi d0, d0, d1` on the other
+                // way) is not read there: the scratch registers of a compiler overlap the argument registers.
+                if let Kind::Assign { def, expr: Expr::Select(sel), .. } = &s.kind {
+                    if super::float::is_fp(*def) && sel.otherwise == Expr::Use(*def, 0) {
+                        reads.retain(|r| *r != (*def, 0));
+                        let mut kept = Vec::new();
+                        for e in [&sel.a, &sel.b, &sel.then] {
+                            e.uses(&mut kept);
+                        }
+                        reads.extend(kept);
+                    }
+                }
+                for (v, n) in reads {
                     if n == 0 && v != RSP && !used_entry.contains(&v) {
                         used_entry.push(v);
                     }

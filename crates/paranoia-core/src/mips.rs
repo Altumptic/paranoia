@@ -398,8 +398,8 @@ fn decode_cop1(w: u32, va: u64) -> Option<Insn> {
     let fd = ((w >> 6) & 31) as u8;
     let funct = w & 63;
     match fmt {
-        0 | 1 | 2 | 4 | 5 | 6 => {
-            let m = ["mfc1", "dmfc1", "cfc1", "", "mtc1", "dmtc1", "ctc1"][fmt as usize];
+        0..=7 => {
+            let m = ["mfc1", "dmfc1", "cfc1", "mfhc1", "mtc1", "dmtc1", "ctc1", "mthc1"][fmt as usize];
             let mut x = i(m, vec![Reg(ft), FReg(fs)]);
             if fmt < 4 {
                 x.effect = Effect::Write(ft);

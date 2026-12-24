@@ -122,13 +122,16 @@ pub(super) fn lift(f: &Insn, pc: u64, literal: &dyn Fn(u64) -> Option<u32>) -> O
             };
             plain(vec![assign(d, Expr::Bin(float::op(op, fp), Box::new(use_of(n)), Box::new(use_of(m))))])
         }
-        "vmla" | "vmls" | "vnmul" => {
+        "vmla" | "vmls" | "vnmla" | "vnmls" | "vnmul" => {
             let [d, n, m] = ops[..] else { return None };
             let ((d, fp), (n, _), (m, _)) = (freg(d)?, freg(n)?, freg(m)?);
             let product = Expr::Bin(float::op("mul", fp), Box::new(use_of(n)), Box::new(use_of(m)));
             let value = match name {
                 "vmla" => Expr::Bin(float::op("add", fp), Box::new(use_of(d)), Box::new(product)),
                 "vmls" => Expr::Bin(float::op("sub", fp), Box::new(use_of(d)), Box::new(product)),
+                // -d - n * m, and -d + n * m
+                "vnmla" => un(float::op("neg", fp), Expr::Bin(float::op("add", fp), Box::new(use_of(d)), Box::new(product))),
+                "vnmls" => Expr::Bin(float::op("sub", fp), Box::new(product), Box::new(use_of(d))),
                 _ => un(float::op("neg", fp), product),
             };
             plain(vec![assign(d, value)])

@@ -72,7 +72,8 @@ pub(crate) fn op(name: &str, fp: Fp) -> &'static str {
         };
     }
     table!(
-        "add", "sub", "mul", "div", "min", "max", "neg", "abs", "sqrt", "ld", "i2f", "u2f", "f2i", "f2u", "from", "to", "lo", "hi", "cvt"
+        "add", "sub", "mul", "div", "min", "max", "neg", "abs", "sqrt", "ld", "i2f", "u2f", "f2i", "f2u", "from", "to", "lo", "hi", "cvt",
+        "lo2", "sethi"
     )
 }
 
@@ -97,15 +98,18 @@ fn split(op: &str) -> Option<(&str, Fp)> {
 /// operator that yields an integer (a conversion to an integer, the bits of a value), and for any other operator.
 pub(crate) fn result_of(op: &str) -> Option<Fp> {
     let (name, fp) = split(op)?;
-    matches!(name, "add" | "sub" | "mul" | "div" | "min" | "max" | "neg" | "abs" | "sqrt" | "ld" | "from" | "i2f" | "u2f" | "cvt")
-        .then_some(fp)
+    matches!(
+        name,
+        "add" | "sub" | "mul" | "div" | "min" | "max" | "neg" | "abs" | "sqrt" | "ld" | "from" | "i2f" | "u2f" | "cvt" | "lo2" | "sethi"
+    )
+    .then_some(fp)
 }
 
 /// The precision of the floating-point operand of an operator (`None` for one that reads integers).
 pub(crate) fn operand_of(op: &str) -> Option<Fp> {
     let (name, fp) = split(op)?;
     match name {
-        "add" | "sub" | "mul" | "div" | "min" | "max" | "neg" | "abs" | "sqrt" | "f2i" | "f2u" | "to" | "lo" | "hi" => Some(fp),
+        "add" | "sub" | "mul" | "div" | "min" | "max" | "neg" | "abs" | "sqrt" | "f2i" | "f2u" | "to" | "lo" | "hi" | "sethi" => Some(fp),
         // `cvt.s`: a double converted to a float; `cvt.d`: a float converted to a double
         "cvt" => Some(if fp == Fp::S { Fp::D } else { Fp::S }),
         _ => None,

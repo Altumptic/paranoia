@@ -160,7 +160,11 @@ const PRELUDE: &str = "typedef long long __int64;\n#include <stdio.h>\n#include 
 static inline float __from_s(uint32_t x) { float f; memcpy(&f, &x, 4); return f; }\n\
 static inline uint32_t __to_s(float f) { uint32_t x; memcpy(&x, &f, 4); return x; }\n\
 static inline double __from_d(uint64_t x) { double f; memcpy(&f, &x, 8); return f; }\n\
-static inline uint64_t __to_d(double f) { uint64_t x; memcpy(&x, &f, 8); return x; }\n";
+static inline uint64_t __to_d(double f) { uint64_t x; memcpy(&x, &f, 8); return x; }\n\
+static inline uint32_t __lo_d(double f) { return (uint32_t)__to_d(f); }\n\
+static inline uint32_t __hi_d(double f) { return (uint32_t)(__to_d(f) >> 32); }\n\
+static inline double __lo2_d(uint32_t x) { return __from_d(x); }\n\
+static inline double __sethi_d(double f, uint32_t h) { return __from_d((__to_d(f) & 0xffffffffull) | ((uint64_t)h << 32)); }\n";
 
 /// The types of a prototype: the return type and those of the parameters.
 fn signature(s: &str) -> (String, Vec<String>) {

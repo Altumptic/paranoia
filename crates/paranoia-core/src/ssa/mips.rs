@@ -223,6 +223,9 @@ impl Lifter {
             }
             (["mfc1"], [Reg(rt), FReg(fs)]) => Some(self.def(*rt, self.word(un(float::op("to", Fp::S), u(*fs))))),
             (["mtc1"], [Reg(rt), FReg(fs)]) => Some(set(*fs, un(float::op("from", Fp::S), reg(*rt)))),
+            // the high word of a double (a 32-bit FPU keeps one in the odd register of a pair, the model keeps one variable)
+            (["mfhc1"], [Reg(rt), FReg(fs)]) => Some(self.def(*rt, self.word(un(float::op("hi", Fp::D), u(*fs))))),
+            (["mthc1"], [Reg(rt), FReg(fs)]) => Some(set(*fs, Expr::Bin(float::op("sethi", Fp::D), Box::new(u(*fs)), Box::new(reg(*rt))))),
             _ => None,
         }
     }
@@ -501,6 +504,7 @@ pub(crate) fn build(entry: u64, blocks: &Blocks, wide: bool) -> Option<SsaFuncti
             }
             k += 2;
         }
+        pair_halves(&mut list);
         items.insert(*start, (list, edges));
         if let Some((at, b)) = slot_block {
             if blocks.contains_key(&at) {
@@ -512,6 +516,38 @@ pub(crate) fn build(entry: u64, blocks: &Blocks, wide: bool) -> Option<SsaFuncti
     float::float_returns(&mut items, 0, &float::rets(Isa::Mips));
     float::float_call_results(&mut items, Isa::Mips, 0);
     Some(build_lifted(entry, lower(items), if wide { 64 } else { 32 }, Isa::Mips, args(wide)))
+}
+
+/// A double handled in halves (`mfc1` + `mfhc1` to read the two words, `mtc1` + `mthc1` to write them) is a double: the
+/// word moves of a register the block also moves the high word of are the low word of the double.
+fn pair_halves(list: &mut [Item]) {
+    let mut doubles: Vec<Var> = Vec::new();
+    for item in list.iter() {
+        for k in &item.kinds {
+            match k {
+                Kind::Assign { def, expr: Expr::Bin("f.sethi.d", ..), .. } => doubles.push(*def),
+                Kind::Assign { expr: Expr::Un("f.hi.d", a), .. } => {
+                    if let Expr::Use(v, _) = **a {
+                        doubles.push(v);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    for item in list.iter_mut() {
+        for k in &mut item.kinds {
+            if let Kind::Assign { def, expr, .. } = k {
+                match expr {
+                    Expr::Un("f.from.s", x) if doubles.contains(def) => *expr = Expr::Un("f.lo2.d", x.clone()),
+                    Expr::Un("f.to.s", x) if matches!(**x, Expr::Use(v, _) if doubles.contains(&v)) => {
+                        *expr = Expr::Un("f.lo.d", x.clone());
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
 }
 
 /// Follows addresses built in the block (`lui`, then `addiu`).
