@@ -115,7 +115,8 @@ Moved to the next releases: redaction of symbol and function names on request. S
 - [x] AppImage and `.deb` built by CI for x64 and ARM64 (since 0.9.0); Sigstore-signed checksums and attestations cover them
 - [x] Flatpak manifest (no network or home access by default) and a generator that fills it from a release's SHA256SUMS ([packaging/flatpak](../packaging/flatpak/README.md)); not yet built with `flatpak-builder` or submitted to Flathub
 - [x] Build the Flatpak with `flatpak-builder`: CI does it from the newest final release (x86-64) and runs the engine in the sandbox
-- [ ] Open the window inside the sandbox on a Linux desktop, then submit to Flathub
+- [x] The window opens inside the sandbox: CI starts the built Flatpak under a virtual display, waits for the window and keeps a screenshot (artifact `flatpak-window`)
+- [ ] Submit to Flathub (a pull request from the owner's account; steps in [OPEN-WORK.md](OPEN-WORK.md))
 - [x] macOS `.dmg` and `.zip` for arm64 and x64, ad-hoc signed (since 0.9.0)
 - [ ] macOS notarisation. This needs a paid Apple Developer ID, so it waits until there is one. Signing and notarisation are already wired behind the secrets in [SIGNING.md](SIGNING.md)
 - [x] CLI builds for Linux and macOS (since 0.8.0)
