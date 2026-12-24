@@ -169,6 +169,24 @@ fn signature(s: &str) -> (String, Vec<String>) {
     (word(pre), rest.trim_end().trim_end_matches(')').split(',').map(word).collect())
 }
 
+/// The machine code of a function, for a report: up to the first return (and one more instruction, a delay slot).
+fn listing(bin: &crate::Binary, at: u64) -> String {
+    let Ok(code) = bin.disassemble(at, 120) else { return String::new() };
+    let mut out = Vec::new();
+    let mut after = None;
+    for i in &code {
+        let ops: String = i.operands.iter().map(|t| t.t.as_str()).collect();
+        out.push(format!("  {:x}  {} {ops}", i.address, i.mnemonic));
+        if after.is_some() {
+            break;
+        }
+        if i.flow == crate::model::Flow::Ret {
+            after = Some(());
+        }
+    }
+    out.join("\n")
+}
+
 fn is_nan(bits: u64, t: T) -> bool {
     match t {
         T::F => f32::from_bits(bits as u32).is_nan(),
@@ -242,26 +260,34 @@ fn compiled_float_pseudocode_matches_gcc() {
                     skipped += 1;
                     if skipped <= 3 {
                         eprintln!(
-                            "--- NOT COMPARABLE {opt} f{i}: {}\n{}",
+                            "--- NOT COMPARABLE {opt} f{i}: {}\n{}\n{}",
                             prototype(i, f) + " { return " + &f.body + "; }",
-                            lines.join("\n")
+                            lines.join("\n"),
+                            listing(&bin, by_name[&format!("f{i}")])
                         );
                     }
                     continue;
                 }
                 // Parameters: one nothing reads is gone from the machine code; the types may be told apart less
                 // well (PowerPC passes a `float` as a double, so the C says `double`) and the values are exact in both.
-                let (_, types) = signature(&head);
+                let (ret, types) = signature(&head);
                 let types: Vec<String> = types.into_iter().filter(|t| !t.is_empty() && t != "void").collect();
                 if types.len() < f.params.len() {
                     skipped += 1;
                     continue;
                 }
-                if types.len() > f.params.len() || types.iter().any(|t| !matches!(t.as_str(), "float" | "double" | "int")) {
+                if ret == "void" || types.len() > f.params.len() || types.iter().any(|t| !matches!(t.as_str(), "float" | "double" | "int"))
+                {
                     differ += 1;
                     if shown < 3 {
                         shown += 1;
-                        eprintln!("--- PROTOTYPE {opt} f{i}: source `{}`, decompiled `{head}`\n{}", prototype(i, f), lines.join("\n"));
+                        eprintln!(
+                            "--- PROTOTYPE {opt} f{i}: source `{} {{ return {}; }}`, decompiled `{head}`\n{}\n{}",
+                            prototype(i, f),
+                            f.body,
+                            lines.join("\n"),
+                            listing(&bin, by_name[&format!("f{i}")])
+                        );
                     }
                     continue;
                 }
