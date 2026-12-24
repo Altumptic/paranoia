@@ -1,9 +1,9 @@
 {
-  "_comment": "Read by scripts/size-budget.mjs after `npm run build`. Sizes are gzip level 9 bytes of all emitted .js (incl. workers), .css and .wasm files in dist/, measured on 2026-12-12 from main 9e0e042 (js 181307, css 15347, wasm 1423536 bytes; the wasm was built on Windows, the CI build on Linux may differ slightly) and set about 10 percent above the measurement. To raise a budget: it is only for growth that is intended (a feature or a dependency). Rebuild, run `node scripts/size-budget.mjs`, put the new figure plus about 10 percent here, and say in the pull request what grew and why. Never raise it to make an unexplained increase pass. allowedRemote lists URL prefixes that may appear as text in the built files; anything else fails. Adding one needs a reason and must not mean the app loads it by itself.",
+  "_comment": "Read by scripts/size-budget.mjs after `npm run build`. Sizes are gzip level 9 bytes of all emitted .js (incl. workers), .css and .wasm files in dist/, measured on 2026-12-12 from main 9e0e042 (js 181307, css 15347, wasm 1423536 bytes; the wasm was built on Windows, the CI build on Linux may differ slightly) and set about 10 percent above the measurement. The js budget was measured again on 2026-12-23: 210109 bytes, of which main had 202072 after the redesign and its two languages, and 8037 came with the triage report, the agent configuration dialog, the ledger viewer and the new preferences. The wasm budget was measured again on 2026-12-23: 1547172 bytes; the growth is the decompiler for ARM32, RISC-V, MIPS and PowerPC and the C++ classes. To raise a budget: it is only for growth that is intended (a feature or a dependency). Rebuild, run `node scripts/size-budget.mjs`, put the new figure plus about 10 percent here, and say in the pull request what grew and why. Never raise it to make an unexplained increase pass. allowedRemote lists URL prefixes that may appear as text in the built files; anything else fails. Adding one needs a reason and must not mean the app loads it by itself.",
   "budgets": {
-    "js": { "maxGzipBytes": 203500 },
+    "js": { "maxGzipBytes": 231000 },
     "css": { "maxGzipBytes": 19800 },
-    "wasm": { "maxGzipBytes": 1566000 }
+    "wasm": { "maxGzipBytes": 1702000 }
   },
   "allowedRemote": [
     { "prefix": "http://www.w3.org/", "reason": "XML namespace identifiers (SVG, XLink, MathML) in React DOM; never fetched" },

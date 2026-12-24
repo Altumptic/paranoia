@@ -190,6 +190,29 @@ export function AiSettingsDialog() {
         )}
         {note && <div className="muted small">{note}</div>}
         {err && <div className="search-error">{err}</div>}
+        <div className="ai-presets-head muted small">{t("dlg.prefs.agents")}</div>
+        <div className="ai-presets">
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              close();
+              useStore.getState().set("agentConnectOpen", true);
+            }}
+          >
+            {t("m.aiConnect")}
+          </button>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              close();
+              useStore.getState().set("ledgerOpen", true);
+            }}
+          >
+            {t("m.aiLedger")}
+          </button>
+        </div>
         <div className="modal-actions">
           {cur?.hasKey ? (
             <button className="btn sm" disabled={busy} onClick={() => run(undefined, true)}>
@@ -281,6 +304,17 @@ export function AssistantDialog() {
           <button className="btn sm" onClick={close}>
             {t("common.close")}
           </button>
+          {a.state === "done" && !a.name && a.va != null && (
+            <button
+              type="button"
+              className="btn sm"
+              onClick={async () => {
+                await st().applyAssistantComment(a.va!, a.text);
+              }}
+            >
+              {t("dlg.ai.applyComment")}
+            </button>
+          )}
           {a.state === "done" && a.name && a.va != null && (
             <button
               className="btn sm primary"

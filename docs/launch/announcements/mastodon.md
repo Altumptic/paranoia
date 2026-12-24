@@ -8,7 +8,7 @@ Re-check before posting: the character limit of the instance you post from (it d
 
 Terrako is an open-source (Apache-2.0) reverse-engineering tool for PE, ELF and Mach-O. It runs on your machine, has no telemetry, and does not upload sample files. The optional AI assistant is off by default and sends decompiled text only to a server you choose.
 
-Its pseudocode is checked against QEMU and a real CPU, and the failures are published: on a hostile random x86-64 test the older view agrees with the processor on 19 % of functions.
+Its pseudocode is checked against QEMU and a real CPU, and the failures are published: of 810 000 small functions compiled by gcc for nine processor targets, none differ and 12 376 (1.5 %) could not be compared.
 
 Early release. No independent audit. Windows builds unsigned.
 
@@ -18,7 +18,7 @@ https://github.com/Altumptic/Terrako
 
 ## Reply 1
 
-How the check works: random functions are assembled, run on QEMU (Thumb-2, AArch64) or on the CPU (x86-64), and the generated C is executed by an interpreter and compared. Thumb-2: 40 000 functions agree. AArch64: 60 000. x86-64 C-SSA view: 99.6 % of 3 000 integer leaf functions. Not a statement about compiled programs. docs/VERIFICATION.md
+How the check works: random functions are assembled, run on QEMU (Thumb-2, AArch64) or on the CPU (x86-64), and the generated C is executed by an interpreter and compared. Thumb-2: 40 000 functions agree. AArch64: 60 000. x86-64: 20 000. These are small integer functions, not whole programs. docs/VERIFICATION.md
 
 ## Reply 2
 

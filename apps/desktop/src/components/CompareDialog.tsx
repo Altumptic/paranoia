@@ -27,11 +27,13 @@ const ROWS = 400;
 
 type Tab = "changed" | "removed" | "added" | "identical";
 
-/** Line text with addresses and auto names masked, so layout changes don't count as edits. */
+/** Line text with addresses, auto names and variable numbers masked, so layout changes and one new variable (which
+ *  renumbers the rest) don't count as edits. */
 function normal(l: PseudoLine): string {
   const text = l.tokens.map((t) => t.t).join("");
   return text
     .replace(/\b(sub|loc|off|unk|byte|word|dword|qword|stru|asc|a|j)_[0-9A-Fa-f]+\b/g, "$1_#")
+    .replace(/\bv\d+\b/g, "v#")
     .replace(/\b0x[0-9a-fA-F]{5,}\b/g, "0x#")
     .replace(/\b[0-9A-F]{6,}h\b/g, "#h");
 }

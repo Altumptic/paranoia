@@ -3,6 +3,10 @@
 
 use paranoia_core::{Arch, Binary, Format};
 
+/// A small program of the system the tests run on. Not a coreutils one on Linux: Ubuntu 26.04 puts them all in one
+/// 10 MB file, on which these tests take minutes each.
+const HOST: &str = if cfg!(target_os = "linux") { "/bin/gzip" } else { "/bin/ls" };
+
 fn sample(paths: &[&str]) -> Option<(String, Vec<u8>)> {
     paths.iter().find_map(|p| std::fs::read(p).ok().map(|b| (p.to_string(), b)))
 }
@@ -79,14 +83,14 @@ fn windows_pe32() {
 
 #[test]
 fn linux_elf() {
-    if let Some((p, b)) = sample(&["/bin/ls", "/usr/bin/ls"]).filter(|_| cfg!(target_os = "linux")) {
+    if let Some((p, b)) = sample(&[HOST]).filter(|_| cfg!(target_os = "linux")) {
         check(&p, b, Format::Elf);
     }
 }
 
 #[test]
 fn macos_macho() {
-    if let Some((p, b)) = sample(&["/bin/ls", "/usr/bin/true"]).filter(|_| cfg!(target_os = "macos")) {
+    if let Some((p, b)) = sample(&[HOST, "/usr/bin/true"]).filter(|_| cfg!(target_os = "macos")) {
         check(&p, b, Format::MachO);
     }
 }
@@ -104,7 +108,7 @@ fn rejects_garbage() {
 #[test]
 fn corrupted_inputs_do_not_panic() {
     let custom = std::env::var("PARANOIA_FUZZ_FILE").ok();
-    let paths: Vec<&str> = custom.iter().map(String::as_str).chain(["C:/Windows/System32/notepad.exe", "/bin/ls"]).collect();
+    let paths: Vec<&str> = custom.iter().map(String::as_str).chain(["C:/Windows/System32/notepad.exe", HOST]).collect();
     let Some((_, base)) = sample(&paths) else { return };
     let iterations = std::env::var("PARANOIA_FUZZ_ITERS").ok().and_then(|v| v.parse().ok()).unwrap_or(25);
     let mut seed = std::env::var("PARANOIA_FUZZ_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(0x9e37_79b9_7f4a_7c15u64);
@@ -780,7 +784,7 @@ fn c_from_ssa_on_real_code() {
         for va in funcs {
             let Some(new) = bin.pseudocode_from_ssa(va) else { continue };
             let t = text(&new);
-            let depth: i64 = t.iter().map(|l| l.matches('{').count() as i64 - l.matches('}').count() as i64).sum();
+            let depth = brace_depth(&new);
             assert_eq!(depth, 0, "{name} {va:#x}: unbalanced\n{}", t.join("\n"));
             let labels: Vec<String> = t.iter().filter_map(|l| l.strip_suffix(':').map(str::to_string)).collect();
             for l in &t {
@@ -809,7 +813,7 @@ fn c_from_ssa_on_real_code() {
 #[test]
 fn function_matching_finds_one_edit() {
     use paranoia_core::memory::{diff, DiffOptions};
-    let Some((p, bytes)) = sample(&["C:/Windows/System32/notepad.exe", "/bin/ls", "/usr/bin/ls"]) else { return };
+    let Some((p, bytes)) = sample(&["C:/Windows/System32/notepad.exe", HOST]) else { return };
     let mut a = Binary::load(&p, bytes.clone()).unwrap();
     a.analyze();
     let prints_a = a.fingerprints();
@@ -845,7 +849,7 @@ fn function_matching_finds_one_edit() {
 #[test]
 fn function_memory_carries_struct_types() {
     use paranoia_core::memory::{best_known, LearnFrom, RECALL_MIN_SCORE};
-    let Some((p, bytes)) = sample(&["C:/Windows/System32/notepad.exe", "/bin/ls", "/usr/bin/ls"]) else { return };
+    let Some((p, bytes)) = sample(&["C:/Windows/System32/notepad.exe", HOST]) else { return };
     let mut a = Binary::load(&p, bytes.clone()).unwrap();
     a.analyze();
     a.set_types("typedef struct _PARANOIA_CTX { DWORD magic; DWORD count; char *name; } PARANOIA_CTX;").unwrap();
@@ -918,7 +922,7 @@ fn arm64_samples() -> Vec<(String, Vec<u8>)> {
             }
         }
     }
-    for p in ["/bin/ls", "/usr/bin/ls", "/bin/cat", "/usr/bin/env", "/bin/bash"] {
+    for p in [HOST, "/usr/bin/find", "/bin/bash"] {
         if let Ok(b) = std::fs::read(p) {
             out.push((p.to_string(), b));
         }
@@ -1006,7 +1010,7 @@ fn arm64_pseudocode_applies_user_types() {
 #[test]
 fn user_prototype_rewrites_the_signature_and_travels_with_function_memory() {
     use paranoia_core::memory::{best_known, LearnFrom, RECALL_MIN_SCORE};
-    let Some((p, bytes)) = sample(&["C:/Windows/System32/notepad.exe", "/bin/ls", "/usr/bin/ls"]) else { return };
+    let Some((p, bytes)) = sample(&["C:/Windows/System32/notepad.exe", HOST]) else { return };
     let text = |pc: &paranoia_core::Pseudocode| {
         pc.lines.iter().map(|l| l.tokens.iter().map(|t| t.t.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n")
     };
@@ -1076,7 +1080,7 @@ fn arch_guess_on_real_code() {
             }
         }
     }
-    for p in ["C:/Windows/System32/notepad.exe", "C:/Windows/SysWOW64/comctl32.dll", "/bin/ls", "/usr/bin/env", "/bin/bash"] {
+    for p in ["C:/Windows/System32/notepad.exe", "C:/Windows/SysWOW64/comctl32.dll", HOST, "/usr/bin/find", "/bin/bash"] {
         if let Ok(b) = std::fs::read(p) {
             files.push((p.to_string(), b));
         }
@@ -1213,15 +1217,19 @@ fn arm64_types_flow_from_caller_to_callee() {
     }
 }
 
+/// Opening minus closing braces of a function, those inside string literals (`"`vtordisp{"`) not counted.
+fn brace_depth(p: &paranoia_core::Pseudocode) -> i64 {
+    let code = p.lines.iter().flat_map(|l| &l.tokens).filter(|t| !t.t.contains('"'));
+    code.map(|t| t.t.matches('{').count() as i64 - t.t.matches('}').count() as i64).sum()
+}
+
 /// The C·SSA text stays well formed on real x86 code now that it also recovers `else`: braces balance, every
 /// `goto` has its label, and every label that is left is jumped to.
 #[test]
 fn c_ssa_structure_is_well_formed_on_real_code() {
     let (mut n, mut with_else, mut with_switch, mut line_switch, mut inline_case) = (0usize, 0usize, 0usize, 0usize, 0usize);
     let mut files = 0;
-    for path in
-        ["C:/Windows/System32/notepad.exe", "C:/Windows/System32/msvcrt.dll", "C:/Windows/System32/ucrtbase.dll", "/bin/ls", "/usr/bin/ls"]
-    {
+    for path in ["C:/Windows/System32/notepad.exe", "C:/Windows/System32/msvcrt.dll", "C:/Windows/System32/ucrtbase.dll", HOST] {
         let Ok(bytes) = std::fs::read(path) else { continue };
         let Ok(mut bin) = Binary::load(path, bytes) else { continue };
         if !matches!(bin.info().arch, Arch::X86 | Arch::X86_64) {
@@ -1235,7 +1243,7 @@ fn c_ssa_structure_is_well_formed_on_real_code() {
             let Some(pc) = bin.pseudocode_from_ssa(va) else { continue };
             let t: Vec<String> = pc.lines.iter().map(|l| l.tokens.iter().map(|t| t.t.as_str()).collect()).collect();
             let text = t.join("\n");
-            let depth: i64 = t.iter().map(|l| l.matches('{').count() as i64 - l.matches('}').count() as i64).sum();
+            let depth = brace_depth(&pc);
             assert_eq!(depth, 0, "{path} {va:#x}: unbalanced\n{text}");
             // `case N:` ends with a colon too, but it is not a label this check is about.
             let labels: Vec<&str> = t.iter().filter_map(|l| l.strip_suffix(':')).filter(|l| l.starts_with("loc_")).collect();
@@ -1275,18 +1283,114 @@ fn c_ssa_structure_is_well_formed_on_real_code() {
 /// Analysis options change what analysis finds, and going back to the defaults restores it.
 #[test]
 fn analysis_options_apply_and_revert() {
-    let exe = std::env::current_exe().expect("test binary");
-    let mut bin = paranoia_core::Binary::load("self", std::fs::read(exe).expect("read")).expect("load");
+    let exe = sample(&["C:/Windows/System32/notepad.exe", HOST]).unwrap_or_else(|| {
+        let p = std::env::current_exe().expect("test binary");
+        let b = std::fs::read(&p).expect("read");
+        (p.to_string_lossy().into_owned(), b)
+    });
+    let mut bin = paranoia_core::Binary::load(&exe.0, exe.1).expect("load");
     let full = bin.analyze();
+    // The test binary can hold more strings than the list keeps (a large debug build does), so
+    // compare what is listed, not how many: the default lists short strings, the narrow one none.
+    let short = bin.strings().iter().filter(|s| s.value.chars().count() < 12).count();
+    assert!(short > 0, "no string shorter than 12 characters among {}", full.strings);
     let mut options = bin.analysis_options();
     options.gap_scan = false;
-    options.min_string_length = 12;
+    options.min_string_length = 24;
     bin.set_analysis_options(options);
     let narrow = bin.analyze();
     assert!(narrow.functions <= full.functions);
-    assert!(narrow.strings < full.strings, "{} strings of 12+, {} of 4+", narrow.strings, full.strings);
-    assert!(bin.strings().iter().all(|s| s.value.chars().count() >= 12));
+    assert!(narrow.strings < full.strings, "{} strings of 24+, {} of 4+", narrow.strings, full.strings);
+    assert!(bin.strings().iter().all(|s| s.value.chars().count() >= 24));
     bin.set_analysis_options(paranoia_core::AnalysisOptions::default());
     let again = bin.analyze();
     assert_eq!((again.functions, again.strings), (full.functions, full.strings));
+}
+
+/// Hostile `.go.buildinfo` inputs must never panic.
+#[test]
+fn corrupted_go_buildinfo_does_not_panic() {
+    let magic = b"\xff Go buildinf:";
+    let mut seed = 0x1234_5678_9abc_def0u64;
+    let mut rand = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    for _ in 0..200 {
+        let len = (rand() as usize) % 256;
+        let mut buf = vec![0u8; len.max(16)];
+        buf[..14].copy_from_slice(magic);
+        for b in &mut buf[14..] {
+            *b = (rand() & 0xff) as u8;
+        }
+        let _ = paranoia_core::toolchain::parse_go_buildinfo(&buf, 0);
+    }
+}
+
+/// Triage and toolchain detection on a real PE (notepad.exe) when present.
+#[test]
+fn triage_on_notepad() {
+    let Some((p, b)) = sample(&["C:/Windows/System32/notepad.exe"]) else { return };
+    let mut bin = Binary::load(&p, b).expect("load");
+    bin.analyze();
+    let rep = bin.triage();
+    assert!(rep.functions.total > 100);
+    assert_eq!(rep.toolchain.language, "C/C++");
+    assert_eq!(rep.packer.level, "clean");
+}
+
+/// A long run of one instruction (64 KiB of zeros in a Thumb image is 32 768 `movs r0, r0`)
+/// becomes one huge block. Dead-code removal used to take one pass per instruction of the chain,
+/// minutes in a release build; found by `fuzz/` (the `raw` target).
+#[test]
+fn long_straight_line_function_stays_fast() {
+    // A Cortex-M vector table whose reset handler at 0x0800_0010 is 64 KiB of zeros and `bx lr`.
+    let mut image: Vec<u8> = [0x2000_1000u32, 0x0800_0011, 0x0800_0011, 0x0800_0011].iter().flat_map(|w| w.to_le_bytes()).collect();
+    image.extend(std::iter::repeat_n(0, 0x1_0000));
+    image.extend([0x70, 0x47]);
+    let opts = paranoia_core::firmware::RawOptions::for_arch("thumb", 0x0800_0000).unwrap();
+    let mut bin = paranoia_core::Binary::load_raw("zeros.bin", image, &opts).unwrap();
+    bin.analyze();
+    let started = std::time::Instant::now();
+    let ssa = bin.ssa(0x0800_0010).expect("SSA of the reset handler");
+    assert!(ssa.lines.len() > 30_000, "only {} lines", ssa.lines.len());
+    let _ = bin.pseudocode_from_ssa(0x0800_0010).expect("C·SSA of the reset handler");
+    // Linear now: well under a second in a release build, a few seconds in a debug build.
+    assert!(started.elapsed() < std::time::Duration::from_secs(60), "{:?}", started.elapsed());
+}
+
+/// A Thumb function of 16 384 instructions that keep changing `r7`, whose result is stored: the C view declares thousands of
+/// variables, and checking each against the whole body text was quadratic (a 64 KiB function of this kind took
+/// 1.1 s in a release build, past the fuzzer's 10-second limit with its instrumentation); found by `fuzz/` (`raw`).
+#[test]
+fn thousands_of_variables_stay_fast() {
+    let mut image: Vec<u8> = [0x2000_1000u32, 0x0800_0011, 0x0800_0011, 0x0800_0011].iter().flat_map(|w| w.to_le_bytes()).collect();
+    for _ in 0..0x2000 {
+        image.extend([0x7f, 0x00, 0x7f, 0x40]); // lsls r7, r7, #1; eors r7, r7
+    }
+    image.extend([0x07, 0x60, 0x70, 0x47]); // str r7, [r0]; bx lr
+    let opts = paranoia_core::firmware::RawOptions::for_arch("thumb", 0x0800_0000).unwrap();
+    let mut bin = paranoia_core::Binary::load_raw("shifts.bin", image, &opts).unwrap();
+    bin.analyze();
+    let started = std::time::Instant::now();
+    let c = bin.pseudocode(0x0800_0010).expect("C view of the reset handler");
+    let text = |l: &paranoia_core::PseudoLine| l.tokens.iter().map(|t| t.t.as_str()).collect::<String>();
+    let vars = c.lines.iter().filter(|l| text(l).starts_with("int v")).count();
+    assert!(vars > 1000, "only {vars} variables declared");
+    eprintln!("{vars} variables in {:?}", started.elapsed());
+    // A few seconds in a debug build.
+    assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
+}
+
+/// A universal (fat) Mach-O header whose architecture count is corrupt (0xcffaedfe, four billion)
+/// made loading iterate over billions of entries before failing; found by `fuzz/` (`load`).
+#[test]
+fn fat_macho_with_a_huge_count_fails_fast() {
+    let mut bytes = vec![0xca, 0xfe, 0xba, 0xbe, 0xcf, 0xfa, 0xed, 0xfe];
+    bytes.resize(4096, 0);
+    let started = std::time::Instant::now();
+    assert!(paranoia_core::Binary::load("fat", bytes).is_err());
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
 }

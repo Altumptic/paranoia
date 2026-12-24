@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { Pseudocode, Token } from "../../engine/types";
 import { useT } from "../../i18n";
+import { readPrefs } from "../../prefs";
 import { useStore } from "../../store";
 
 const CLASS: Record<Token["k"], string> = {
@@ -31,9 +32,9 @@ export function PseudocodeView() {
   const [mode, setMode] = useState<"c" | "cssa" | "ssa">(() => {
     try {
       const m = localStorage.getItem("paranoia.pseudo.mode");
-      return m === "ssa" || m === "cssa" || m === "c" ? m : "cssa";
+      return m === "ssa" || m === "cssa" || m === "c" ? m : readPrefs().defaultPseudoMode;
     } catch {
-      return "cssa";
+      return readPrefs().defaultPseudoMode;
     }
   });
   const fetchView = (va: number) => (mode === "ssa" ? session.ssa(va) : mode === "cssa" ? session.pseudocodeFromSsa(va) : session.pseudocode(va));

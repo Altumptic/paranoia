@@ -1,0 +1,28 @@
+# Maintainer: Terrako contributors <altumptic@gmail.com>
+pkgname=paranoia-cli-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Local-first reverse-engineering CLI and MCP server for PE, ELF, Mach-O and firmware (static musl build)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/Altumptic/Terrako'
+license=('Apache-2.0')
+depends=()
+provides=('paranoia')
+conflicts=('paranoia-cli')
+options=('!strip')
+
+source_x86_64=("@CLI_X64_URL@")
+sha256sums_x86_64=('@CLI_X64_SHA256@')
+source_aarch64=("@CLI_ARM64_URL@")
+sha256sums_aarch64=('@CLI_ARM64_SHA256@')
+
+package() {
+  local dir
+  if [ "${CARCH}" = "aarch64" ]; then
+    dir="paranoia-cli-@TAG@-linux-arm64"
+  else
+    dir="paranoia-cli-@TAG@-linux-x64"
+  fi
+  install -Dm755 "${srcdir}/${dir}/paranoia" "${pkgdir}/usr/bin/paranoia"
+  install -Dm644 "${srcdir}/${dir}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}

@@ -17,7 +17,7 @@ The release workflow also builds the desktop app for Linux and macOS. Those pack
 
 ## The product was renamed
 
-Terrako was called Paranoia until 21 December 2026. Every build up to that date (including v0.10.0 and v0.10.0-rc.2) is verified exactly as shown below, with `--repo Altumptic/paranoia` and the identity regexp `^https://github\.com/Altumptic/paranoia/\.github/workflows/ci\.yml@refs/tags/v`. The release files keep their `Paranoia-` names. This page documents a different verification for the new name only after a release has been built and verified under it.
+Terrako was called Paranoia until 21 December 2026, and a signature names the repository as it was called when the file was built. The commands below are for v0.11.0 and later. For v0.10.0 and earlier use `--repo Altumptic/paranoia` and the identity regexp `^https://github\.com/Altumptic/paranoia/\.github/workflows/ci\.yml@refs/tags/v`. The release files keep their `Paranoia-` names. The notes on the v0.11.0 release page still show the old name, and the check fails with it.
 
 ## What is in a release
 
@@ -70,7 +70,7 @@ Install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) (
 ```bash
 cosign verify-blob SHA256SUMS \
   --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/Altumptic/paranoia/\.github/workflows/ci\.yml@refs/tags/v' \
+  --certificate-identity-regexp '^https://github\.com/Altumptic/Terrako/\.github/workflows/ci\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -81,14 +81,14 @@ cosign verify-blob SHA256SUMS \
 With the [GitHub CLI](https://cli.github.com/):
 
 ```bash
-gh attestation verify Paranoia-<version>-portable.exe --repo Altumptic/paranoia
-gh attestation verify Paranoia-<version>-linux-x86_64.AppImage --repo Altumptic/paranoia
+gh attestation verify Paranoia-<version>-portable.exe --repo Altumptic/Terrako
+gh attestation verify Paranoia-<version>-linux-x86_64.AppImage --repo Altumptic/Terrako
 ```
 
 This shows the workflow, commit and tag that produced the file. The release job also attests every package to both SBOMs:
 
 ```bash
-gh attestation verify Paranoia-<version>-linux-x86_64.AppImage --repo Altumptic/paranoia \
+gh attestation verify Paranoia-<version>-linux-x86_64.AppImage --repo Altumptic/Terrako \
   --predicate-type https://cyclonedx.org/bom
 ```
 

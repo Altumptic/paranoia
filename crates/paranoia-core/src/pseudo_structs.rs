@@ -294,7 +294,13 @@ fn rewrite_decls(lines: &mut [PseudoLine], types: &HashMap<String, String>) {
     let mut hits: Vec<(usize, usize, String)> = Vec::new();
     for (n, l) in lines.iter().enumerate() {
         let is_sig = n == 0;
-        let is_decl = n > 0 && l.indent == 1 && l.tokens.len() >= 3 && l.tokens[1].k == TokenKind::Text && l.tokens[1].t == " ";
+        // `void *v1;` has no space of its own between the type and the name.
+        let pointer = |t: &Token| t.k == TokenKind::Keyword && t.t.ends_with(" *") && !t.t.starts_with("*(");
+        let is_decl = n > 0
+            && l.indent == 1
+            && l.tokens.len() >= 3
+            && (l.tokens[1].k == TokenKind::Text && l.tokens[1].t == " "
+                || pointer(&l.tokens[0]) && l.tokens[1].k == TokenKind::Register && l.tokens[2].t == ";");
         if !is_sig && !is_decl {
             continue;
         }
@@ -302,7 +308,11 @@ fn rewrite_decls(lines: &mut [PseudoLine], types: &HashMap<String, String>) {
             let a = &l.tokens[k];
             let b = &l.tokens[k + 1];
             let c = &l.tokens[k + 2];
-            if a.k == TokenKind::Keyword && b.t == " " && c.k == TokenKind::Register {
+            if pointer(a) && b.k == TokenKind::Register {
+                if let Some(ty) = types.get(&b.t) {
+                    hits.push((n, k, ty.clone()));
+                }
+            } else if a.k == TokenKind::Keyword && b.t == " " && c.k == TokenKind::Register {
                 // Never rewrite array declarations (`char var_20[64];`).
                 let array = l.tokens.get(k + 3).is_some_and(|t| t.t.starts_with('['));
                 if let (false, Some(ty)) = (array, types.get(&c.t)) {
@@ -403,12 +413,13 @@ fn num_token(v: i128) -> Token {
     Token { t, k: TokenKind::Number }
 }
 
-/// `sizeof` of the struct a typed pointer variable points to, with the pointer type as written.
+/// `sizeof` of the struct a typed pointer variable points to (0 when only a part of it is known), with the pointer type
+/// as written.
 fn pointee_size(var: &str, types: &HashMap<String, String>, lib: &dyn TypeSource) -> Option<(i128, String)> {
     let ty = types.get(var)?;
     let name = struct_ptr(ty, lib)?;
     let size = lib.struct_def(&name)?.size as i128;
-    (size > 0).then(|| (size, ty.trim().to_string()))
+    Some((size, ty.trim().to_string()))
 }
 
 /// Byte arithmetic on a typed pointer. C scales `p + n` by `sizeof(*p)`, but the machine code
@@ -427,7 +438,7 @@ fn step_line(toks: &[Token], types: &HashMap<String, String>, lib: &dyn TypeSour
     };
     let reg = Token { t: v.t.clone(), k: TokenKind::Register };
     let punct = |t: &str| Token { t: t.into(), k: TokenKind::Punct };
-    if bytes % size == 0 {
+    if size > 0 && bytes % size == 0 {
         let k = bytes / size;
         return Some(match (sign, k) {
             (1, 1) => vec![reg, punct("++;")],
@@ -481,7 +492,7 @@ fn rewrite_ptr_arith(
     if in_deref {
         return Some((vec![bytes_cast, reg, op.clone(), num.clone()], p + 3));
     }
-    if bytes % size == 0 {
+    if size > 0 && bytes % size == 0 {
         return Some((vec![reg, op.clone(), num_token(bytes / size)], p + 3));
     }
     let punct = |t: &str| Token { t: t.into(), k: TokenKind::Punct };

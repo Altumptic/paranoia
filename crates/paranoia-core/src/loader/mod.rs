@@ -67,6 +67,9 @@ pub struct Loaded {
     /// entries and `push offset` immediates, among other things. Used to find functions that no
     /// call reaches.
     pub pointers: Vec<u64>,
+    /// Pointer slots whose value the dynamic loader writes (ELF `R_*_RELATIVE`): slot and value.
+    /// In a position-independent file these slots hold 0 on disk.
+    pub relocated: Vec<(u64, u64)>,
 }
 
 impl Loaded {

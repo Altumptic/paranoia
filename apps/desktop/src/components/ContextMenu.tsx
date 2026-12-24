@@ -100,6 +100,7 @@ export function ContextMenu() {
   const isData = ins != null && ["db", "dw", "dd", "dq", "text", "extrn"].includes(ins.mnemonic);
   const isCond = ins?.flow === "condjump";
   const isCode = ins != null && !isData;
+  const isNoreturn = (st().annotations.noreturn_functions ?? []).includes(va);
 
   const groups: Entry[][] = [
     [
@@ -127,6 +128,12 @@ export function ContextMenu() {
       { icon: Shapes, label: t("m.applyStruct"), keys: "Alt Q", run: () => st().set("dialog", { kind: "struct", va, initial: "" }) },
       { icon: Eraser, label: t("m.undefine"), keys: "U", run: () => st().item("undefine", va) },
       { icon: Braces, label: t("m.makeFunction"), keys: "P", run: () => st().makeFunction(va), disabled: isData },
+      {
+        icon: CircleDot,
+        label: t(isNoreturn ? "m.unmarkNoreturn" : "m.markNoreturn"),
+        run: () => void st().setNoreturn(va, !isNoreturn),
+        disabled: isData,
+      },
     ],
     [
       { icon: Eraser, label: t("cx.patchNop"), run: () => st().patchInsn(va, "nop"), disabled: !isCode },

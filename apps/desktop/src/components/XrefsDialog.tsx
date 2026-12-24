@@ -64,7 +64,11 @@ export function XrefsDialog() {
           if (e.key === "Escape") close();
           else if (e.key === "ArrowDown") setSel((s) => Math.min(s + 1, (rows?.length ?? 1) - 1));
           else if (e.key === "ArrowUp") setSel((s) => Math.max(s - 1, 0));
-          else if (e.key === "Enter") go(rows?.[sel]);
+          else if (e.key === "Enter") {
+            // Closing gives focus back at once: without this, the same key press would click what gets it.
+            e.preventDefault();
+            go(rows?.[sel]);
+          }
         }}
       >
         <h2 className="modal-title" id="xrefs-title">

@@ -210,6 +210,8 @@ pub enum MemoryAction {
     Stats,
     Export { output: std::path::PathBuf },
     Import { input: std::path::PathBuf },
+    SyncExport { dir: std::path::PathBuf },
+    SyncImport { dir: std::path::PathBuf },
     Forget { sha256: String },
 }
 
@@ -353,10 +355,96 @@ pub fn memory_command(db: Option<std::path::PathBuf>, action: MemoryAction, json
             let s = kb.learn(&known)?;
             println!("{} new, {} updated", s.added, s.updated);
         }
+        MemoryAction::SyncExport { dir } => {
+            let s = kb.export_dir(&dir)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&s)?);
+            } else {
+                println!(
+                    "exported {} functions and {} sources to {} ({} stale removed)",
+                    s.functions,
+                    s.sources,
+                    dir.display(),
+                    s.removed_stale
+                );
+            }
+        }
+        MemoryAction::SyncImport { dir } => {
+            let s = kb.import_dir(&dir)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&s)?);
+            } else {
+                println!(
+                    "imported from {}: {} added, {} merged ({} updated in db, {} sources seen)",
+                    dir.display(),
+                    s.added,
+                    s.merged,
+                    s.updated,
+                    s.sources_seen
+                );
+            }
+        }
         MemoryAction::Forget { sha256 } => {
             let n = kb.forget_source(&sha256.to_ascii_lowercase())?;
             println!("{n} functions removed");
         }
     }
+    Ok(())
+}
+
+/// Export or import a single binary's saved annotations from the workspace as deterministic JSON (for git).
+pub fn workspace_export(file: &Path, output: &Path, workspace: Option<std::path::PathBuf>) -> Result<()> {
+    let bin = super::open(&file.to_path_buf())?;
+    let sha = bin.info().hashes.sha256.clone();
+    let store = open_store(workspace_path(&workspace).or_else(super::mcp::default_workspace), true)?
+        .ok_or_else(|| anyhow::anyhow!("no workspace found; pass --workspace FILE"))?;
+    let val = store.annotations(&sha)?.unwrap_or_else(|| serde_json::json!({}));
+    let ann: paranoia_core::Annotations = serde_json::from_value(val)?;
+    let text = serde_json::to_string_pretty(&ann)?;
+    std::fs::write(output, format!("{text}\n"))?;
+    println!("exported annotations for {} ({}) to {}", bin.info().file_name, &sha[..12], output.display());
+    Ok(())
+}
+
+pub fn workspace_import(file: &Path, input: &Path, workspace: Option<std::path::PathBuf>) -> Result<()> {
+    let bin = super::open(&file.to_path_buf())?;
+    let sha = bin.info().hashes.sha256.clone();
+    let text = std::fs::read_to_string(input)?;
+    let incoming: paranoia_core::Annotations = serde_json::from_str(&text)?;
+    let store = open_store(workspace_path(&workspace).or_else(super::mcp::default_workspace), false)?
+        .ok_or_else(|| anyhow::anyhow!("no workspace location found; pass --workspace FILE"))?;
+    let mut merged: paranoia_core::Annotations = match store.annotations(&sha)? {
+        Some(v) => serde_json::from_value(v)?,
+        None => paranoia_core::Annotations::default(),
+    };
+    for (k, v) in incoming.names {
+        merged.names.entry(k).or_insert(v);
+    }
+    for (k, v) in incoming.comments {
+        merged.comments.entry(k).or_insert(v);
+    }
+    for (k, v) in incoming.bookmarks {
+        merged.bookmarks.entry(k).or_insert(v);
+    }
+    for (k, v) in incoming.protos {
+        merged.protos.entry(k).or_insert(v);
+    }
+    for va in incoming.noreturn_functions {
+        merged.noreturn_functions.insert(va);
+    }
+    for (va, vars) in incoming.var_names {
+        let entry = merged.var_names.entry(va).or_default();
+        for (k, v) in vars {
+            entry.entry(k).or_insert(v);
+        }
+    }
+    for (va, vars) in incoming.var_types {
+        let entry = merged.var_types.entry(va).or_default();
+        for (k, v) in vars {
+            entry.entry(k).or_insert(v);
+        }
+    }
+    store.set_annotations(&sha, &serde_json::to_value(&merged)?)?;
+    println!("merged annotations for {} ({}) from {}", bin.info().file_name, &sha[..12], input.display());
     Ok(())
 }

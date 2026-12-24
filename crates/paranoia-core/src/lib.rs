@@ -20,9 +20,11 @@
 mod analysis;
 pub mod api;
 pub mod archguess;
+mod arm;
 mod asm_x86;
 #[cfg(test)]
-mod compiled_diff_x86;
+mod compiled_diff;
+mod cpp_view;
 mod demangle;
 pub mod disasm;
 mod discover;
@@ -54,17 +56,21 @@ mod qemu_diff;
 #[cfg(test)]
 mod qemu_diff_a64;
 mod riscv;
+mod rtti;
 mod sigs;
 mod ssa;
 pub use sigs::SigReport;
 mod strings;
 pub mod svd;
 mod switch;
+pub mod toolchain;
 mod tools;
+pub mod triage;
 mod types;
 mod user_proto;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
@@ -76,8 +82,10 @@ pub use model::*;
 pub use nav::{CallGraph, CallNode, InsnPatch, NameEntry};
 pub use pdbsym::PdbReport;
 pub use pseudo::{PseudoLine, Pseudocode};
+pub use rtti::{CppClass, VTable};
 pub use tools::{parse_pattern, Callee, Hit, SearchKind};
-pub use types::{EnumDef, Field, StructDef, TypeLibrary};
+pub use triage::{CapabilityCluster, CapabilityMatch, FunctionBreakdown, PackerVerdict, TriageFunction, TriageReport, TriageString};
+pub use types::{EnumDef, Field, StructDef, TypeLibrary, TypeSource};
 
 use analysis::{Analysis, CodeSource};
 use disasm::{Disassembler, NameLookup};
@@ -149,6 +157,9 @@ pub struct Annotations {
     /// Named address ranges (RAM, flash banks, peripheral blocks) set by the user.
     #[serde(default)]
     pub regions: Vec<MemoryRegion>,
+    /// Functions marked non-returning by the user (stops fall-through after calls to them).
+    #[serde(default)]
+    pub noreturn_functions: BTreeSet<u64>,
 }
 
 /// A named range of addresses: `kind` is `ram`, `flash`, `rom`, `peripheral` or `other`.
@@ -210,6 +221,19 @@ pub struct Binary {
     svd_ranges: Vec<(u64, u64, String)>,
     /// Built-in signature matches (recomputed by every analysis).
     lib_names: HashMap<u64, String>,
+    /// C++ classes from RTTI or symbols, and the names they give tables and virtual functions
+    /// (recomputed by every analysis; see `rtti`).
+    classes: Vec<CppClass>,
+    class_names: HashMap<u64, String>,
+    /// Tables and virtual functions by address: the class (index in `classes`) and the offset of the table.
+    vtable_at: HashMap<u64, (usize, u32)>,
+    class_methods: HashMap<u64, (usize, u32)>,
+    /// Struct layouts of the classes, read from the code that uses them (see `cpp_view`); filled when first needed.
+    class_layouts: Mutex<HashMap<String, Arc<StructDef>>>,
+    /// Which argument registers each function reads (see `callee_shape`); filled when first needed.
+    arg_reads: Mutex<HashMap<u64, Arc<Option<ssa::ArgumentReads>>>>,
+    /// Pointer slots the dynamic loader fills (`R_*_RELATIVE`), for reading tables of a PIE.
+    relocated: HashMap<u64, u64>,
     /// Annotation snapshots for undo / redo.
     undo_stack: Vec<Annotations>,
     redo_stack: Vec<Annotations>,
@@ -268,6 +292,7 @@ impl Binary {
         }
         let arm_modes: BTreeMap<u64, bool> = loaded.arm_modes.iter().copied().collect();
         let code_pointers = std::mem::take(&mut loaded.pointers);
+        let relocated: HashMap<u64, u64> = std::mem::take(&mut loaded.relocated).into_iter().collect();
         let slice = loaded.slice.unwrap_or((0, bytes.len()));
         let data = &bytes[slice.0..slice.0 + slice.1];
 
@@ -310,6 +335,7 @@ impl Binary {
             headers: loaded.headers,
             warnings,
             disassembly_supported: arch.disassembly_supported(),
+            toolchain: ToolchainInfo::default(),
         };
 
         let import_slots = info.imports.iter().enumerate().filter(|(_, i)| i.address != 0).map(|(n, i)| (i.address, n)).collect();
@@ -400,6 +426,9 @@ impl Binary {
             }
         }
 
+        let toolchain = toolchain::detect(data, &info, &loaded.symbols, &[]);
+        info.toolchain = toolchain;
+
         Ok(Binary {
             file: bytes,
             slice,
@@ -427,6 +456,13 @@ impl Binary {
             builtin_regions: Vec::new(),
             svd_ranges: Vec::new(),
             lib_names: HashMap::new(),
+            classes: Vec::new(),
+            class_names: HashMap::new(),
+            vtable_at: HashMap::new(),
+            class_methods: HashMap::new(),
+            class_layouts: Mutex::default(),
+            arg_reads: Mutex::default(),
+            relocated,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             options: AnalysisOptions::default(),
@@ -517,6 +553,19 @@ impl Binary {
         if self.analysis.is_none() {
             let skip = self.annotations.undefined.clone();
             let mut seeds: Vec<Seed> = self.seeds.iter().filter(|s| !skip.contains(&s.address)).copied().collect();
+            // C++ classes come from data alone; their virtual functions are functions even when
+            // nothing calls them directly.
+            self.build_classes();
+            self.class_layouts = Mutex::default();
+            self.arg_reads = Mutex::default();
+            let known: HashSet<u64> = seeds.iter().map(|s| s.address).collect();
+            let virtuals: BTreeSet<u64> =
+                self.classes.iter().flat_map(|c| c.vtables.iter().flat_map(|t| t.methods.iter().copied())).collect();
+            seeds.extend(virtuals.into_iter().filter(|a| !known.contains(a) && !skip.contains(a)).map(|address| Seed {
+                address,
+                source: FunctionSource::VTable,
+                end: None,
+            }));
             seeds.extend(self.annotations.functions.iter().filter(|a| self.is_executable(**a)).map(|&address| Seed {
                 address,
                 source: FunctionSource::User,
@@ -532,7 +581,8 @@ impl Binary {
                     _ => 0,
                 };
                 let arm = matches!(self.info.arch, Arch::Arm64 | Arch::Arm | Arch::Thumb | Arch::RiscV | Arch::Mips | Arch::PowerPc);
-                let mut r = analysis::run(&Source(self), &mut dis, &seeds, &skip, arm, bits);
+                let user_noreturn = self.annotations.noreturn_functions.clone();
+                let mut r = analysis::run(&Source(self), &mut dis, &seeds, &skip, &user_noreturn, &self.static_names, arm, bits);
                 learned = dis.take_learned_modes();
                 // Code nothing points at: scan what the descent left uncovered, analyse again with
                 // what the scan found, and repeat while it finds more.
@@ -556,7 +606,7 @@ impl Binary {
                     }
                     seeds.extend(found);
                     let mut dis = Disassembler::with_mode(self.info.arch, self.info.bits, self.info.endian == Endian::Big);
-                    r = analysis::run(&Source(self), &mut dis, &seeds, &skip, arm, bits);
+                    r = analysis::run(&Source(self), &mut dis, &seeds, &skip, &user_noreturn, &self.static_names, arm, bits);
                 }
                 r
             } else {
@@ -572,6 +622,8 @@ impl Binary {
             }
             self.build_strings(self.options.min_string_length as usize);
             self.build_marks();
+            let tc = toolchain::detect(self.data(), &self.info, &self.symbols, &self.strings);
+            self.info.toolchain = tc;
             #[cfg(not(target_arch = "wasm32"))]
             {
                 self.analysis_millis = t0.elapsed().as_millis() as u64;
@@ -634,7 +686,7 @@ impl Binary {
 
     /// The user's Local Types over the types from debug info (DWARF, PDB).
     pub fn type_view(&self) -> types::TypeView<'_> {
-        types::TypeView { user: &self.annotations.types, debug: &self.debug_types }
+        types::TypeView { user: &self.annotations.types, debug: &self.debug_types, classes: None }
     }
 
     /// Struct / enum definitions recovered from debug info; runtime data, never saved.
@@ -684,6 +736,7 @@ impl Binary {
             m.extend(a.xrefs.keys().copied());
         }
         m.extend(self.static_names.keys().copied());
+        m.extend(self.class_names.keys().copied());
         m.extend(self.import_slots.keys().copied());
         m.extend(self.string_by_va.keys().copied());
         self.marks = m;
@@ -703,6 +756,9 @@ impl Binary {
         if let Some(imp) = f.thunk_slot.and_then(|s| self.import_slots.get(&s)) {
             let n = &self.info.imports[*imp].name;
             return format!("j_{}", demangle::demangle(n).unwrap_or_else(|| n.clone()));
+        }
+        if let Some(n) = self.class_names.get(&f.address) {
+            return n.clone();
         }
         if f.address == self.info.entry {
             return "start".into();
@@ -745,7 +801,7 @@ impl Binary {
                 return Some(self.function_name(&a.functions[i]));
             }
         }
-        if let Some(n) = self.static_names.get(&va) {
+        if let Some(n) = self.static_names.get(&va).or_else(|| self.class_names.get(&va)) {
             return Some(n.clone());
         }
         if let Some(&i) = self.import_slots.get(&va) {
@@ -782,6 +838,7 @@ impl Binary {
             if is_data
                 || a.is_some_and(|a| a.by_start.contains_key(&va) || a.block_index.contains_key(&va))
                 || self.static_names.contains_key(&va)
+                || self.class_names.contains_key(&va)
                 || self.annotations.names.contains_key(&va)
             {
                 ins.label = self.name_at(va);
@@ -875,6 +932,16 @@ impl Binary {
             blocks.push(GraphBlock { start: b.start, end: b.end, instructions: insns, succs: b.succs.clone() });
         }
         Some(FunctionGraph { address: f.address, name: self.function_name(f), blocks })
+    }
+
+    /// Function start addresses that reference `va` (fast: reads the xref index without disassembling).
+    pub(crate) fn xref_functions(&self, va: u64) -> Vec<u64> {
+        let Some(a) = &self.analysis else { return Vec::new() };
+        let Some(refs) = a.xrefs.get(&va) else { return Vec::new() };
+        let mut out: Vec<u64> = refs.iter().filter_map(|r| a.function_containing(r.from).map(|f| f.address)).collect();
+        out.sort_unstable();
+        out.dedup();
+        out
     }
 
     pub fn xrefs_to(&self, va: u64) -> Vec<Xref> {
@@ -1034,9 +1101,24 @@ impl Binary {
         &self.annotations
     }
 
+    /// Builds a structured first-screen triage report (toolchain, packer verdict, capabilities, top strings & functions).
+    pub fn triage(&self) -> TriageReport {
+        triage::build(self)
+    }
+
+    /// Marks or unmarks the function at `va` as non-returning, re-analyzing the binary when changed.
+    pub fn set_noreturn(&mut self, va: u64, noreturn: bool) -> bool {
+        let changed =
+            if noreturn { self.annotations.noreturn_functions.insert(va) } else { self.annotations.noreturn_functions.remove(&va) };
+        if changed && self.analysis.is_some() {
+            self.reanalyze();
+        }
+        changed
+    }
+
     /// Restores saved annotations: patches are re-applied and user functions re-analyzed.
     pub fn set_annotations(&mut self, a: Annotations) {
-        let had_functions = !a.functions.is_empty();
+        let had_functions = !a.functions.is_empty() || !a.noreturn_functions.is_empty();
         self.revert_patches();
         self.call_args.clear();
         self.ret_types.clear();

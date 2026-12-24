@@ -81,7 +81,7 @@ Terrako doesn't encrypt anything and has no accounts or keys of its own.
 
 ## Network
 
-The app and the engine make no network connections by themselves: no telemetry, crash reports, fonts or scripts from CDNs, and nothing at start-up. The page CSP limits connections to the app itself. What can reach the network: your own Python scripts, your own code in the script worker, the AI assistant once you've set it up, the update check when you press its button, and a GDB server you connect the debugger to.
+The app and the engine make no network connections by themselves: no telemetry, crash reports, fonts or scripts from CDNs, and nothing at start-up. The page CSP limits connections to the app itself. What can reach the network: your own Python scripts, your own code in the script worker, the AI assistant once you've set it up, the update check when you press its button, and a GDB server you connect the debugger to. CI starts the packaged app (all but the Intel macOS one) with `scripts/smoke-app.mjs`, which reads Chromium's network log and fails on any request.
 
 ### Remote debugging
 
@@ -89,7 +89,7 @@ The app and the engine make no network connections by themselves: no telemetry, 
 
 ### Update check
 
-`Help → Check for updates…` opens a dialog that says what will happen; only **Check now** sends anything. The main process (never the page) makes one `GET https://api.github.com/repos/Altumptic/paranoia/releases/latest` with `credentials: omit` and a fixed `User-Agent`, so not even the app's version is sent. The answer is limited to 1 MB and reduced to the tag, the date and a link; the link is rebuilt from the tag and the answer is refused if its `html_url` is anything else, so a changed or hostile answer cannot put another address in front of the user. Pre-release candidates are never offered (GitHub's `latest` skips them). Nothing is downloaded or installed: the release page opens in the browser (github.com is already on the external-link allow-list). Covered by `electron/update.test.cjs`.
+`Help → Check for updates…` opens a dialog that says what will happen; only **Check now** sends anything. The main process (never the page) makes one `GET https://api.github.com/repos/Altumptic/Terrako/releases/latest` with `credentials: omit` and a fixed `User-Agent`, so not even the app's version is sent. The answer is limited to 1 MB and reduced to the tag, the date and a link; the link is rebuilt from the tag and the answer is refused if its `html_url` is anything else, so a changed or hostile answer cannot put another address in front of the user. Pre-release candidates are never offered (GitHub's `latest` skips them). Nothing is downloaded or installed: the release page opens in the browser (github.com is already on the external-link allow-list). Covered by `electron/update.test.cjs`.
 
 There's no auto-updater and no background check. Download new releases yourself and check them ([VERIFY.md](VERIFY.md)). Silent updates need platform code signing first ([SIGNING.md](SIGNING.md)); an updater that installs unsigned code on its own would weaken the verifiable chain.
 
@@ -101,6 +101,9 @@ There's no auto-updater and no background check. Download new releases yourself 
 - Redirects are refused, replies are capped at 256 KB, requests time out after 300 s.
 - The API key is encrypted with the OS keystore (`safeStorage`) and never sent to the page. If the OS can't encrypt, the key is only kept in memory.
 - Answers are shown as text. A suggested name is only applied when you click it, and must be a plain C identifier.
+- `Triage this binary` sends only the compact triage summary (no raw file bytes), redacted and recorded in the same hash-chained ledger.
+- `ai:ledger` reads and verifies only `assistant-ledger.jsonl` in the app's data folder; `ai:ledgerClear` deletes it only after a native confirmation dialog.
+- `agent:status` performs a read-only check for `paranoia` and `rea` executables in fixed build/resource directories and `PATH` using filesystem existence checks only (no shell execution).
 
 ### MCP server
 

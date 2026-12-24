@@ -1,0 +1,36 @@
+cask "paranoia" do
+  arch arm: "arm64", intel: "x64"
+
+  version "@VERSION@"
+  sha256 arm:   "@DMG_ARM64_SHA256@",
+         intel: "@DMG_X64_SHA256@"
+
+  url "https://github.com/Altumptic/Terrako/releases/download/v#{version}/Paranoia-#{version}-mac-#{arch}.dmg"
+  name "Terrako"
+  desc "Local-first reverse-engineering platform for PE, ELF, Mach-O and firmware"
+  homepage "https://github.com/Altumptic/Terrako"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  depends_on macos: ">= :ventura"
+
+  app "Paranoia.app"
+
+  zap trash: [
+    "~/Library/Application Support/Paranoia",
+    "~/Library/Preferences/app.paranoia.desktop.plist",
+    "~/Library/Saved Application State/app.paranoia.desktop.savedState",
+  ]
+
+  caveats <<~EOS
+    Until Developer ID signing and notarisation are configured (docs/SIGNING.md),
+    Gatekeeper may block the first launch. Verify the download against SHA256SUMS
+    (docs/VERIFY.md), then either install with:
+      brew install --cask --no-quarantine Altumptic/tap/paranoia
+    or clear the quarantine attribute after installing:
+      xattr -dr com.apple.quarantine /Applications/Paranoia.app
+  EOS
+end

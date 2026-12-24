@@ -1,7 +1,7 @@
 {
   "name": "@paranoia/desktop",
   "private": true,
-  "version": "0.11.0",
+  "version": "0.12.0-rc.1",
   "type": "module",
   "license": "Apache-2.0",
   "scripts": {
@@ -44,6 +44,7 @@
   "main": "electron/main.cjs",
   "build": {
     "appId": "app.paranoia.desktop",
+    "publish": null,
     "productName": "Paranoia",
     "copyright": "Copyright © 2026 Terrako contributors",
     "directories": {
@@ -112,6 +113,11 @@
       "icon": "build/icon.png",
       "category": "Development",
       "executableName": "paranoia",
+      "desktop": {
+        "entry": {
+          "Name": "Terrako"
+        }
+      },
       "maintainer": "Terrako contributors <altumptic@gmail.com>",
       "synopsis": "Local-first reverse-engineering tool for PE, ELF and Mach-O",
       "artifactName": "Paranoia-${version}-linux-${arch}.${ext}",
@@ -157,6 +163,7 @@
   "overrides": {
     "app-builder-lib": {
       "semver": "7.8.6"
-    }
+    },
+    "tar": "8.1.12"
   }
 }

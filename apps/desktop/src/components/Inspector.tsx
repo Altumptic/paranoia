@@ -162,7 +162,9 @@ function FunctionColumn({ facts }: { facts: Facts }) {
     };
   }, [revision, fn?.address]);
 
-  const callerRows = useMemo(() => callers.filter((x) => x.kind !== "data"), [callers]);
+  const direct = useMemo(() => callers.filter((x) => x.kind !== "data"), [callers]);
+  // Without a direct call, the places that take the address (a call through a pointer).
+  const callerRows = direct.length > 0 ? direct : callers;
   const suggestion = explained?.suggestion && fn && !dismissed.has(fn.address) ? explained.suggestion : null;
 
   if (cursor == null || !addr) return <div className="insp-empty">{t("insp.empty")}</div>;
@@ -236,9 +238,8 @@ function FunctionColumn({ facts }: { facts: Facts }) {
           <h2 id="insp-callers" className="insp-h">
             {t("panel.calledBy")}
           </h2>
-          {callerRows.length === 0 ? (
-            <p className="insp-muted">{t("panel.calledBy.none")}</p>
-          ) : (
+          {direct.length === 0 && <p className="insp-muted">{t("panel.calledBy.none")}{callers.length > 0 && ` ${t("panel.addressTaken")}`}</p>}
+          {callerRows.length > 0 && (
             <ul className="plain-list">
               {callerRows.slice(0, 200).map((x) => (
                 <li key={`${x.from}-${x.kind}`}>

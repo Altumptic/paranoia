@@ -27,7 +27,7 @@ export function generate({ tag, sums, date, template, metainfo }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`"${date}" is not YYYY-MM-DD`);
   const version = m[1];
   const file = (arch) => `Paranoia-${version}-linux-${arch}.deb`;
-  const url = (arch) => `https://github.com/Altumptic/paranoia/releases/download/${tag}/${file(arch)}`;
+  const url = (arch) => `https://github.com/Altumptic/Terrako/releases/download/${tag}/${file(arch)}`;
   const sha = (arch) => {
     const h = sums[file(arch)];
     if (!h) throw new Error(`${file(arch)} is not in the SHA256SUMS`);

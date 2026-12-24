@@ -22,8 +22,13 @@ use serde::{Deserialize, Serialize};
 use crate::model::Edge;
 
 pub(crate) mod a64;
+pub(crate) mod arm;
 mod c;
-pub(crate) mod thumb;
+mod join;
+mod lower;
+pub(crate) mod mips;
+pub(crate) mod ppc;
+pub(crate) mod riscv;
 pub(crate) use c::COptions;
 
 /// A register family (`rax` … `r15`), numbered 0..16.
@@ -51,25 +56,43 @@ const A64_NAMES: [&str; 32] = [
     "x0", "x1", "x2", "x3", "sp", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17", "x18", "x19",
     "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27", "x28", "x29", "x30", "x4",
 ];
-/// Thumb-2 numbering, on the same scheme: `r0` is 0, `sp` is 4 and `r4` takes 31.
-const THUMB_NAMES: [&str; 16] = ["r0", "r1", "r2", "r3", "sp", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "lr", "pc"];
+/// 32-bit ARM numbering, on the same scheme: `r0` is 0, `sp` is 4 and `r4` takes 31.
+const ARM_NAMES: [&str; 16] = ["r0", "r1", "r2", "r3", "sp", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "lr", "pc"];
 /// The stack pointer's variable on every ISA.
 const RSP: Var = 4;
-/// Variables per function (the largest register file: AArch64's 31 + sp).
-const VARS: usize = 34;
+/// Variables per function: up to 32 registers, the hidden ones below, `lr` / `hi` / `lo` and the like, and the operands
+/// of PowerPC's eight condition fields.
+const VARS: usize = 56;
 
 /// Two hidden variables that keep the operands of a `cmp` / `test` for a later `cmovcc` / `setcc`, when the compiler
 /// changes one of those registers in between (`cmp edx, edi; mov edx, 0; cmovle …`: `mov` leaves the flags alone).
-const SHADOW_A: Var = 32;
-const SHADOW_B: Var = 33;
+pub(crate) const SHADOW_A: Var = 32;
+pub(crate) const SHADOW_B: Var = 33;
 
-/// Whether the instructions after a `cmp` / `test` use its flags in a `cmovcc` / `setcc` after changing one of the
+/// `ah`, `bh`, `ch`, `dh`: bits 8 to 15 of their register.
+fn is_high_byte(r: Register) -> bool {
+    matches!(r, Register::AH | Register::BH | Register::CH | Register::DH)
+}
+
+/// Whether the first instruction after `i` that reads or replaces the flags reads the carry flag alone (`jb`, `setae`, `adc`).
+fn only_carry_read(after: &[Ins]) -> bool {
+    use iced_x86::{ConditionCode as C, RflagsBits};
+    after
+        .iter()
+        .find(|n| n.condition_code() != C::None || n.rflags_modified() != 0)
+        .is_some_and(|n| matches!(n.condition_code(), C::b | C::ae) || n.rflags_read() == RflagsBits::CF)
+}
+
+/// Whether the instructions after a `cmp` / `test` use its flags in a `cmovcc` / `setcc` / `jcc` after changing one of the
 /// registers (or the memory) it compared: the operands are then kept in the hidden variables.
 fn needs_shadow(after: &[Ins], read: &[Var]) -> bool {
     let mut written = false;
     for ins in after {
         let name = format!("{:?}", ins.mnemonic());
         if (name.starts_with("Cmov") || name.starts_with("Set")) && ins.condition_code() != iced_x86::ConditionCode::None {
+            return written;
+        }
+        if ins.flow_control() == FlowControl::ConditionalBranch && ins.condition_code() != iced_x86::ConditionCode::None {
             return written;
         }
         if ins.rflags_modified() != 0 || ins.flow_control() != FlowControl::Next {
@@ -95,7 +118,11 @@ fn needs_shadow(after: &[Ins], read: &[Var]) -> bool {
 pub(crate) enum Isa {
     X86,
     A64,
-    Thumb,
+    /// 32-bit ARM, both instruction sets
+    Arm,
+    RiscV,
+    Mips,
+    Ppc,
 }
 
 /// How variables are spelled for one function.
@@ -107,11 +134,23 @@ struct Names {
 
 impl Names {
     fn get(self, v: Var) -> &'static str {
+        match (self.isa, v) {
+            (Isa::A64 | Isa::RiscV | Isa::Mips | Isa::Ppc | Isa::Arm, SHADOW_A) => return "cmp_a",
+            (Isa::A64 | Isa::RiscV | Isa::Mips | Isa::Ppc | Isa::Arm, SHADOW_B) => return "cmp_b",
+            (Isa::A64 | Isa::Mips | Isa::Ppc | Isa::Arm, lower::TEMP) => return "tmp",
+            _ => {}
+        }
         match self.isa {
+            Isa::RiscV => riscv::name(v),
+            Isa::Mips => mips::name(v),
+            Isa::Ppc => ppc::name(v),
             Isa::A64 => A64_NAMES.get(v as usize).copied().unwrap_or("x?"),
             // `r4` is variable 31 (see above); `r13` (sp) is variable 4, so slot 13 is unused.
-            Isa::Thumb if v == 31 => "r4",
-            Isa::Thumb => THUMB_NAMES.get(v as usize).copied().unwrap_or("r?"),
+            Isa::Arm if v == 31 => "r4",
+            Isa::Arm if v == lower::CARRY => "carry",
+            Isa::Arm if v == 38 => "tmp2",
+            Isa::Arm if v == 39 => "tmp3",
+            Isa::Arm => ARM_NAMES.get(v as usize).copied().unwrap_or("r?"),
             Isa::X86 if self.bits == 32 && (v as usize) < 8 => NAMES32[v as usize],
             Isa::X86 => NAMES64.get(v as usize).copied().unwrap_or("r?"),
         }
@@ -134,7 +173,7 @@ enum Expr {
 
 /// The parts of a conditional value.
 #[derive(Debug, Clone, PartialEq)]
-struct Select {
+pub(crate) struct Select {
     cc: String,
     test: bool,
     a: Expr,
@@ -238,7 +277,21 @@ pub struct SsaFacts {
     pub consts: HashMap<(u64, &'static str), i64>,
 }
 
+/// What a function does with its argument registers, see [`SsaFunction::argument_reads`].
+#[derive(Debug, Default)]
+pub(crate) struct ArgumentReads {
+    /// How many arguments the function's own code reads (the last one read implies those before it).
+    pub direct: usize,
+    /// Callees and the argument positions they get unchanged from the caller.
+    pub passed: Vec<(u64, Vec<usize>)>,
+    /// The function returns a value it computed, or one from a call through a pointer.
+    pub returns: bool,
+    /// Functions of the program whose result it returns.
+    pub returned: Vec<u64>,
+}
+
 /// A function in SSA form.
+#[derive(Clone)]
 pub struct SsaFunction {
     blocks: Vec<Block>,
     bits: u32,
@@ -266,10 +319,17 @@ struct Lifter {
     switch_idx: HashMap<u64, Var>,
 }
 
+/// Whether an instruction's memory operand is relative to `fs` / `gs` (thread-local storage, the TEB).
+fn in_segment(i: &Ins) -> bool {
+    matches!(i.memory_segment(), Register::FS | Register::GS)
+}
+
 impl Lifter {
     fn reg(&self, r: Register) -> Expr {
+        use Expr::{Bin, Const, Use};
         match var_of(r) {
-            Some(v) => Expr::Use(v, 0),
+            Some(v) if is_high_byte(r) => Bin("&", Box::new(Bin(">>", Box::new(Use(v, 0)), Box::new(Const(8)))), Box::new(Const(0xff))),
+            Some(v) => Use(v, 0),
             None => Expr::Opaque(format!("{r:?}").to_ascii_lowercase()),
         }
     }
@@ -303,6 +363,21 @@ impl Lifter {
     fn operand(&self, i: &Ins, n: u32) -> Expr {
         match i.op_kind(n) {
             OpKind::Register => self.reg(i.op_register(n)),
+            // Thread-local storage: an address inside the segment, not one of the program's.
+            OpKind::Memory if in_segment(i) => {
+                let name = match (i.memory_segment(), i.memory_size().size()) {
+                    (Register::FS, 1) => "__readfsbyte",
+                    (Register::FS, 2) => "__readfsword",
+                    (Register::FS, 4) => "__readfsdword",
+                    (Register::FS, 8) => "__readfsqword",
+                    (Register::GS, 1) => "__readgsbyte",
+                    (Register::GS, 2) => "__readgsword",
+                    (Register::GS, 4) => "__readgsdword",
+                    (Register::GS, 8) => "__readgsqword",
+                    _ => return Expr::Opaque("?".into()),
+                };
+                Expr::Un(name, Box::new(self.mem(i)))
+            }
             OpKind::Memory => Expr::Load(i.memory_size().size() as u8, Box::new(self.mem(i))),
             OpKind::Immediate8
             | OpKind::Immediate16
@@ -453,11 +528,10 @@ impl Lifter {
         if self.bits != 64 || i.op_kind(0) != OpKind::Register {
             return None;
         }
-        let high = |r: Register| matches!(r, Register::AH | Register::BH | Register::CH | Register::DH);
         let r = i.op_register(0);
         if !matches!(r.size(), 1 | 2)
-            || high(r)
-            || (i.op_count() == 2 && i.op_kind(1) == OpKind::Register && high(i.op_register(1)))
+            || is_high_byte(r)
+            || (i.op_count() == 2 && i.op_kind(1) == OpKind::Register && is_high_byte(i.op_register(1)))
             || (i.op_count() == 2 && i.op_kind(1) == OpKind::Memory)
         {
             return None;
@@ -471,9 +545,25 @@ impl Lifter {
         let mut out = vec![Kind::Assign { def: v, ver: 0, expr: Bin("|", Box::new(keep), Box::new(low)), width: self.bits as u8 }];
         if flags {
             let value = a64::sign_extend(Bin("&", Box::new(Use(v, 0)), Box::new(Const(mask))), bits as u8, 64);
-            out.push(Kind::Flags { test: true, a: value.clone(), b: value });
+            // (arithmetic may overflow: against all ones, so that only the conditions on ZF and SF are taken from it)
+            out.push(Kind::Flags { test: true, a: value, b: Const(-1) });
         }
         Some(out)
+    }
+
+    /// An 8- or 16-bit `sub` or `dec` of a register whose flags the code after it reads as a signed comparison: what it
+    /// compares, sign-extended.
+    fn signed_compare(&self, i: &Ins, after: &[Ins]) -> Option<(Expr, Expr)> {
+        use iced_x86::ConditionCode as C;
+        if self.bits != 64 || !matches!(i.mnemonic(), Mnemonic::Sub | Mnemonic::Dec) || i.op_kind(0) != OpKind::Register {
+            return None;
+        }
+        if !matches!(i.op_register(0).size(), 1 | 2) {
+            return None;
+        }
+        let reads = after.iter().find(|n| n.condition_code() != C::None || n.rflags_modified() != 0)?;
+        let signed = matches!(reads.condition_code(), C::g | C::ge | C::l | C::le);
+        signed.then(|| (self.operand_as(i, 0, true), if i.op_count() == 2 { self.operand_as(i, 1, true) } else { Expr::Const(1) }))
     }
 
     /// The count of a shift or rotate reduced the way the processor does (`modulo` is a power of two).
@@ -559,7 +649,7 @@ impl Lifter {
             return Some(vec![Kind::Assign { def: v, ver: 0, expr: value, width: w }]);
         }
         // `setcc r8`: the low byte changes, the rest of the register stays
-        if matches!(i.op_register(0), Register::AH | Register::BH | Register::CH | Register::DH) {
+        if is_high_byte(i.op_register(0)) {
             return None;
         }
         let keep = Expr::Bin("&", Box::new(old), Box::new(Expr::Const(!0xff)));
@@ -711,9 +801,8 @@ impl Lifter {
                 let r = i.op_register(0);
                 let narrow = i.op_kind(0) == OpKind::Register
                     && matches!(r.size(), 1 | 2)
-                    && !matches!(r, Register::AH | Register::BH | Register::CH | Register::DH)
-                    && (i.op_kind(1) != OpKind::Register
-                        || !matches!(i.op_register(1), Register::AH | Register::BH | Register::CH | Register::DH));
+                    && !is_high_byte(r)
+                    && (i.op_kind(1) != OpKind::Register || !is_high_byte(i.op_register(1)));
                 if !narrow || !matches!(op, "+" | "-" | "&" | "|" | "^") {
                     return None;
                 }
@@ -726,10 +815,9 @@ impl Lifter {
                 let result = Bin("|", Box::new(keep), Box::new(low));
                 // the flags describe the narrow result: sign-extended, so a zero or negative test reads right
                 let narrow_value = a64::sign_extend(Bin("&", Box::new(Use(v, 0)), Box::new(Const(mask))), bits as u8, 64);
-                return Some(vec![
-                    assign(v, self.bits as u8, result),
-                    Kind::Flags { test: true, a: narrow_value.clone(), b: narrow_value },
-                ]);
+                // `add` and `sub` may overflow: see `narrow`
+                let with = if matches!(op, "+" | "-") { Const(-1) } else { narrow_value.clone() };
+                return Some(vec![assign(v, self.bits as u8, result), Kind::Flags { test: true, a: narrow_value, b: with }]);
             };
             Some(vec![assign(v, w, Bin(op, Box::new(self.operand(i, 0)), Box::new(self.operand(i, 1))))])
         };
@@ -744,10 +832,7 @@ impl Lifter {
                             let signed = m != Mnemonic::Movzx;
                             let e = self.operand(i, 1);
                             let size = if i.op_kind(1) == OpKind::Register { i.op_register(1).size() } else { i.memory_size().size() };
-                            let high = i.op_kind(1) == OpKind::Register
-                                && matches!(i.op_register(1), Register::AH | Register::BH | Register::CH | Register::DH);
                             match (size, signed) {
-                                _ if high => Expr::Opaque("high byte".into()),
                                 (4, true) => a64::sx32(e),
                                 (_, true) => a64::sign_extend(e, size as u8 * 8, 64),
                                 (_, false) if i.op_kind(1) == OpKind::Memory => e,
@@ -759,9 +844,8 @@ impl Lifter {
                 } else {
                     // `mov ax, …` / `mov al, …`: the low bits change, the rest of the register stays.
                     let r = i.op_register(0);
-                    let low = !matches!(r, Register::AH | Register::BH | Register::CH | Register::DH);
-                    let src_ok = i.op_kind(1) != OpKind::Register
-                        || !matches!(i.op_register(1), Register::AH | Register::BH | Register::CH | Register::DH);
+                    let low = !is_high_byte(r);
+                    let src_ok = i.op_kind(1) != OpKind::Register || !is_high_byte(i.op_register(1));
                     match (var_of(r), low && src_ok && matches!(m, Mnemonic::Mov | Mnemonic::Movsx | Mnemonic::Movzx)) {
                         (Some(v), true) => {
                             let bits = r.size() as u32 * 8;
@@ -929,10 +1013,11 @@ impl Lifter {
             Mnemonic::Nop | Mnemonic::Endbr64 | Mnemonic::Endbr32 => Some(Vec::new()),
             _ => None,
         };
-        if let Some(k) = out {
-            return k;
-        }
-        // Generic: what it reads and writes, from iced's instruction info.
+        out.unwrap_or_else(|| vec![self.generic(i, info)])
+    }
+
+    /// An instruction that is not modelled: its text, and what it reads and writes, from iced's instruction info.
+    fn generic(&self, i: &Ins, info: &mut InstructionInfoFactory) -> Kind {
         let used = info.info(i);
         let mut uses = Vec::new();
         let mut defs = Vec::new();
@@ -964,7 +1049,7 @@ impl Lifter {
         fmt.options_mut().set_hex_suffix("");
         fmt.options_mut().set_uppercase_hex(false);
         fmt.format(i, &mut text);
-        vec![Kind::Other { text, uses, defs }]
+        Kind::Other { text, uses, defs }
     }
 }
 
@@ -976,6 +1061,8 @@ fn low_bits_only(e: Expr) -> Expr {
         other => Box::new(low_bits_only(other)),
     };
     match e {
+        // the operand's own mask comes off when nothing but the mask is asked of it
+        Expr::Bin("&", inner, m) if *m == Expr::Const(0xffff_ffff) => low_bits_only(*inner),
         Expr::Bin(op @ ("+" | "-" | "*" | "&" | "|" | "^"), a, b) => Expr::Bin(op, strip(a), strip(b)),
         Expr::Bin("<<", a, b) => Expr::Bin("<<", strip(a), b),
         other => other,
@@ -986,6 +1073,13 @@ fn low_bits_only(e: Expr) -> Expr {
 // Expressions: walking, printing, evaluating
 
 impl Expr {
+    /// The register values the expression reads.
+    fn reads(&self) -> Vec<(Var, u32)> {
+        let mut v = Vec::new();
+        self.uses(&mut v);
+        v
+    }
+
     fn uses_mut(&mut self, f: &mut dyn FnMut(&mut Var, &mut u32)) {
         match self {
             Expr::Use(v, n) => f(v, n),
@@ -1043,6 +1137,7 @@ impl Expr {
                     format!("({s})")
                 }
             }
+            Expr::Un(op, a) if op.starts_with("__") => format!("{op}({})", Self::text(a, names, sub, true)),
             Expr::Un(op, a) => format!("{op}{}", Self::text(a, names, sub, false)),
             Expr::Load(size, a) => format!("*(u{} *){}", *size as u32 * 8, Self::text(a, names, sub, false)),
             Expr::Select(s) => format!(
@@ -1261,13 +1356,21 @@ pub(crate) fn build_switches(
         for (at, i) in insns.iter().enumerate() {
             let first = stmts.len();
             // a rotate changes CF and OF only: ZF and SF still describe the instruction before it
-            let sets_flags = i.rflags_modified() != 0 && !matches!(i.mnemonic(), Mnemonic::Rol | Mnemonic::Ror);
+            let after = &insns[at + 1..];
+            let sets_flags = i.rflags_modified() != 0 && (!matches!(i.mnemonic(), Mnemonic::Rol | Mnemonic::Ror) || only_carry_read(after));
             let is_push = i.mnemonic() == Mnemonic::Push;
             let carry_in = carry.as_ref().map(|c| c.0.clone());
             let mut lifted_now = lifter.lift(i, &before, compare.as_ref().map(|c| &c.0), carry_in.as_ref(), &mut info);
+            // `bt x, n; jb`, `stc`: they compute nothing but the carry flag, and what reads it must not find an older compare
+            if lifted_now.is_empty() && sets_flags {
+                lifted_now.push(match lifter.carry_source(i) {
+                    Some(((a, b), _)) if only_carry_read(after) => Kind::Flags { test: false, a, b },
+                    _ => lifter.generic(i, &mut info),
+                });
+            }
             // keep the operands of a compare in hidden variables when a register it read is changed before the flags
-            // are used by a `cmov` / `setcc`
-            if let (Mnemonic::Cmp | Mnemonic::Test, Some(Kind::Flags { test, a, b })) = (i.mnemonic(), lifted_now.last()) {
+            // are used
+            if let (Mnemonic::Cmp | Mnemonic::Test | Mnemonic::Bt, Some(Kind::Flags { test, a, b })) = (i.mnemonic(), lifted_now.last()) {
                 let mut read = Vec::new();
                 a.uses(&mut read);
                 b.uses(&mut read);
@@ -1280,6 +1383,19 @@ pub(crate) fn build_switches(
                         Kind::Flags { test, a: Expr::Use(SHADOW_A, 0), b: Expr::Use(SHADOW_B, 0) },
                     ];
                 }
+            }
+            // `dec dl; setg al` asks whether the old `dl` was greater than 1: the compare is of the old value
+            let compared = lifter.signed_compare(i, &insns[at + 1..]);
+            if let (Some((a, b)), Some(Kind::Flags { .. })) = (compared, lifted_now.last()) {
+                lifted_now.pop();
+                lifted_now.splice(
+                    0..0,
+                    [
+                        Kind::Assign { def: SHADOW_A, ver: 0, expr: a, width: 64 },
+                        Kind::Assign { def: SHADOW_B, ver: 0, expr: b, width: 64 },
+                    ],
+                );
+                lifted_now.push(Kind::Flags { test: false, a: Expr::Use(SHADOW_A, 0), b: Expr::Use(SHADOW_B, 0) });
             }
             // the carry flag after this instruction
             if let Some(source) = lifter.carry_source(i) {
@@ -1614,17 +1730,19 @@ impl SsaFunction {
         // is only safe when the copy is itself in that variable: `mov r2, r0` (r2 uses `a1`) followed by an
         // assignment to the same variable (`a1 = ...`) would read the new value where the old one was meant.
         let mut classes: HashMap<(Var, u32), (Var, u32)> = HashMap::new();
-        fn root(m: &mut HashMap<(Var, u32), (Var, u32)>, k: (Var, u32)) -> (Var, u32) {
+        fn root(m: &HashMap<(Var, u32), (Var, u32)>, k: (Var, u32)) -> (Var, u32) {
             let mut r = k;
             while let Some(n) = m.get(&r).copied().filter(|n| *n != r) {
                 r = n;
             }
             r
         }
+        // Phis nothing reads (the construction places them for every register) join nothing.
+        self.mark_dead();
         for b in &self.blocks {
-            for p in &b.phis {
+            for p in b.phis.iter().filter(|p| !p.dead) {
                 for (_, n) in &p.args {
-                    let (a, c) = (root(&mut classes, (p.var, p.ver)), root(&mut classes, (p.var, *n)));
+                    let (a, c) = (root(&classes, (p.var, p.ver)), root(&classes, (p.var, *n)));
                     if a != c {
                         classes.insert(a, c);
                     }
@@ -1634,21 +1752,46 @@ impl SsaFunction {
         let mut size: HashMap<(Var, u32), usize> = HashMap::new();
         let members: Vec<(Var, u32)> = classes.keys().copied().chain(classes.values().copied()).collect();
         for k in members {
-            let r = root(&mut classes, k);
+            let r = root(&classes, k);
             size.entry(r).or_default();
         }
         let all: Vec<(Var, u32)> = classes.keys().copied().chain(classes.values().copied()).collect::<HashSet<_>>().into_iter().collect();
         for k in all {
-            let r = root(&mut classes, k);
+            let r = root(&classes, k);
             *size.entry(r).or_default() += 1;
         }
-        for b in &self.blocks {
-            for s in &b.stmts {
+        // Where each value is read: the block and the last statement there, or `None` when that is more than one block.
+        let mut reads: HashMap<(Var, u32), Option<(usize, usize)>> = HashMap::new();
+        for (i, b) in self.blocks.iter().enumerate() {
+            for (j, s) in b.stmts.iter().enumerate().filter(|(_, s)| !s.dead) {
+                for k in s.kind.uses() {
+                    reads.entry(k).and_modify(|at| *at = at.filter(|(b, _)| *b == i).map(|_| (i, j))).or_insert(Some((i, j)));
+                }
+            }
+            for p in b.phis.iter().filter(|p| !p.dead) {
+                reads.extend(p.args.iter().map(|(_, n)| ((p.var, *n), None)));
+            }
+        }
+        for (i, b) in self.blocks.iter().enumerate() {
+            for (j, s) in b.stmts.iter().enumerate() {
                 if let Kind::Assign { def, ver, expr: Expr::Use(v, n), width } = &s.kind {
                     if *width as u32 == self.bits || (*width == 64 && self.bits == 64) {
-                        let src = root(&mut classes, (*v, *n));
+                        let src = root(&classes, (*v, *n));
                         let shared = size.get(&src).copied().unwrap_or(1) > 1;
-                        if !shared || root(&mut classes, (*def, *ver)) == src {
+                        // (or when every read comes before the variable changes: the operands of a compare)
+                        let before_change = || {
+                            let Some(Some((_, last))) = reads.get(&(*def, *ver)).filter(|r| r.is_some_and(|r| r.0 == i)) else {
+                                return false;
+                            };
+                            b.stmts[j + 1..*last].iter().filter(|t| !t.dead).all(|t| {
+                                let mut same = false;
+                                t.kind.clone().defs_mut(&mut |v, n| same |= root(&classes, (*v, *n)) == src);
+                                // (a copy of the copy may be read later still)
+                                let copied = matches!(&t.kind, Kind::Assign { expr: Expr::Use(v, n), .. } if (*v, *n) == (*def, *ver));
+                                !same && !copied
+                            }) && !matches!(&b.stmts[*last].kind, Kind::Assign { expr: Expr::Use(..), .. })
+                        };
+                        if !shared || root(&classes, (*def, *ver)) == src || before_change() {
                             self.copies.insert((*def, *ver), (*v, *n));
                         }
                     }
@@ -1685,6 +1828,13 @@ impl SsaFunction {
                 s.kind.exprs_mut(&mut |e| propagate(e, consts, copies, &resolve));
             }
         }
+        if self.isa != Isa::X86 {
+            let class = |k: (Var, u32)| {
+                let r = root(&classes, k);
+                (size.get(&r).copied().unwrap_or(1) > 1).then_some(r)
+            };
+            join::conditions(&mut self.blocks, &class, self.bits);
+        }
         self.mark_dead();
         let mut st = SsaStats { blocks: self.blocks.len(), ..Default::default() };
         for b in &self.blocks {
@@ -1701,47 +1851,165 @@ impl SsaFunction {
         self.stats = st;
     }
 
-    /// Dead code: pure definitions without uses, iterated (a dead use frees its inputs).
-    fn mark_dead(&mut self) {
-        loop {
-            let mut used: HashSet<(Var, u32)> = HashSet::new();
-            for b in &self.blocks {
-                for p in b.phis.iter().filter(|p| !p.dead) {
+    /// Which argument registers (`args`, in convention order) the function reads itself, and which it hands to its
+    /// callees unchanged in the same position.
+    pub(crate) fn argument_reads(&self, args: &[Var]) -> ArgumentReads {
+        let at = |v: Var| args.iter().position(|a| *a == v);
+        let mut out = ArgumentReads::default();
+        let mut needed: HashSet<(Var, u32)> = HashSet::new();
+        for s in self.blocks.iter().flat_map(|b| &b.stmts).filter(|s| !s.dead) {
+            let (callee, list) = match &s.kind {
+                Kind::Call { target, args: a, .. } if target.starts_with('[') => {
+                    needed.extend(a.first().map(Expr::reads).unwrap_or_default());
+                    (None, a.get(1..).unwrap_or_default())
+                }
+                Kind::Call { target, args: a, .. } => (u64::from_str_radix(target.trim_start_matches("sub_"), 16).ok(), a.as_slice()),
+                Kind::Branch { cond: None, uses, target: Some(t) } => (Some(*t), uses.as_slice()),
+                // A jump through a pointer names every argument register, in case it is a tail call.
+                Kind::Branch { cond: None, uses, target: None } => {
+                    needed.extend(uses.iter().flat_map(Expr::reads).filter(|k| k.1 != 0 || at(k.0).is_none()));
+                    continue;
+                }
+                k => {
+                    needed.extend(k.uses());
+                    continue;
+                }
+            };
+            let mut passed = Vec::new();
+            for (k, e) in list.iter().enumerate() {
+                match e {
+                    Expr::Use(v, 0) if at(*v) == Some(k) => passed.push(k),
+                    // What the function computed itself, or a leftover of the calling convention.
+                    Expr::Use(v, _) if at(*v) == Some(k) => {}
+                    _ => needed.extend(e.reads()),
+                }
+            }
+            if let (Some(c), false) = (callee, passed.is_empty()) {
+                out.passed.push((c, passed));
+            }
+        }
+        // An entry value may reach its reader through merges.
+        let mut grew = true;
+        while grew {
+            grew = false;
+            for p in self.blocks.iter().flat_map(|b| &b.phis).filter(|p| p.var != RSP && !p.dead) {
+                if needed.contains(&(p.var, p.ver)) {
                     for (_, n) in &p.args {
-                        used.insert((p.var, *n));
-                    }
-                }
-                for s in b.stmts.iter().filter(|s| !s.dead) {
-                    used.extend(s.kind.uses());
-                }
-                // A conditional branch reads the flags: the result of the instruction that set them is used,
-                // even when nothing else reads it (`sub eax, 5; jz`, `subs r2, r2, #5; bne`).
-                if matches!(b.stmts.last().map(|s| &s.kind), Some(Kind::Branch { cond: Some(_), .. })) {
-                    if let Some(Stmt { kind: Kind::Assign { def, ver, .. }, dead: false, .. }) = b.stmts.iter().rev().find(|s| s.flags) {
-                        used.insert((*def, *ver));
+                        grew |= needed.insert((p.var, *n));
                     }
                 }
             }
-            let mut killed = false;
-            for b in &mut self.blocks {
-                for p in b.phis.iter_mut().filter(|p| !p.dead) {
-                    if !used.contains(&(p.var, p.ver)) {
-                        p.dead = true;
-                        killed = true;
+        }
+        let (returned, through_pointer) = self.returned_calls();
+        out.returns = through_pointer || c::returns_a_written_value(self);
+        out.returned = returned;
+        out.direct = needed.iter().filter(|k| k.1 == 0).filter_map(|k| at(k.0)).map(|k| k + 1).max().unwrap_or(0);
+        out
+    }
+
+    /// The functions whose result this one returns as its own, and whether it returns the result of a call through a
+    /// pointer.
+    pub(crate) fn returned_calls(&self) -> (Vec<u64>, bool) {
+        let mut wanted: HashSet<u32> = HashSet::new();
+        for s in self.blocks.iter().flat_map(|b| &b.stmts) {
+            if let Kind::Return { val: Some(Expr::Use(0, n)) } = &s.kind {
+                wanted.insert(*n);
+            }
+        }
+        let mut grew = true;
+        while grew {
+            grew = false;
+            for p in self.blocks.iter().flat_map(|b| &b.phis).filter(|p| p.var == 0 && !p.dead) {
+                if wanted.contains(&p.ver) {
+                    for (_, n) in &p.args {
+                        grew |= wanted.insert(*n);
                     }
                 }
-                for s in b.stmts.iter_mut().filter(|s| !s.dead) {
-                    if let Kind::Assign { def, ver, expr, .. } = &s.kind {
-                        // rsp updates and loads stay: the stack and memory are not modelled.
-                        if *def != RSP && !matches!(expr, Expr::Load(..)) && !used.contains(&(*def, *ver)) {
-                            s.dead = true;
-                            killed = true;
+            }
+        }
+        let (mut direct, mut pointer) = (Vec::new(), false);
+        for s in self.blocks.iter().flat_map(|b| &b.stmts) {
+            match &s.kind {
+                Kind::Call { target, ret: Some((0, n)), .. } if wanted.contains(n) => {
+                    match u64::from_str_radix(target.trim_start_matches("sub_"), 16) {
+                        Ok(a) => direct.push(a),
+                        Err(_) => pointer = true,
+                    }
+                }
+                Kind::Branch { cond: None, target: Some(t), .. } if !self.blocks.iter().any(|b| b.start == *t) => direct.push(*t),
+                _ => {}
+            }
+        }
+        (direct, pointer)
+    }
+
+    /// Dead code: pure definitions without uses, iterated (a dead use frees its inputs).
+    ///
+    /// A worklist over use counts, so a chain of n copies costs O(n): removing one unused
+    /// definition per pass over the function took quadratic time, and a 64 KiB run of zeros in
+    /// a Thumb image (32 768 `movs r0, r0`) needed minutes.
+    fn mark_dead(&mut self) {
+        #[derive(Clone, Copy)]
+        enum Item {
+            Phi(usize, usize),
+            Stmt(usize, usize),
+        }
+        // Use counts over the live code, and the definitions that may die (pure, not rsp, not a load).
+        let mut count: HashMap<(Var, u32), usize> = HashMap::new();
+        let mut defined_by: HashMap<(Var, u32), Vec<Item>> = HashMap::new();
+        let mut uses_of: Vec<Vec<(Var, u32)>> = Vec::new();
+        let mut stmt_uses: HashMap<(usize, usize), usize> = HashMap::new();
+        for (bi, b) in self.blocks.iter().enumerate() {
+            for (pi, p) in b.phis.iter().enumerate().filter(|(_, p)| !p.dead) {
+                for (_, n) in &p.args {
+                    *count.entry((p.var, *n)).or_default() += 1;
+                }
+                defined_by.entry((p.var, p.ver)).or_default().push(Item::Phi(bi, pi));
+            }
+            for (si, s) in b.stmts.iter().enumerate().filter(|(_, s)| !s.dead) {
+                let uses = s.kind.uses();
+                for u in &uses {
+                    *count.entry(*u).or_default() += 1;
+                }
+                if let Kind::Assign { def, ver, expr, .. } = &s.kind {
+                    // rsp updates and loads stay: the stack and memory are not modelled.
+                    if *def != RSP && !matches!(expr, Expr::Load(..)) {
+                        defined_by.entry((*def, *ver)).or_default().push(Item::Stmt(bi, si));
+                        stmt_uses.insert((bi, si), uses_of.len());
+                        uses_of.push(uses);
+                    }
+                }
+            }
+            // A conditional branch reads the flags: the result of the instruction that set them is used,
+            // even when nothing else reads it (`sub eax, 5; jz`, `subs r2, r2, #5; bne`).
+            if matches!(b.stmts.last().map(|s| &s.kind), Some(Kind::Branch { cond: Some(_), .. })) {
+                if let Some(Stmt { kind: Kind::Assign { def, ver, .. }, dead: false, .. }) = b.stmts.iter().rev().find(|s| s.flags) {
+                    *count.entry((*def, *ver)).or_default() += 1;
+                }
+            }
+        }
+        let mut work: Vec<(Var, u32)> = defined_by.keys().filter(|k| count.get(k).copied().unwrap_or(0) == 0).copied().collect();
+        while let Some(key) = work.pop() {
+            for item in defined_by.remove(&key).unwrap_or_default() {
+                let freed: Vec<(Var, u32)> = match item {
+                    Item::Phi(bi, pi) => {
+                        let p = &mut self.blocks[bi].phis[pi];
+                        p.dead = true;
+                        p.args.iter().map(|(_, n)| (p.var, *n)).collect()
+                    }
+                    Item::Stmt(bi, si) => {
+                        self.blocks[bi].stmts[si].dead = true;
+                        std::mem::take(&mut uses_of[stmt_uses[&(bi, si)]])
+                    }
+                };
+                for u in freed {
+                    if let Some(c) = count.get_mut(&u) {
+                        *c -= 1;
+                        if *c == 0 && defined_by.contains_key(&u) {
+                            work.push(u);
                         }
                     }
                 }
-            }
-            if !killed {
-                break;
             }
         }
     }

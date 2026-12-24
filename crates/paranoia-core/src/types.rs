@@ -71,17 +71,19 @@ impl TypeSource for TypeLibrary {
 pub struct TypeView<'a> {
     pub user: &'a TypeLibrary,
     pub debug: &'a TypeLibrary,
+    /// Layouts of C++ classes read from the code; the last resort.
+    pub classes: Option<&'a TypeLibrary>,
 }
 
 impl TypeSource for TypeView<'_> {
     fn struct_def(&self, name: &str) -> Option<&StructDef> {
-        self.user.structs.get(name).or_else(|| self.debug.structs.get(name))
+        self.user.structs.get(name).or_else(|| self.debug.structs.get(name)).or_else(|| self.classes?.structs.get(name))
     }
     fn enum_def(&self, name: &str) -> Option<&EnumDef> {
         self.user.enums.get(name).or_else(|| self.debug.enums.get(name))
     }
     fn has_structs(&self) -> bool {
-        !self.user.structs.is_empty() || !self.debug.structs.is_empty()
+        !self.user.structs.is_empty() || !self.debug.structs.is_empty() || self.classes.is_some_and(|c| !c.structs.is_empty())
     }
 }
 
@@ -294,9 +296,11 @@ fn scalar(ty: &str, ptr: u64) -> Option<u64> {
     })
 }
 
-/// Strips `//` and `/* */` comments.
+/// Strips `//` and `/* */` comments. Works on bytes but keeps whole characters: everything it
+/// drops starts and ends at an ASCII byte, so what is left is still UTF-8 (it used to turn each
+/// byte of a non-ASCII character into a character of its own).
 fn strip_comments(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
+    let mut out = Vec::with_capacity(s.len());
     let b = s.as_bytes();
     let mut i = 0;
     while i < b.len() {
@@ -311,11 +315,11 @@ fn strip_comments(s: &str) -> String {
             }
             i += 2;
         } else {
-            out.push(b[i] as char);
+            out.push(b[i]);
             i += 1;
         }
     }
-    out
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Parses C declarations. `ptr_size` is 4 or 8.
@@ -418,7 +422,11 @@ pub fn parse(source: &str, ptr_size: u64) -> Result<TypeLibrary, String> {
             // `TYPE name[N]`, `TYPE *name`, `struct X name`
             let decl = decl.trim_start_matches("struct ").trim_start_matches("union ").trim_start_matches("enum ");
             let (ty_part, name_part) = match decl.rfind(|c: char| c.is_whitespace() || c == '*') {
-                Some(p) => (&decl[..=p], decl[p + 1..].trim()),
+                // The separator may be a multi-byte space (U+00A0): split after the whole character.
+                Some(p) => {
+                    let end = p + decl[p..].chars().next().map_or(1, char::len_utf8);
+                    (&decl[..end], decl[end..].trim())
+                }
                 None => return Err(format!("cannot parse field `{decl}`")),
             };
             let pointer = ty_part.contains('*');
@@ -471,12 +479,21 @@ pub fn parse(source: &str, ptr_size: u64) -> Result<TypeLibrary, String> {
 mod tests {
     use super::*;
 
+    /// A no-break space (two bytes in UTF-8) between a field's type and name used to panic on a
+    /// slice inside it (found by `fuzz/`, the `sidecar` target). It separates them like a space.
+    #[test]
+    fn multibyte_space_in_a_field() {
+        let lib = parse("struct S { DWORD\u{a0}a; WORD b; };", 8).unwrap();
+        let s = &lib.structs["S"];
+        assert_eq!(s.fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+    }
+
     #[test]
     fn user_types_shadow_debug_types() {
         let user = parse("struct Packet { DWORD a; DWORD b; };", 8).unwrap();
         let mut debug = parse("struct Packet { BYTE a; }; struct Packet2 { QWORD q; }; enum Mode { A, B };", 8).unwrap();
         debug.source.clear();
-        let v = TypeView { user: &user, debug: &debug };
+        let v = TypeView { user: &user, debug: &debug, classes: None };
         // The user's definition wins, and the debug one with the same name is not listed.
         assert_eq!(v.struct_def("Packet").unwrap().size, 8);
         assert!(v.struct_def("Packet2").is_some() && v.enum_def("Mode").is_some());

@@ -156,6 +156,25 @@ pub fn load(bytes: &[u8]) -> goblin::error::Result<Loaded> {
     }
     out.libraries = elf.libraries.iter().map(|s| s.to_string()).collect();
 
+    // Relative relocations: the loader writes base + addend into the slot. Pointer tables in
+    // `.data.rel.ro` (virtual tables, type_info objects) are zeros on disk without them.
+    const R_X86_64_RELATIVE: u32 = 8;
+    const R_AARCH64_RELATIVE: u32 = 1027;
+    let relative = match h.e_machine {
+        header::EM_X86_64 => Some(R_X86_64_RELATIVE),
+        header::EM_AARCH64 => Some(R_AARCH64_RELATIVE),
+        _ => None,
+    };
+    if let Some(kind) = relative {
+        for rel in elf.dynrelas.iter() {
+            if rel.r_type == kind {
+                if let Some(a) = rel.r_addend.and_then(|a| u64::try_from(a).ok()) {
+                    out.relocated.push((rel.r_offset, a));
+                }
+            }
+        }
+    }
+
     // Mitigations (checksec semantics).
     let nx = elf.program_headers.iter().find(|p| p.p_type == ph::PT_GNU_STACK).map(|p| !p.is_executable()).unwrap_or(false);
     let relro_seg = elf.program_headers.iter().any(|p| p.p_type == ph::PT_GNU_RELRO);
