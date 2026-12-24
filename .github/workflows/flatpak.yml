@@ -47,12 +47,13 @@ jobs:
             "$engine" --version'
       - name: The window opens inside the sandbox
         run: |
-          sudo apt-get install -y xvfb x11-utils imagemagick
+          sudo apt-get install -y xvfb x11-utils imagemagick dbus-x11
           export DISPLAY=:99
           Xvfb :99 -screen 0 1440x900x24 >/dev/null 2>&1 &
           sleep 3
           # no GPU on the runner; the app is started the way a user starts it
-          ELECTRON_EXTRA_LAUNCH_ARGS="--disable-gpu" flatpak run --user app.paranoia.Paranoia >build/window.log 2>&1 &
+          # the Electron helper inside the sandbox wants a session bus
+          dbus-run-session -- env ELECTRON_EXTRA_LAUNCH_ARGS="--disable-gpu" flatpak run --user app.paranoia.Paranoia >build/window.log 2>&1 &
           found=""
           for i in $(seq 1 40); do
             sleep 2
