@@ -129,7 +129,7 @@ fn arm(src: &dyn CodeSource, thumb: bool, block: u64, guard: Option<&Guard>, va:
         0 => (va + 8, targets(src, va, 4, count, |k| Some(va + 8 + 4 * k))?),
         n => (va + 4, targets(src, va, 2, count, |k| word(src, va + 4 + n * k, n as usize, false).map(|e| va + 4 + 2 * u64::from(e)))?),
     };
-    Some(Switch { table, targets: list, index: Some(TableIndex { reg, capture: at, jump: va }) })
+    Some(Switch { table, targets: list, index: Some(TableIndex { reg, capture: at, jump: va, load: None }) })
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -445,16 +445,22 @@ impl Machine {
     }
 }
 
-/// PowerPC64 (ELFv2): a function reached from outside computes `r2` from its own address, and tables are found from it.
+/// PowerPC64 (ELFv2): a function reached from outside first sets `r2`, from its own address (position-independent code)
+/// or as a constant, and tables are found from it.
 fn toc(src: &dyn CodeSource, big: bool, entry: u64) -> Option<u64> {
     let high = word(src, entry, 4, big)?;
     let low = word(src, entry + 4, 4, big)?;
-    // addis r2, r12, high ; addi r2, r2, low
-    if high >> 16 != 0x3c4c || low >> 16 != 0x3842 {
+    // `addis r2, r12, high` or `lis r2, high`, then `addi r2, r2, low`
+    let from = match high >> 16 {
+        0x3c4c => entry,
+        0x3c40 => 0,
+        _ => return None,
+    };
+    if low >> 16 != 0x3842 {
         return None;
     }
     let part = |w: u32| i64::from(w as u16 as i16);
-    Some(entry.wrapping_add(((part(high) << 16) + part(low)) as u64))
+    Some(from.wrapping_add(((part(high) << 16) + part(low)) as u64))
 }
 
 fn registers(src: &dyn CodeSource, t: Target, entry: u64, block: u64, guard: Option<&Guard>, end: u64) -> Option<Switch> {
@@ -481,8 +487,11 @@ fn registers(src: &dyn CodeSource, t: Target, entry: u64, block: u64, guard: Opt
         }
     }
     let insns = decode_all(src, block, end, decode);
-    let (mut jump, mut through) = (None, None);
+    let (mut jump, mut through, mut load) = (None, None, None);
     for &(at, s) in &insns {
+        if matches!(s, Step::Load(..) | Step::LoadSum(..)) {
+            load = Some(at);
+        }
         if let Step::Jump(r) = s {
             (jump, through) = (Some(at), Some(m.get(r, false)));
         }
@@ -506,5 +515,5 @@ fn registers(src: &dyn CodeSource, t: Target, entry: u64, block: u64, guard: Opt
             None => u64::from(e),
         })
     })?;
-    Some(Switch { table, targets: list, index: Some(TableIndex { reg: bound.reg, capture: bound.at, jump }) })
+    Some(Switch { table, targets: list, index: Some(TableIndex { reg: bound.reg, capture: bound.at, jump, load }) })
 }

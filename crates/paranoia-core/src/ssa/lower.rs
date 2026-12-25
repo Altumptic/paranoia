@@ -175,11 +175,12 @@ pub(super) struct Table {
     pub var: Var,
     pub capture: u64,
     pub jump: u64,
+    pub load: Option<u64>,
 }
 
 /// The tables of a function with their registers renamed to the lifter's variables.
 pub(super) fn lifted_tables(tables: &[Switch], var: impl Fn(u8) -> Var) -> Vec<Table> {
-    tables.iter().filter_map(|t| t.index).map(|i| Table { var: var(i.reg), capture: i.capture, jump: i.jump }).collect()
+    tables.iter().filter_map(|t| t.index).map(|i| Table { var: var(i.reg), capture: i.capture, jump: i.jump, load: i.load }).collect()
 }
 
 /// Makes each jump through a recovered table read its index instead of the address it computes, in the form the C
@@ -192,6 +193,11 @@ pub(super) fn apply_tables(blocks: &mut Items, tables: &[Table], args: &[Var], w
         }
         let Some(i) = blocks.values_mut().flat_map(|(items, _)| items).find(|i| i.address == t.capture) else { continue };
         i.kinds.insert(0, assign(SWITCH, width, use_of(t.var)));
+        // The entry read from the table is only an address. Where its register is the return register (MIPS `v0`),
+        // the read would otherwise stay in the code.
+        for i in blocks.values_mut().flat_map(|(items, _)| items).filter(|i| Some(i.address) == t.load) {
+            i.kinds.clear();
+        }
         // Everything the jump instruction does is the jump: what it computed the address with is no longer read. (On
         // MIPS the instruction is two items around its delay slot.) The return register is not passed on either: it
         // often holds the loaded entry.
