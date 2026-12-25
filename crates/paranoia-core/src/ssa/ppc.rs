@@ -5,6 +5,7 @@
 //! the compare that set it; whether that compare was signed is followed through the blocks, because a branch on
 //! `lt` means `<` on signed or on unsigned values depending on it.
 
+use crate::switch::Switch;
 use std::collections::{BTreeMap, HashMap};
 
 use super::a64::{sign_extend, sx32, zx32};
@@ -692,7 +693,7 @@ fn text(i: &Insn) -> String {
 }
 
 /// Builds the SSA form of a PowerPC function from its decoded blocks.
-pub(crate) fn build(entry: u64, blocks: &Blocks, wide: bool) -> SsaFunction {
+pub(crate) fn build(entry: u64, blocks: &Blocks, wide: bool, tables: &[Switch]) -> SsaFunction {
     let lifter = Lifter { wide };
     let after_call = |f: &mut Fields| {
         // a call keeps cr2–cr4
@@ -750,6 +751,7 @@ pub(crate) fn build(entry: u64, blocks: &Blocks, wide: bool) -> SsaFunction {
     }
     float::float_returns(&mut items, 0, &float::rets(Isa::Ppc));
     float::float_call_results(&mut items, Isa::Ppc, 0);
+    super::lower::apply_tables(&mut items, &super::lower::lifted_tables(tables, var), &ARGS, if wide { 64 } else { 32 });
     build_lifted(entry, lower(items), if wide { 64 } else { 32 }, Isa::Ppc, &ARGS)
 }
 
@@ -763,7 +765,7 @@ mod tests {
             .enumerate()
             .map(|(k, w)| (0x1000 + 4 * k as u64, crate::ppc::decode_word(*w, 0x1000 + 4 * k as u64, false).expect("decodes")))
             .collect();
-        let f = build(0x1000, &Blocks::from([(0x1000, (insns, Vec::new()))]), false);
+        let f = build(0x1000, &Blocks::from([(0x1000, (insns, Vec::new()))]), false, &[]);
         let names = |_: u64| None;
         let o = super::super::COptions {
             name: "f",
@@ -804,7 +806,7 @@ mod tests {
             (0x1008, (vec![word(0xfc20_1090, 0x1008)], vec![edge(0x100c, EdgeKind::Fall)])),
             (0x100c, (vec![word(BLR, 0x100c)], Vec::new())),
         ]);
-        let f = build(0x1000, &blocks, false);
+        let f = build(0x1000, &blocks, false, &[]);
         let names = |_: u64| None;
         let o = super::super::COptions {
             name: "f",

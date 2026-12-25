@@ -21,6 +21,18 @@ const MAX_CASES: usize = 1024;
 pub struct Switch {
     pub table: u64,
     pub targets: Vec<u64>,
+    /// Outside x86: the register the range check tests.
+    pub index: Option<TableIndex>,
+}
+
+/// Where the index of a table is read, on the register machines that are not x86 (see `switch_risc`).
+#[derive(Debug, Clone, Copy)]
+pub struct TableIndex {
+    pub reg: u8,
+    /// The instruction in front of which the register holds the index.
+    pub capture: u64,
+    /// The jump through the table (on MIPS the block ends one instruction later, after the delay slot).
+    pub jump: u64,
 }
 
 fn decode_block(src: &dyn CodeSource, bits: u32, start: u64, end: u64) -> Vec<Instruction> {
@@ -149,7 +161,7 @@ pub fn recover(
                 _ => break,
             }
         }
-        return (!targets.is_empty()).then_some(Switch { table, targets });
+        return (!targets.is_empty()).then_some(Switch { table, targets, index: None });
     }
 
     // Register jump: find `add rT, rB` and the load feeding rT.
@@ -186,7 +198,7 @@ pub fn recover(
             .map(|e| if signed { base.wrapping_add(e as i32 as i64 as u64) } else { base.wrapping_add(e as u64) })
             .take_while(|t| valid(*t))
             .collect();
-        Switch { table, targets }
+        Switch { table, targets, index: None }
     };
     // The base register's value: a RIP-relative lea on the way to the jump.
     let base_of = |i: &Instruction| {

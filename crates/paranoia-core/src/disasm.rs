@@ -105,6 +105,11 @@ impl Disassembler {
         d
     }
 
+    pub(crate) fn switch_target(&self, va: u64) -> crate::switch_risc::Target {
+        let thumb = matches!(self.arch, Arch::Arm | Arch::Thumb) && self.thumb_at(va);
+        crate::switch_risc::Target { arch: self.arch, wide: self.bits == 64, big: self.big, thumb }
+    }
+
     /// 32-bit ARM images that mix ARM and Thumb code: where each instruction set starts.
     pub fn with_arm_modes(mut self, modes: std::collections::BTreeMap<u64, bool>) -> Self {
         self.arm_modes = modes;

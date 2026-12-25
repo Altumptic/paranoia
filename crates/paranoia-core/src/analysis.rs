@@ -272,6 +272,34 @@ fn guard_of(insns: &BTreeMap<u64, Insn>, edges: &HashMap<u64, Vec<Edge>>, block:
     Some(Guard { start, end: jump + insns.get(&jump)?.len as u64, taken: through.is_none() })
 }
 
+/// `ldr pc, [pc, rm, lsl #2]` or `add pc, pc, rm, lsl #2` under a condition, in ARM state.
+fn is_table_jump(bytes: &[u8], t: crate::switch_risc::Target) -> bool {
+    let Some(w) = bytes.get(..4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])) else { return false };
+    matches!(t.arch, crate::Arch::Arm | crate::Arch::Thumb)
+        && !t.thumb
+        && w >> 28 < 14
+        && matches!(w & 0x0fff_fff0, 0x079f_f100 | 0x008f_f100)
+}
+
+/// The edges and references of a recovered table; gives the blocks to follow.
+fn cases(
+    sw: &Switch,
+    va: u64,
+    in_bounds: &dyn Fn(u64) -> bool,
+    xrefs: &mut HashMap<u64, Vec<XrefRec>>,
+    edges: &mut HashMap<u64, Vec<Edge>>,
+) -> Vec<u64> {
+    xrefs.entry(sw.table).or_default().push(XrefRec { from: va, kind: XrefKind::Data, size: 4 });
+    let mut seen = BTreeSet::new();
+    // A case outside the function's known extent is a wrong table entry.
+    let out: Vec<u64> = sw.targets.iter().copied().filter(|t| seen.insert(*t) && in_bounds(*t)).collect();
+    for &t in &out {
+        xrefs.entry(t).or_default().push(XrefRec { from: va, kind: XrefKind::Jump, size: 0 });
+        edges.entry(va).or_default().push(Edge { to: t, kind: EdgeKind::Case });
+    }
+    out
+}
+
 #[allow(clippy::too_many_arguments)]
 fn explore(
     src: &dyn CodeSource,
@@ -345,21 +373,16 @@ fn explore(
                         break;
                     }
                 }
-                Flow::Jump if d.target.is_none() && bits != 0 => {
+                Flow::Jump if d.target.is_none() => {
                     // Indirect jump: try to recover a switch table.
                     let guard = guard_of(&insns, &edges, block_start);
-                    if let Some(sw) =
+                    let sw = if bits != 0 {
                         crate::switch::recover(src, bits, block_start, guard.as_ref(), va, d.len as u64, &mut insns.keys().copied())
-                    {
-                        xrefs.entry(sw.table).or_default().push(XrefRec { from: va, kind: XrefKind::Data, size: 4 });
-                        let mut seen = BTreeSet::new();
-                        for &t in &sw.targets {
-                            // A case outside the function's known extent is a wrong table entry.
-                            if !seen.insert(t) || !in_bounds(t) {
-                                continue;
-                            }
-                            xrefs.entry(t).or_default().push(XrefRec { from: va, kind: XrefKind::Jump, size: 0 });
-                            edges.entry(va).or_default().push(Edge { to: t, kind: EdgeKind::Case });
+                    } else {
+                        crate::switch_risc::recover(src, dis.switch_target(va), start, block_start, guard.as_ref(), va, next)
+                    };
+                    if let Some(sw) = sw {
+                        for t in cases(&sw, va, &in_bounds, xrefs, &mut edges) {
                             leaders.insert(t);
                             work.push(t);
                         }
@@ -399,6 +422,21 @@ fn explore(
                     break;
                 }
                 Flow::Ret | Flow::Interrupt => break,
+            }
+            // ARM state jumps through a table under the condition of its range check: what follows is the default.
+            if arm && d.flow == Flow::None && is_table_jump(bytes, dis.switch_target(va)) {
+                let guard = guard_of(&insns, &edges, block_start);
+                if let Some(sw) = crate::switch_risc::recover(src, dis.switch_target(va), start, block_start, guard.as_ref(), va, next) {
+                    for t in cases(&sw, va, &in_bounds, xrefs, &mut edges) {
+                        leaders.insert(t);
+                        work.push(t);
+                    }
+                    edges.entry(va).or_default().push(Edge { to: next, kind: EdgeKind::False });
+                    leaders.insert(next);
+                    work.push(next);
+                    switches.insert(va, sw);
+                    break;
+                }
             }
             // On ARM, a known function start right after us means we ran into the next function.
             if arm && next != start && other_functions.contains(&next) {

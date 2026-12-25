@@ -245,6 +245,24 @@ impl Gen<'_> {
         format!("{name} = ({})({});", t.name, self.expr(2))
     }
 
+    /// A switch with enough dense cases that gcc jumps through a table, and values none of them takes. What it sets
+    /// ends up in the result, and its value depends on every parameter, so gcc can drop neither.
+    fn switch(&mut self, out: &mut String) {
+        let on = self.expr(1);
+        out.push_str("  uint32_t w = (uint32_t)b;\n");
+        let _ = writeln!(out, "  switch ((uint32_t)(({on}) + a + b * 3 + c * 5) % 11u) {{");
+        for case in 0..8 {
+            let e = self.expr(2);
+            let _ = writeln!(out, "  case {case}: w += (uint32_t)({e}) * {}u;", 2 * case + 3);
+            // now and then into the next case
+            if case == 7 || !self.rng.chance(15) {
+                out.push_str("    break;\n");
+            }
+        }
+        let other = self.assign();
+        let _ = writeln!(out, "  default: {other}\n  }}");
+    }
+
     fn block(&mut self, depth: usize, out: &mut String, indent: usize) {
         let pad = "  ".repeat(indent);
         for _ in 0..1 + self.rng.below(3) {
@@ -279,7 +297,7 @@ impl Gen<'_> {
 }
 
 /// One function: `RET f<i>(T a, T b, T c, const uint8_t *p)`. Returns its source, its result type and its parameters.
-fn function(rng: &mut Rng, i: usize, bits: u32) -> (String, Ty, [Ty; 3]) {
+fn function(rng: &mut Rng, i: usize, bits: u32, switches: bool) -> (String, Ty, [Ty; 3]) {
     let fits = |from: &[Ty]| from.iter().copied().filter(|t| t.bits <= bits).collect::<Vec<Ty>>();
     let wide = fits(&PARAMS);
     let params = [wide[rng.below(wide.len())], wide[rng.below(wide.len())], wide[rng.below(wide.len())]];
@@ -297,8 +315,12 @@ fn function(rng: &mut Rng, i: usize, bits: u32) -> (String, Ty, [Ty; 3]) {
         g.vars.push((format!("v{n}"), t));
     }
     g.block(2, &mut src, 1);
+    if switches {
+        g.switch(&mut src);
+    }
     let result = g.expr(2);
-    let _ = writeln!(src, "  return ({})({result});\n}}\n", ret.name);
+    let used = if switches { format!("(uint32_t)({result}) + w") } else { result };
+    let _ = writeln!(src, "  return ({})({used});\n}}\n", ret.name);
     (src, ret, params)
 }
 
@@ -357,7 +379,7 @@ struct Program {
     cases: Vec<[u64; 3]>,
 }
 
-fn program(seed: u64, n: usize, bits: u32) -> Program {
+fn program(seed: u64, n: usize, bits: u32, switches: bool) -> Program {
     // a small seed (1, 2, 3, …) makes xorshift start with nearly the same numbers: mix it first
     let mut rng = Rng((seed ^ 0x9e37_79b9_7f4a_7c15).wrapping_mul(0xbf58_476d_1ce4_e5b9) | 1);
     for _ in 0..8 {
@@ -366,7 +388,7 @@ fn program(seed: u64, n: usize, bits: u32) -> Program {
     let mut source = String::from("#include <stdint.h>\n#include <stdio.h>\n\n");
     let (mut rets, mut params) = (Vec::new(), Vec::new());
     for i in 0..n {
-        let (src, ret, p) = function(&mut rng, i, bits);
+        let (src, ret, p) = function(&mut rng, i, bits, switches);
         source.push_str(&src);
         rets.push(ret);
         params.push(p);
@@ -458,17 +480,20 @@ fn build_and_run(prefix: &str, target: &Target, p: &Program, opt: &str) -> Resul
 /// without a floor such a run would pass having checked nothing. The measured shares are in docs/VERIFICATION.md
 /// ("Compiler output"): the lowest, x86-64, is above 90 %.
 const MIN_AGREE_PERCENT: usize = 75;
+/// The floor for the functions with a `switch`: they are longer, so more of them hold an x86 instruction the
+/// pseudocode keeps as text (`setcc`, `cmov`, `div`).
+const MIN_AGREE_WITH_SWITCH_PERCENT: usize = 50;
 
-fn enough_compared(agree: usize, compiled: usize) -> bool {
-    compiled > 0 && agree * 100 >= compiled * MIN_AGREE_PERCENT
+fn enough_compared(agree: usize, compiled: usize, floor: usize) -> bool {
+    compiled > 0 && agree * 100 >= compiled * floor
 }
 
 #[test]
 fn a_run_that_compared_too_little_fails() {
-    assert!(!enough_compared(0, 0), "no functions at all");
-    assert!(!enough_compared(0, 180), "every function not comparable");
-    assert!(!enough_compared(134, 180));
-    assert!(enough_compared(135, 180));
+    assert!(!enough_compared(0, 0, MIN_AGREE_PERCENT), "no functions at all");
+    assert!(!enough_compared(0, 180, MIN_AGREE_PERCENT), "every function not comparable");
+    assert!(!enough_compared(134, 180, MIN_AGREE_PERCENT));
+    assert!(enough_compared(135, 180, MIN_AGREE_PERCENT));
 }
 
 enum Outcome {
@@ -548,20 +573,42 @@ fn compare(target: &Target, p: &Program, image: Vec<u8>, expect: &[u64], ssa_vie
 
 #[test]
 fn generated_c_is_deterministic_and_has_what_it_should() {
-    let (a, b) = (program(7, 12, 64), program(7, 12, 64));
+    let (a, b) = (program(7, 12, 64, false), program(7, 12, 64, false));
     assert_eq!(a.source, b.source);
-    assert_ne!(a.source, program(8, 12, 64).source);
+    assert_ne!(a.source, program(8, 12, 64, false).source);
+    assert!(program(7, 2, 64, true).source.contains("switch ("));
     for needle in ["f11(", "printf", "for (unsigned k", "if (", " / ((", "p["] {
         assert!(a.source.contains(needle), "no {needle} in the generated C");
     }
     assert_eq!(a.rets.len(), 12);
     assert_eq!(a.cases.len(), 8);
     assert_eq!(in_register(u64::MAX, PARAMS[0], &TARGETS[0]), 0xffff_ffff, "a 32-bit argument is zero-extended");
-    assert!(!program(7, 40, 32).source.contains("int64_t"), "no 64-bit values on a 32-bit CPU");
+    assert!(!program(7, 40, 32, false).source.contains("int64_t"), "no 64-bit values on a 32-bit CPU");
+}
+
+/// How many of the program's functions have a recovered jump table.
+fn with_tables(image: Vec<u8>, n: usize) -> usize {
+    let mut bin = crate::Binary::load("prog.elf", image).expect("load");
+    bin.analyze();
+    let Some(a) = &bin.analysis else { return 0 };
+    let ours = |f: &&crate::analysis::Function| (0..n).any(|i| bin.function_name(f) == format!("f{i}"));
+    a.functions.iter().filter(ours).filter(|f| f.blocks.iter().any(|b| a.switches.keys().any(|va| (b.start..b.end).contains(va)))).count()
 }
 
 #[test]
 fn compiled_c_pseudocode_matches_the_processor() {
+    compare_random(false);
+}
+
+/// The same with a `switch` in every function, on the targets whose jump tables are recovered.
+#[test]
+fn compiled_switch_pseudocode_matches_the_processor() {
+    if chosen_target().name != "aarch64" {
+        compare_random(true);
+    }
+}
+
+fn compare_random(switches: bool) {
     let Ok(prefix) = std::env::var("PARANOIA_GCC_RUN") else {
         eprintln!("skipped: PARANOIA_GCC_RUN is not set");
         return;
@@ -571,10 +618,15 @@ fn compiled_c_pseudocode_matches_the_processor() {
     let ssa_view = std::env::var("PARANOIA_GCC_VIEW").map_or(true, |v| v != "c");
     let strict = std::env::var_os("PARANOIA_GCC_STRICT").is_some();
     let target = chosen_target();
-    let p = program(seed, n, target.bits);
+    let p = program(seed, n, target.bits, switches);
     let (mut agree, mut wrong, mut skipped) = (0usize, 0usize, 0usize);
     for opt in ["-O1", "-O2", "-Os"] {
         let (image, expect) = build_and_run(&prefix, target, &p, opt).unwrap_or_else(|e| panic!("{opt}: {e}"));
+        if switches {
+            let found = with_tables(image.clone(), n);
+            eprintln!("{} gcc {opt}: {found} of {n} functions have a recovered jump table", target.name);
+            assert!(found * 2 >= n, "{opt}: jump tables were recovered in only {found} of {n} functions");
+        }
         let results = compare(target, &p, image, &expect, ssa_view);
         let (mut a, mut w, mut s) = (0usize, 0usize, 0usize);
         let mut reasons: BTreeMap<String, usize> = BTreeMap::new();
@@ -622,6 +674,7 @@ fn compiled_c_pseudocode_matches_the_processor() {
     eprintln!("total: {agree} agree, {wrong} differ, {skipped} not comparable");
     assert_eq!(wrong, 0, "pseudocode and compiled code disagree");
     let compiled = agree + wrong + skipped;
-    assert!(enough_compared(agree, compiled), "only {agree} of {compiled} functions were compared and agree");
+    let floor = if switches { MIN_AGREE_WITH_SWITCH_PERCENT } else { MIN_AGREE_PERCENT };
+    assert!(enough_compared(agree, compiled, floor), "only {agree} of {compiled} functions were compared and agree");
     assert!(!strict || skipped == 0, "{skipped} functions could not be compared");
 }

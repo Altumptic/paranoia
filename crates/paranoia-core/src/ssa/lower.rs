@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use super::{Expr, Kind, Select, Stmt, Var, RSP};
 use crate::model::{Edge, EdgeKind};
+use crate::switch::Switch;
 
 /// The hidden variables with the operands of the last compare.
 pub(super) const FLAG_A: Var = super::SHADOW_A;
@@ -21,6 +22,8 @@ pub(super) const FLAG_B: Var = super::SHADOW_B;
 pub(super) const CARRY: Var = 36;
 /// A value one instruction needs between two of its own steps (`umull` whose result register is also a source).
 pub(super) const TEMP: Var = 37;
+/// The index of a jump table, taken where the range check reads it.
+const SWITCH: Var = 60;
 
 pub(super) fn bin(op: &'static str, a: Expr, b: Expr) -> Expr {
     Expr::Bin(op, Box::new(a), Box::new(b))
@@ -167,6 +170,39 @@ fn ends_run(i: &Item) -> bool {
     })
 }
 
+/// A jump table of a function: the register its range check tests, in the lifter's numbering.
+pub(super) struct Table {
+    pub var: Var,
+    pub capture: u64,
+    pub jump: u64,
+}
+
+/// The tables of a function with their registers renamed to the lifter's variables.
+pub(super) fn lifted_tables(tables: &[Switch], var: impl Fn(u8) -> Var) -> Vec<Table> {
+    tables.iter().filter_map(|t| t.index).map(|i| Table { var: var(i.reg), capture: i.capture, jump: i.jump }).collect()
+}
+
+/// Makes each jump through a recovered table read its index instead of the address it computes, in the form the C
+/// generator writes as `switch (index)`: the argument registers (it may still be a tail call), then the index.
+pub(super) fn apply_tables(blocks: &mut Items, tables: &[Table], args: &[Var], width: u8) {
+    for t in tables {
+        let jumps = blocks.values().any(|(items, _)| items.iter().any(|i| i.address == t.jump));
+        if !jumps {
+            continue;
+        }
+        let Some(i) = blocks.values_mut().flat_map(|(items, _)| items).find(|i| i.address == t.capture) else { continue };
+        i.kinds.insert(0, assign(SWITCH, width, use_of(t.var)));
+        for i in blocks.values_mut().flat_map(|(items, _)| items).filter(|i| i.address == t.jump) {
+            let uses = args.iter().copied().chain([0, SWITCH]).map(use_of).collect();
+            let jump = Kind::Branch { cond: None, uses, target: None };
+            match i.kinds.iter_mut().rfind(|k| matches!(k, Kind::Branch { .. } | Kind::Other { .. } | Kind::Return { .. })) {
+                Some(k) => *k = jump,
+                None => i.kinds.push(jump),
+            }
+        }
+    }
+}
+
 pub(super) type Lowered = BTreeMap<u64, (Vec<Stmt>, Vec<Edge>)>;
 
 /// Lifted blocks: start → (instructions, edges).
@@ -230,7 +266,8 @@ pub(super) fn lower(blocks: Items) -> Lowered {
             let body_edges = if leaves {
                 match items[end - 1].kinds.last() {
                     Some(Kind::Branch { target: Some(t), .. }) => vec![Edge { to: *t, kind: EdgeKind::Uncond }],
-                    _ => Vec::new(),
+                    // a jump table under a condition
+                    _ => edges.iter().filter(|e| e.kind == EdgeKind::Case).cloned().collect(),
                 }
             } else {
                 vec![Edge { to: after, kind: EdgeKind::Fall }]

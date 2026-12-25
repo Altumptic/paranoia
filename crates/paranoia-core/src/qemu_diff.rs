@@ -977,7 +977,8 @@ enum Op {
     Jz(E, usize),
     Jmp(usize),
     Ret(Option<E>),
-    Switch(E, Vec<(Vec<u32>, String)>),
+    /// The value, the cases with their labels, and where to go on when none matches.
+    Switch(E, Vec<(Vec<u32>, String)>, usize),
 }
 
 pub(super) struct Program {
@@ -1013,6 +1014,8 @@ pub(super) fn compile(lines: &[String]) -> Result<Program, String> {
     let mut cases: Vec<(Vec<u32>, String)> = Vec::new();
     let mut switch_op: Vec<usize> = Vec::new();
     let mut gotos: Vec<(usize, String)> = Vec::new();
+    // `break;` in each open switch, to point past its end
+    let mut breaks: Vec<Vec<usize>> = Vec::new();
     let mut started = false;
     let mut closed = false;
     for raw in lines {
@@ -1043,6 +1046,26 @@ pub(super) fn compile(lines: &[String]) -> Result<Program, String> {
             }
         }
         let here = prog.code.len();
+        // `case 0: case 2:` in front of a `goto`, of another statement or of a body on the lines that follow
+        let mut l = l;
+        if l.starts_with("case ") {
+            let mut nums = Vec::new();
+            while let Some(x) = l.strip_prefix("case ") {
+                let (n, tail) = x.split_once(':').ok_or("bad case")?;
+                nums.push(n.trim().parse::<u32>().map_err(|_| "bad case number")?);
+                l = tail.trim();
+            }
+            if let Some(label) = l.strip_prefix("goto ").and_then(|r| r.strip_suffix(';')) {
+                cases.push((nums, label.trim().to_string()));
+                continue;
+            }
+            let label = format!("case#{here}#{}", nums.first().ok_or("bad case")?);
+            prog.labels.insert(label.clone(), here);
+            cases.push((nums, label));
+            if l.is_empty() {
+                continue;
+            }
+        }
         if let Some(rest) = l.strip_suffix(';') {
             // declarations: `__int64 v1, v2;`, `unsigned v3;`
             let words: Vec<&str> = rest.split_whitespace().collect();
@@ -1065,6 +1088,19 @@ pub(super) fn compile(lines: &[String]) -> Result<Program, String> {
                 prog.code.push(Op::Jmp(0));
                 continue;
             }
+            if rest == "break" {
+                if stack
+                    .iter()
+                    .rev()
+                    .find(|f| matches!(f, Frame::Switch | Frame::While(..) | Frame::Do(_) | Frame::For(..)))
+                    .is_none_or(|f| !matches!(f, Frame::Switch))
+                {
+                    return Err("break outside a switch".into());
+                }
+                breaks.last_mut().ok_or("switch bookkeeping")?.push(here);
+                prog.code.push(Op::Jmp(0));
+                continue;
+            }
             if rest == "return" {
                 prog.code.push(Op::Ret(None));
                 continue;
@@ -1084,19 +1120,6 @@ pub(super) fn compile(lines: &[String]) -> Result<Program, String> {
             if let Some((cond, v)) = rest.strip_prefix("if (").and_then(|r| r.split_once(") return")) {
                 prog.code.push(Op::Jz(parse_expr(cond)?, here + 2));
                 prog.code.push(Op::Ret(if v.trim().is_empty() { None } else { Some(parse_expr(v.trim())?) }));
-                continue;
-            }
-            if rest.starts_with("case ") {
-                // `case 0: case 2: goto L`
-                let mut nums = Vec::new();
-                let mut r = rest;
-                while let Some(x) = r.strip_prefix("case ") {
-                    let (n, tail) = x.split_once(':').ok_or("bad case")?;
-                    nums.push(n.trim().parse::<u32>().map_err(|_| "bad case number")?);
-                    r = tail.trim();
-                }
-                let label = r.strip_prefix("goto ").ok_or("a case that is not a goto")?.trim().to_string();
-                cases.push((nums, label));
                 continue;
             }
             if rest.contains("__asm") {
@@ -1148,8 +1171,16 @@ pub(super) fn compile(lines: &[String]) -> Result<Program, String> {
                 }
                 Some(Frame::Switch) => {
                     let at = switch_op.pop().ok_or("switch bookkeeping")?;
-                    if let Op::Switch(_, c) = &mut prog.code[at] {
+                    let end = prog.code.len();
+                    if let Op::Switch(_, c, after) = &mut prog.code[at] {
                         *c = std::mem::take(&mut cases);
+                        // a switch of `goto`s only goes on behind its line; one with bodies, behind its brace
+                        if end > at + 1 {
+                            *after = end;
+                        }
+                    }
+                    for b in breaks.pop().ok_or("switch bookkeeping")? {
+                        prog.code[b] = Op::Jmp(end);
                     }
                 }
                 Some(Frame::Body) => closed = true,
@@ -1210,7 +1241,8 @@ pub(super) fn compile(lines: &[String]) -> Result<Program, String> {
         }
         if let Some(e) = l.strip_prefix("switch (").and_then(|r| r.strip_suffix(") {")) {
             switch_op.push(here);
-            prog.code.push(Op::Switch(parse_expr(e)?, Vec::new()));
+            prog.code.push(Op::Switch(parse_expr(e)?, Vec::new(), here + 1));
+            breaks.push(Vec::new());
             stack.push(Frame::Switch);
             continue;
         }
@@ -1224,7 +1256,7 @@ pub(super) fn compile(lines: &[String]) -> Result<Program, String> {
         prog.code[at] = Op::Jmp(t);
     }
     for op in &mut prog.code {
-        if let Op::Switch(_, cs) = op {
+        if let Op::Switch(_, cs, _) = op {
             for c in cs.iter() {
                 if !prog.labels.contains_key(&c.1) {
                     return Err(format!("case goto {} without a label", c.1));
@@ -1450,11 +1482,11 @@ pub(super) fn run(p: &Program, args: &[u64], mem: &mut Memory) -> Result<Option<
             Op::Jz(c, t) => pc = if eval(c, &vars, mem)?.v == 0 { *t } else { pc + 1 },
             Op::Jmp(t) => pc = *t,
             Op::Ret(e) => return e.as_ref().map(|e| eval(e, &vars, mem)).transpose(),
-            Op::Switch(e, cases) => {
+            Op::Switch(e, cases, after) => {
                 let x = eval(e, &vars, mem)?.v as u32;
                 match cases.iter().find(|(n, _)| n.contains(&x)) {
                     Some((_, l)) => pc = p.labels[l],
-                    None => pc += 1,
+                    None => pc = *after,
                 }
             }
         }
