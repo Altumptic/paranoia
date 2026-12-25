@@ -14,13 +14,15 @@ import { useMemo, useSyncExternalStore } from "react";
 
 import { en } from "./en";
 import { pluralCategory, pluralFallback } from "./plural";
+import { langFor } from "./system";
 import { LANGS, type Entry, type Lang, type Params } from "./types";
 import { uk, type Key } from "./uk";
 
 export type { Key, Lang, Params };
 export { LANGS, pluralCategory };
 
-export const DEFAULT_LANG: Lang = "uk";
+/** The language of the system, until the person chooses one in the preferences. */
+export const DEFAULT_LANG: Lang = langFor(typeof navigator === "undefined" ? undefined : navigator.language);
 const DICTS: Record<Lang, Record<string, Entry>> = { uk, en };
 
 let current: Lang = DEFAULT_LANG;

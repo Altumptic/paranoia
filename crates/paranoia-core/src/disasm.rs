@@ -15,6 +15,7 @@ use yaxpeax_arch::{Decoder as _, U8Reader};
 use yaxpeax_arm::armv7 as a32;
 use yaxpeax_arm::armv8::a64::{InstDecoder, Opcode, Operand, SizeCode};
 
+use crate::arm::Insn;
 use crate::model::{Arch, Flow, Instruction, Token, TokenKind};
 
 /// Result of a fast decode.
@@ -31,6 +32,11 @@ pub struct Decoded {
     /// Indirect jump/call through a fixed memory slot (`jmp [rip+X]`, `call [X]`).
     pub indirect_slot: Option<u64>,
     pub valid: bool,
+}
+
+/// `endbr64` / `endbr32`, the landing mark of CET's indirect branch tracking.
+fn is_endbr(bytes: &[u8]) -> bool {
+    matches!(bytes, [0xf3, 0x0f, 0x1e, 0xfa | 0xfb, ..])
 }
 
 impl Decoded {
@@ -67,6 +73,8 @@ pub struct Disassembler {
     arm_modes: std::collections::BTreeMap<u64, bool>,
     /// Modes learned from `blx` targets while decoding.
     learned: Vec<(u64, bool)>,
+    /// Thumb: the `it` block being decoded.
+    it: ItBlock,
 }
 
 impl Disassembler {
@@ -75,7 +83,16 @@ impl Disassembler {
             Arch::X86 => 32,
             _ => 64,
         };
-        Disassembler { arch, bits, big: false, adrp: [None; 32], pending: None, arm_modes: Default::default(), learned: Vec::new() }
+        Disassembler {
+            arch,
+            bits,
+            big: false,
+            adrp: [None; 32],
+            pending: None,
+            arm_modes: Default::default(),
+            learned: Vec::new(),
+            it: ItBlock::default(),
+        }
     }
 
     /// For architectures whose decoding depends on the image: RISC-V XLEN, MIPS width and byte order.
@@ -110,19 +127,53 @@ impl Disassembler {
         self.pending = None;
     }
 
+    /// The import slot the code at `start` jumps through, when that is all it does: `jmp [slot]`, the same after
+    /// `endbr64` (the `.plt.sec` stubs of toolchains that enable CET, such as Ubuntu's), or AArch64's
+    /// `adrp` / `ldr` / `add` / `br`, with or without `bti` first. Register state of the caller is kept.
+    pub fn import_stub(&mut self, src: &dyn crate::analysis::CodeSource, start: u64) -> Option<u64> {
+        let longest = match self.arch {
+            Arch::X86 | Arch::X86_64 => 2,
+            Arch::Arm64 => 5,
+            _ => 1,
+        };
+        let saved = (self.adrp, self.pending);
+        self.reset();
+        let mut va = start;
+        let mut slot = None;
+        let mut found = None;
+        for _ in 0..longest {
+            let Some(bytes) = src.code_at(va) else { break };
+            let d = self.decode(bytes, va);
+            slot = d.indirect_slot.or(d.data_ref).filter(|s| src.import_at(*s).is_some()).or(slot);
+            match d.flow {
+                Flow::Jump if d.valid && d.target.is_none() => {
+                    found = slot;
+                    break;
+                }
+                Flow::None if d.valid && (self.arch == Arch::Arm64 || is_endbr(bytes)) => va += d.len as u64,
+                _ => break,
+            }
+        }
+        (self.adrp, self.pending) = saved;
+        found
+    }
+
     pub fn decode(&mut self, bytes: &[u8], va: u64) -> Decoded {
         match self.arch {
             Arch::X86 | Arch::X86_64 => decode_x86(self.bits, bytes, va),
             Arch::Arm64 => self.decode_arm64(bytes, va),
             Arch::Arm | Arch::Thumb => {
                 let thumb = self.thumb_at(va);
-                let (inst, d) = decode_arm32(thumb, bytes, va);
+                let (inst, mut d) = decode_arm32(thumb, bytes, va);
                 // `blx imm` always switches instruction set: its target runs in the other one.
-                if let (Some(i), Some(t)) = (&inst, d.target) {
+                if let (Some(Insn::Core(i)), Some(t)) = (&inst, d.target) {
                     if i.opcode == a32::Opcode::BLX && d.flow == Flow::Call && !self.arm_modes.contains_key(&t) {
                         self.arm_modes.insert(t, !thumb);
                         self.learned.push((t, !thumb));
                     }
+                }
+                if thumb && self.it.next(va, inst.as_ref(), &d).is_some() {
+                    d.flow = under_condition(&d);
                 }
                 d
             }
@@ -625,7 +676,7 @@ fn sext(v: u32, bits: u32) -> i64 {
 
 /// Decodes one ARM or Thumb instruction. Branch targets are computed from the raw
 /// encoding (the decoder's offset conventions differ between encodings).
-fn decode_arm32(thumb: bool, bytes: &[u8], va: u64) -> (Option<a32::Instruction>, Decoded) {
+fn decode_arm32(thumb: bool, bytes: &[u8], va: u64) -> (Option<Insn>, Decoded) {
     let len = if thumb {
         if bytes.len() < 2 {
             return (None, Decoded::invalid());
@@ -638,13 +689,17 @@ fn decode_arm32(thumb: bool, bytes: &[u8], va: u64) -> (Option<a32::Instruction>
         return (None, Decoded::invalid());
     }
     let mut d = Decoded { len: len as u8, flow: Flow::None, target: None, data_ref: None, mem_size: 0, indirect_slot: None, valid: true };
-    let mut reader = U8Reader::new(&bytes[..len]);
-    let mut dec = if thumb { a32::InstDecoder::default_thumb() } else { a32::InstDecoder::default() };
-    // Reject UNPREDICTABLE encodings (e.g. ldrd with an odd/pc register pair) instead
-    // of decoding them; the decoder panics on some of those.
-    dec.set_allow_nonconforming(false);
-    let Ok(inst) = dec.decode(&mut reader) else {
-        return (None, Decoded { len: len as u8, ..Decoded::invalid() });
+    let inst = match crate::arm::decode(thumb, &bytes[..len]) {
+        Some(Insn::Core(i)) => i,
+        Some(Insn::Fp(f)) => {
+            // `vldr d0, [pc, #imm]`: a floating-point constant
+            if let Some((off, size)) = f.literal {
+                d.data_ref = Some((((va + if thumb { 4 } else { 8 }) & !3) as i64 + off) as u64);
+                d.mem_size = size;
+            }
+            return (Some(Insn::Fp(f)), d);
+        }
+        None => return (None, Decoded { len: len as u8, ..Decoded::invalid() }),
     };
     let conditional = inst.condition != a32::ConditionCode::AL;
     let reg = |op: a32::Operand| match op {
@@ -739,6 +794,8 @@ fn decode_arm32(thumb: bool, bytes: &[u8], va: u64) -> (Option<a32::Instruction>
                     d.data_ref = Some(a);
                     d.mem_size = 4;
                 }
+            } else if matches!(h1 & 0xfff0, 0xf850 | 0xf8d0) && h2 >> 12 == 15 {
+                d.flow = Flow::Jump; // ldr.w pc, [rn, …]: how a `switch` with far cases jumps
             } else if h1 & 0xfff0 == 0xe8d0 && h2 & 0xffe0 == 0xf000 {
                 d.flow = Flow::Jump; // tbb / tbh
             }
@@ -746,7 +803,7 @@ fn decode_arm32(thumb: bool, bytes: &[u8], va: u64) -> (Option<a32::Instruction>
         if conditional && d.flow == Flow::Ret {
             d.flow = Flow::None;
         }
-        return (Some(inst), d);
+        return (Some(Insn::Core(inst)), d);
     }
 
     // ARM state.
@@ -809,7 +866,38 @@ fn decode_arm32(thumb: bool, bytes: &[u8], va: u64) -> (Option<a32::Instruction>
     if conditional && matches!(d.flow, Flow::Ret | Flow::Jump) && d.target.is_none() {
         d.flow = Flow::None;
     }
-    (Some(inst), d)
+    (Some(Insn::Core(inst)), d)
+}
+
+/// How an instruction flows when it runs only under a condition: a return or a computed jump may not happen.
+fn under_condition(d: &Decoded) -> Flow {
+    match (d.flow, d.target) {
+        (Flow::Jump, Some(_)) => Flow::CondJump,
+        (Flow::Ret | Flow::Jump, _) => Flow::None,
+        (f, _) => f,
+    }
+}
+
+/// The `it` block a run through Thumb code is in.
+#[derive(Default, Clone)]
+struct ItBlock {
+    /// Where its next instruction is.
+    at: u64,
+    conditions: std::collections::VecDeque<a32::ConditionCode>,
+}
+
+impl ItBlock {
+    /// The condition the instruction at `va` runs under, when it follows an `it`; moves on past it.
+    fn next(&mut self, va: u64, i: Option<&Insn>, d: &Decoded) -> Option<a32::ConditionCode> {
+        let own = if self.at == va { self.conditions.pop_front() } else { None };
+        match i {
+            Some(Insn::Core(i)) if i.opcode == a32::Opcode::IT => self.conditions = crate::arm::it_conditions(i).into(),
+            _ if own.is_none() => self.conditions.clear(),
+            _ => {}
+        }
+        self.at = va + u64::from(d.len);
+        own
+    }
 }
 
 /// Instruction set at `va` given the known start points: the nearest at or before it, else the default.
@@ -836,6 +924,7 @@ fn render_arm32(thumb: bool, bytes: &[u8], va: u64, max: usize, names: &dyn Name
 fn render_arm32_with(mode: &dyn Fn(u64) -> bool, bytes: &[u8], va: u64, max: usize, names: &dyn NameLookup) -> Vec<Instruction> {
     let mut out = Vec::new();
     let mut pos = 0usize;
+    let mut it = ItBlock::default();
     loop {
         let ip = va + pos as u64;
         let thumb = mode(ip);
@@ -843,7 +932,13 @@ fn render_arm32_with(mode: &dyn Fn(u64) -> bool, bytes: &[u8], va: u64, max: usi
         if out.len() >= max || pos + step > bytes.len() {
             break;
         }
-        let (inst, s) = decode_arm32(thumb, &bytes[pos..], ip);
+        let (mut inst, mut s) = decode_arm32(thumb, &bytes[pos..], ip);
+        if let Some(c) = it.next(ip, inst.as_ref(), &s).filter(|_| thumb) {
+            s.flow = under_condition(&s);
+            if let Some(i) = &mut inst {
+                i.set_condition(c);
+            }
+        }
         let Some(inst) = inst.filter(|_| s.valid) else {
             let raw = &bytes[pos..pos + step];
             let value = if thumb {
@@ -1320,6 +1415,17 @@ mod tests {
                 let r = render(arch, &noise, 0x10000, usize::MAX, &NoNames);
                 assert!(r.len() >= noise.len() / 4);
             }
+        }
+    }
+
+    #[test]
+    fn a_thumb_load_into_pc_is_a_jump() {
+        let mut d = Disassembler::new(Arch::Thumb);
+        // ldr.w pc, [r1, r3, lsl #2]; ldr.w pc, [r1, #4]; pop {pc} written as ldr pc, [sp], #4
+        for (code, flow) in
+            [([0x51, 0xf8, 0x23, 0xf0], Flow::Jump), ([0xd1, 0xf8, 0x04, 0xf0], Flow::Jump), ([0x5d, 0xf8, 0x04, 0xfb], Flow::Ret)]
+        {
+            assert_eq!(d.decode(&code, 0x1000).flow, flow, "{code:x?}");
         }
     }
 

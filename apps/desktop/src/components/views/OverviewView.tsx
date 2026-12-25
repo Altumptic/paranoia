@@ -5,6 +5,7 @@ import type { BinaryInfo } from "../../engine/types";
 import { useLang, useT, type Key } from "../../i18n";
 import { fmtAddr, useStore } from "../../store";
 import { AboutHeading } from "../overview/AboutHeading";
+import { Triage } from "../overview/Triage";
 import { EntropyChart } from "../overview/EntropyChart";
 import { ENTROPY_PACKED, accessWords, functionCounts, mainSections, protectionCount, protections, sectionAt, type SectionRow } from "../overview/logic";
 import { useFormatSize } from "../overview/shared";
@@ -64,6 +65,7 @@ export function OverviewView({ heading = true }: { heading?: boolean }) {
   const lang = useLang();
   const info = useStore((s) => s.info)!;
   const stats = useStore((s) => s.stats);
+  const triage = useStore((s) => s.triage);
   const functions = useStore((s) => s.functions);
   const cursor = useStore((s) => s.cursor);
   const goto = useStore((s) => s.goto);
@@ -144,6 +146,8 @@ export function OverviewView({ heading = true }: { heading?: boolean }) {
           <EntropyChart info={info} region={region} />
         </section>
       </div>
+
+      {triage && <Triage info={info} triage={triage} />}
 
       <section aria-labelledby="ab-sec-h" className="ab-secs">
         <h2 id="ab-sec-h" className="ab-h">

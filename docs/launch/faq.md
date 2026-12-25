@@ -10,7 +10,7 @@ No claim like that is made. The only comparison is a published benchmark against
 
 ## Can I trust the pseudocode?
 
-Read it next to the listing. On Thumb-2 and AArch64 the generated C agrees with QEMU on 40 000 and 60 000 random functions of the supported instructions; on x86-64 the line-based view agrees with the CPU on about a fifth of 3 000 random functions and the C-SSA view on 99.6 %. The functions are small random leaf functions, not compiled programs. On main, C·SSA is the default x86 view and the line-based view is one click away; check that the release you use contains it. See [docs/VERIFICATION.md](../VERIFICATION.md).
+Read it next to the listing. On Thumb-2 and AArch64 the generated C agrees with QEMU on 40 000 and 60 000 random functions of the supported instructions; on x86-64 the C-SSA view agrees with the CPU on 20 000 random functions, and of 810 000 small functions compiled by gcc for nine processor targets, none differ and 12 376 (1.5 %) could not be compared; the older line-based view agrees on about a fifth of 3 000. The functions are small, not whole programs. On main, C·SSA is the default x86 view and the line-based view is one click away; check that the release you use contains it. See [docs/VERIFICATION.md](../VERIFICATION.md).
 
 ## Is it safe to analyse malware with it?
 

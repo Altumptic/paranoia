@@ -116,6 +116,20 @@ impl Expr {
 
 /// Registers that can carry arguments into a call. 32-bit code passes most on the stack, but
 /// `thiscall` puts `this` in ecx and `fastcall` uses ecx / edx, so those count as read by calls.
+/// The decoded blocks of an x86 function by address, with their successors.
+type X86Blocks = BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)>;
+
+/// A function in SSA form and what its C text needs to know.
+struct SsaForm {
+    f: crate::ssa::SsaFunction,
+    /// Argument registers in calling-convention order (empty when arguments are on the stack).
+    args: Vec<u8>,
+    /// The code before a `ret` writes the result register.
+    returns: bool,
+    /// Jump tables: jump address, targets in table order.
+    switches: HashMap<u64, Vec<u64>>,
+}
+
 fn ssa_args(bits: u32, format: Format) -> &'static [Register] {
     use Register as R;
     match (bits, format) {
@@ -271,18 +285,41 @@ struct Ctx<'a> {
     pushes: Vec<Expr>,
     /// Callee-saved register spills in the prologue and their reloads before `ret`.
     skip: BTreeSet<u64>,
+    /// Block positions and predecessors, built once per function so the structuring below asks
+    /// "who jumps here" without rescanning every block (it was quadratic in the block count).
+    cfg: std::rc::Rc<BlockIndex>,
+}
+
+/// Position of each block in address order, and the edges into each block:
+/// (source, kind, the source ends with a conditional branch).
+#[derive(Default)]
+struct BlockIndex {
+    pos: HashMap<u64, usize>,
+    preds: HashMap<u64, Vec<(u64, crate::model::EdgeKind, bool)>>,
+}
+
+impl BlockIndex {
+    fn new(blocks: &BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)>, order: &[u64]) -> Self {
+        let pos = order.iter().enumerate().map(|(i, a)| (*a, i)).collect();
+        let mut preds: HashMap<u64, Vec<(u64, crate::model::EdgeKind, bool)>> = HashMap::new();
+        for (a, (insns, succs)) in blocks {
+            let conditional = insns.last().is_some_and(|l| l.condition_code() != ConditionCode::None);
+            for e in succs {
+                preds.entry(e.to).or_default().push((*a, e.kind, conditional));
+            }
+        }
+        BlockIndex { pos, preds }
+    }
+
+    fn inside(&self, a: u64, from: usize, to: usize) -> bool {
+        self.pos.get(&a).is_some_and(|&p| p >= from && p < to)
+    }
 }
 
 impl Ctx<'_> {
     fn name_or(&self, va: u64, prefix: &str) -> Expr {
-        if let Some(&si) = self.bin.string_by_va.get(&va).filter(|_| !self.bin.is_executable(va)) {
-            let s = &self.bin.strings[si];
-            let mut v: String = s.value.chars().take(80).collect();
-            if s.value.chars().count() > 80 {
-                v.push('…');
-            }
-            let p = if s.encoding == StringEncoding::Utf16 { "L" } else { "" };
-            return Expr::tok(format!("{p}\"{}\"", v.escape_debug()), TokenKind::Address);
+        if let Some(text) = self.bin.string_text(va) {
+            return Expr::tok(text, TokenKind::Address);
         }
         match self.bin.name_at(va) {
             Some(n) => Expr::tok(n, TokenKind::Symbol),
@@ -452,6 +489,39 @@ fn is_callee_saved(r: Register) -> bool {
 type A64Blocks = crate::ssa::a64::Blocks;
 
 impl Binary {
+    /// The string at `va` as a C literal (the first 80 characters).
+    pub(crate) fn string_text(&self, va: u64) -> Option<String> {
+        let &si = self.string_by_va.get(&va).filter(|_| !self.is_executable(va))?;
+        let s = &self.strings[si];
+        let mut v: String = s.value.chars().take(80).collect();
+        if s.value.chars().count() > 80 {
+            v.push('…');
+        }
+        let p = if s.encoding == StringEncoding::Utf16 { "L" } else { "" };
+        Some(format!("{p}\"{}\"", v.escape_debug()))
+    }
+
+    /// Decodes every block of an x86 / x86-64 function.
+    fn x86_blocks(&self, f: &crate::analysis::Function, bits: u32) -> Option<X86Blocks> {
+        let mut blocks: BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)> = BTreeMap::new();
+        for b in &f.blocks {
+            let bytes = self.bytes_at(b.start)?;
+            let len = ((b.end - b.start) as usize).min(bytes.len());
+            let code = crate::disasm::decodable(&bytes[..len]);
+            let mut d = Decoder::with_ip(bits, code.as_slice(), b.start, DecoderOptions::NONE);
+            let mut v = Vec::new();
+            while d.can_decode() {
+                let i = d.decode();
+                if i.is_invalid() {
+                    break;
+                }
+                v.push(i);
+            }
+            blocks.insert(b.start, (v, b.succs.clone()));
+        }
+        Some(blocks)
+    }
+
     /// Decodes every block of the AArch64 function at `index`. Words that do not decode end
     /// their block (the analysis would not have put code there).
     fn a64_blocks(&self, index: usize) -> Option<A64Blocks> {
@@ -473,75 +543,145 @@ impl Binary {
         Some(out)
     }
 
-    /// Decodes every block of the Thumb-2 function at `index`. A halfword that does not decode ends
-    /// its block; a function in ARM mode (a mixed image) has no Thumb pseudocode.
-    fn thumb_blocks(&self, index: usize) -> Option<crate::ssa::thumb::Blocks> {
-        use yaxpeax_arch::{Decoder as _, U8Reader};
-        let f = &self.analysis.as_ref()?.functions[index];
-        if self.info.endian == crate::model::Endian::Big || !self.is_thumb_at(f.address) {
-            return None;
+    /// Why a function has no pseudocode on an architecture that has a decompiler.
+    fn no_form(&self) -> &'static str {
+        match self.info.arch {
+            Arch::Arm | Arch::Thumb => "There is no pseudocode for big-endian ARM code; use the listing.",
+            _ => "This function jumps in a way the decompiler does not follow (such as into a branch's delay slot); use the listing.",
         }
-        let decoder = yaxpeax_arm::armv7::InstDecoder::default_thumb();
-        let mut out = crate::ssa::thumb::Blocks::new();
-        for b in &f.blocks {
-            let bytes = self.bytes_at(b.start)?;
-            let len = ((b.end.saturating_sub(b.start)) as usize).min(bytes.len());
-            let (mut at, mut v) = (0usize, Vec::new());
-            while at + 2 <= len {
-                let Ok(i) = decoder.decode(&mut U8Reader::new(&bytes[at..len])) else { break };
-                let size = if i.wide { 4 } else { 2 };
-                if at + size > len {
-                    break;
+    }
+
+    /// The SSA form of an ARM (32-bit), RISC-V, MIPS or PowerPC function, with its argument registers. `None` when it has a
+    /// shape the lifter does not take: a jump into a delay slot, or big-endian ARM code.
+    fn risc_ssa(&self, index: usize) -> Option<(crate::ssa::SsaFunction, &'static [u8])> {
+        let f = &self.analysis.as_ref()?.functions[index];
+        let (big, wide) = (self.info.endian == crate::model::Endian::Big, self.info.bits == 64);
+        // The instructions of every block, by the architecture's own decoder; a word that does not decode ends its block.
+        macro_rules! blocks {
+            ($decode:expr, $len:expr) => {{
+                let mut out = BTreeMap::new();
+                for b in &f.blocks {
+                    let bytes = self.bytes_at(b.start)?;
+                    let code = &bytes[..(b.end.saturating_sub(b.start) as usize).min(bytes.len())];
+                    let (mut at, mut v) = (0usize, Vec::new());
+                    while let Some(i) = code.get(at..).filter(|c| !c.is_empty()).and_then(|c| $decode(c, b.start + at as u64)) {
+                        let len: usize = $len(&i);
+                        v.push((b.start + at as u64, i));
+                        at += len;
+                    }
+                    out.insert(b.start, (v, b.succs.clone()));
                 }
-                v.push((b.start + at as u64, i));
-                at += size;
+                out
+            }};
+        }
+        Some(match self.info.arch {
+            Arch::Arm | Arch::Thumb => {
+                if big {
+                    return None;
+                }
+                let thumb = self.is_thumb_at(f.address);
+                let step = if thumb { 2 } else { 4 };
+                let decode = |c: &[u8], _: u64| {
+                    let wide = !thumb || c.get(1).is_some_and(|b| matches!(b >> 3, 0b11101..=0b11111));
+                    crate::arm::decode(thumb, c.get(..if wide { 4 } else { step })?)
+                };
+                let b = blocks!(decode, |i: &crate::arm::Insn| i.len(thumb) as usize);
+                let literal = |a: u64| {
+                    let s = self.info.sections.iter().find(|s| a >= s.vaddr && a - s.vaddr < s.vsize)?;
+                    (s.perms.x && !s.perms.w).then(|| self.bytes_at(a)?.first_chunk::<4>().map(|b| u32::from_le_bytes(*b)))?
+                };
+                (crate::ssa::arm::build(f.address, &b, thumb, &literal), &crate::ssa::arm::ARGS)
             }
-            out.insert(b.start, (v, b.succs.clone()));
-        }
-        Some(out)
+            Arch::RiscV => {
+                let xlen = if wide { 64 } else { 32 };
+                let b = blocks!(|c, va| crate::riscv::decode(c, va, xlen), |i: &crate::riscv::Insn| usize::from(i.len));
+                (crate::ssa::riscv::build(f.address, &b, wide), &crate::ssa::riscv::ARGS)
+            }
+            Arch::Mips => {
+                let b = blocks!(|c, va| crate::mips::decode(c, va, big, wide), |_: &crate::mips::Insn| 4);
+                (crate::ssa::mips::build(f.address, &b, wide)?, crate::ssa::mips::args(wide))
+            }
+            Arch::PowerPc => {
+                let b = blocks!(|c, va| crate::ppc::decode(c, va, big, wide), |_: &crate::ppc::Insn| 4);
+                (crate::ssa::ppc::build(f.address, &b, wide), &crate::ssa::ppc::ARGS)
+            }
+            _ => return None,
+        })
     }
 
-    /// C text for a Thumb-2 function, generated from its SSA form.
-    fn thumb_c(&self, index: usize, name: &str) -> Option<Vec<PseudoLine>> {
+    /// The SSA form of any function the decompiler takes, with what its C text needs to know.
+    fn ssa_form(&self, index: usize) -> Option<SsaForm> {
         let f = &self.analysis.as_ref()?.functions[index];
-        let blocks = self.thumb_blocks(index)?;
-        let s = crate::ssa::thumb::build(f.address, &blocks);
-        let lookup = |a: u64| self.name_at(a);
-        let o = crate::ssa::COptions {
-            name,
-            entry: f.address,
-            returns: crate::ssa::thumb::returns_value(&blocks),
-            args: crate::ssa::thumb::ARGS.to_vec(),
-            names: &lookup,
-            switches: Default::default(),
-        };
-        Some(s.to_c(&o))
+        let plain = |f, args: &[u8]| SsaForm { f, args: args.to_vec(), returns: false, switches: HashMap::new() };
+        Some(match self.info.arch {
+            Arch::Arm64 => plain(crate::ssa::a64::build(f.address, &self.a64_blocks(index)?), &crate::ssa::a64::ARGS),
+            Arch::X86 | Arch::X86_64 => {
+                let bits = if self.info.arch == Arch::X86 { 32 } else { 64 };
+                let blocks = self.x86_blocks(f, bits)?;
+                let args = ssa_args(bits, self.info.format);
+                let (switches, table_index) = self.jump_tables(&blocks);
+                let has_ret = blocks.values().flat_map(|(v, _)| v.iter()).any(|i| i.mnemonic() == Mnemonic::Ret);
+                SsaForm {
+                    f: crate::ssa::build_switches(f.address, &blocks, bits, ssa_volatile(bits, self.info.format), args, &table_index),
+                    args: if bits == 64 { args.iter().filter_map(|r| crate::ssa::var_index(*r)).collect() } else { Vec::new() },
+                    returns: has_ret && writes_rax_before_ret(&blocks),
+                    switches,
+                }
+            }
+            _ => {
+                let (f, args) = self.risc_ssa(index)?;
+                plain(f, args)
+            }
+        })
     }
 
-    /// C text for an ARM-family function whose lifter exists (AArch64, Thumb-2).
-    fn arm_c(&self, index: usize, name: &str) -> Option<Vec<PseudoLine>> {
-        if self.info.arch == Arch::Thumb {
-            self.thumb_c(index, name)
-        } else {
-            self.a64_c(index, name)
+    /// C text of a function, generated from its SSA form.
+    pub(crate) fn ssa_c(&self, index: usize, name: &str) -> Option<Vec<PseudoLine>> {
+        let entry = self.analysis.as_ref()?.functions[index].address;
+        let s = self.ssa_form(index)?;
+        let lookup = |a: u64| self.name_at(a);
+        let callee = |a: u64| self.callee_shape(a);
+        let o =
+            crate::ssa::COptions { name, entry, returns: s.returns, args: s.args, names: &lookup, callee: &callee, switches: s.switches };
+        Some(s.f.to_c(&o))
+    }
+
+    /// How many arguments the function at `va` takes in registers, and whether it returns a value, as far as its code
+    /// tells: the registers it reads before it writes them, and those it hands on unchanged to functions that do (a few
+    /// calls deep).
+    fn callee_shape(&self, va: u64) -> Option<(usize, bool)> {
+        fn walk(b: &Binary, va: u64, depth: u8) -> Option<(usize, bool)> {
+            let a = b.analysis.as_ref()?;
+            let index = *a.by_start.get(&va)?;
+            // The stub of an imported function says nothing about it.
+            if a.functions[index].thunk_slot.is_some() {
+                return None;
+            }
+            let known = b.arg_reads.lock().ok()?.get(&va).cloned();
+            let reads = match known {
+                Some(r) => r,
+                None => {
+                    let r = std::sync::Arc::new(b.ssa_form(index).map(|s| s.f.argument_reads(&s.args)));
+                    b.arg_reads.lock().ok()?.insert(va, r.clone());
+                    r
+                }
+            };
+            let reads = (*reads).as_ref()?;
+            let (mut n, mut returns) = (reads.direct, reads.returns);
+            if depth > 0 {
+                let below = |callee: u64| match b.name_at(callee).as_deref().and_then(crate::protos::lookup) {
+                    Some(p) => Some((p.params.iter().filter(|q| **q != "...").count(), p.ret != "void")),
+                    None => walk(b, callee, depth - 1),
+                };
+                for (callee, slots) in &reads.passed {
+                    let taken = below(*callee).map_or(0, |c| c.0);
+                    n = n.max(slots.iter().filter(|k| **k < taken).map(|k| k + 1).max().unwrap_or(0));
+                }
+                returns = returns || reads.returned.iter().any(|c| below(*c).is_some_and(|c| c.1));
+            }
+            Some((n, returns))
         }
-    }
-
-    /// C text for an AArch64 function, generated from its SSA form.
-    fn a64_c(&self, index: usize, name: &str) -> Option<Vec<PseudoLine>> {
-        let f = &self.analysis.as_ref()?.functions[index];
-        let blocks = self.a64_blocks(index)?;
-        let s = crate::ssa::a64::build(f.address, &blocks);
-        let lookup = |a: u64| self.name_at(a);
-        let o = crate::ssa::COptions {
-            name,
-            entry: f.address,
-            returns: crate::ssa::a64::returns_value(&blocks),
-            args: crate::ssa::a64::ARGS.to_vec(),
-            names: &lookup,
-            switches: Default::default(),
-        };
-        Some(s.to_c(&o))
+        walk(self, va, 3)
     }
 
     /// C-like pseudocode for the function containing `va` (x86 / x86-64).
@@ -560,43 +700,22 @@ impl Binary {
             let s = crate::ssa::a64::build(f.address, &blocks);
             return Some(ssa_page(f.address, name, &s));
         }
-        if self.info.arch == Arch::Thumb {
-            let Some(blocks) = self.thumb_blocks(index) else {
-                return Some(Pseudocode {
-                    address: f.address,
-                    name,
-                    lines: Vec::new(),
-                    note: Some("This function is ARM code or big-endian; SSA form is available for Thumb-2 only.".into()),
-                });
-            };
-            let s = crate::ssa::thumb::build(f.address, &blocks);
-            return Some(ssa_page(f.address, name, &s));
+        if matches!(self.info.arch, Arch::Arm | Arch::Thumb | Arch::RiscV | Arch::Mips | Arch::PowerPc) {
+            return Some(match self.risc_ssa(index) {
+                Some((s, _)) => ssa_page(f.address, name, &s),
+                None => Pseudocode { address: f.address, name, lines: Vec::new(), note: Some(self.no_form().into()) },
+            });
         }
         if !matches!(self.info.arch, Arch::X86 | Arch::X86_64) {
             return Some(Pseudocode {
                 address: f.address,
                 name,
                 lines: Vec::new(),
-                note: Some("SSA form is available for x86, x86-64, AArch64 and Thumb-2 code.".into()),
+                note: Some("SSA form is available for x86, x86-64, ARM, AArch64, RISC-V, MIPS and PowerPC code.".into()),
             });
         }
         let bits = if self.info.arch == Arch::X86 { 32 } else { 64 };
-        let mut blocks: BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)> = BTreeMap::new();
-        for b in &f.blocks {
-            let bytes = self.bytes_at(b.start)?;
-            let len = ((b.end - b.start) as usize).min(bytes.len());
-            let code = crate::disasm::decodable(&bytes[..len]);
-            let mut d = Decoder::with_ip(bits, code.as_slice(), b.start, DecoderOptions::NONE);
-            let mut v = Vec::new();
-            while d.can_decode() {
-                let i = d.decode();
-                if i.is_invalid() {
-                    break;
-                }
-                v.push(i);
-            }
-            blocks.insert(b.start, (v, b.succs.clone()));
-        }
+        let blocks = self.x86_blocks(f, bits)?;
         use Register as R;
         let volatile: &[Register] = match (bits, self.info.format) {
             (32, _) => &[R::EAX, R::ECX, R::EDX],
@@ -616,66 +735,17 @@ impl Binary {
         let f = &a.functions[index];
         let name = self.function_name(f);
         let proto = self.user_proto(f.address);
-        if self.info.arch == Arch::Arm64 {
-            let mut lines = self.a64_c(index, &name)?;
-            let proto = proto.filter(|p| p.fits(Self::signature_params(&lines)));
-            self.apply_user_view(&mut lines, f.address, proto.as_ref());
-            return Some(Pseudocode { address: f.address, name, lines, note: None });
-        }
-        if self.info.arch == Arch::Thumb {
-            return Some(match self.thumb_c(index, &name) {
-                Some(mut lines) => {
-                    let proto = proto.filter(|p| p.fits(Self::signature_params(&lines)));
-                    self.apply_user_view(&mut lines, f.address, proto.as_ref());
-                    Pseudocode { address: f.address, name, lines, note: None }
-                }
-                None => Pseudocode {
-                    address: f.address,
-                    name,
-                    lines: Vec::new(),
-                    note: Some("This function is ARM code or big-endian; pseudocode is available for Thumb-2 only.".into()),
-                },
-            });
-        }
-        if !matches!(self.info.arch, Arch::X86 | Arch::X86_64) {
+        if matches!(self.info.arch, Arch::Unknown) {
             return Some(Pseudocode {
                 address: f.address,
                 name,
                 lines: Vec::new(),
-                note: Some(format!("Pseudocode for {} is on the roadmap; use the listing or graph view.", self.info.arch.label())),
+                note: Some(format!("There is no pseudocode for {}; use the listing or graph view.", self.info.arch.label())),
             });
         }
-        let bits = if self.info.arch == Arch::X86 { 32 } else { 64 };
-        let mut blocks: BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)> = BTreeMap::new();
-        for b in &f.blocks {
-            let bytes = self.bytes_at(b.start)?;
-            let len = ((b.end - b.start) as usize).min(bytes.len());
-            let code = crate::disasm::decodable(&bytes[..len]);
-            let mut d = Decoder::with_ip(bits, code.as_slice(), b.start, DecoderOptions::NONE);
-            let mut v = Vec::new();
-            while d.can_decode() {
-                let i = d.decode();
-                if i.is_invalid() {
-                    break;
-                }
-                v.push(i);
-            }
-            blocks.insert(b.start, (v, b.succs.clone()));
-        }
-        let args = ssa_args(bits, self.info.format);
-        let (switches, index) = self.jump_tables(&blocks, bits);
-        let s = crate::ssa::build_switches(f.address, &blocks, bits, ssa_volatile(bits, self.info.format), args, &index);
-        let lookup = |a: u64| self.name_at(a);
-        let returns = blocks.values().flat_map(|(v, _)| v.iter()).any(|i| i.mnemonic() == Mnemonic::Ret) && writes_rax_before_ret(&blocks);
-        let o = crate::ssa::COptions {
-            name: &name,
-            entry: f.address,
-            returns,
-            args: if bits == 64 { args.iter().filter_map(|r| crate::ssa::var_index(*r)).collect() } else { Vec::new() },
-            names: &lookup,
-            switches,
+        let Some(mut lines) = self.ssa_c(index, &name) else {
+            return Some(Pseudocode { address: f.address, name, lines: Vec::new(), note: Some(self.no_form().into()) });
         };
-        let mut lines = s.to_c(&o);
         let proto = proto.filter(|p| p.fits(Self::signature_params(&lines)));
         self.apply_user_view(&mut lines, f.address, proto.as_ref());
         Some(Pseudocode { address: f.address, name, lines, note: None })
@@ -683,18 +753,15 @@ impl Binary {
 
     /// The jump tables of a function: for every block that ends in an indirect jump through a recovered
     /// table, the targets in table order and the register that indexes the table.
-    fn jump_tables(
-        &self,
-        blocks: &BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)>,
-        bits: u32,
-    ) -> (HashMap<u64, Vec<u64>>, HashMap<u64, Register>) {
+    fn jump_tables(&self, blocks: &BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)>) -> (HashMap<u64, Vec<u64>>, HashMap<u64, Register>) {
         let (mut targets, mut index) = (HashMap::new(), HashMap::new());
-        for (start, (insns, _)) in blocks {
+        let Some(a) = &self.analysis else { return (targets, index) };
+        for (insns, _) in blocks.values() {
             let Some(jmp) = insns.last().filter(|i| i.mnemonic() == Mnemonic::Jmp && i.flow_control() == FlowControl::IndirectBranch)
             else {
                 continue;
             };
-            let Some(sw) = crate::switch::recover(&crate::Source(self), bits, *start, jmp.ip(), jmp.len() as u64) else { continue };
+            let Some(sw) = a.switches.get(&jmp.ip()) else { continue };
             // The scaled index of the table load is the switch variable.
             let Some(idx) = insns
                 .iter()
@@ -708,7 +775,7 @@ impl Binary {
             else {
                 continue;
             };
-            targets.insert(jmp.ip(), sw.targets);
+            targets.insert(jmp.ip(), sw.targets.clone());
             index.insert(jmp.ip(), idx);
         }
         (targets, index)
@@ -738,11 +805,13 @@ impl Binary {
                 user.entry(k).or_insert(v);
             }
         }
+        let classes = self.class_view(f_addr, lines, &mut user);
+        self.name_addresses(f_addr, lines);
         if !user.is_empty() {
             // The C·SSA printer emits `)` inside a punctuation token and `int ` as one keyword;
             // the struct pass expects each parenthesis and each type/name pair split.
             crate::pseudo_structs::split_for_types(lines);
-            let view = self.type_view();
+            let view = crate::types::TypeView { classes: Some(&classes), ..self.type_view() };
             crate::pseudo_structs::member_access(lines, &view, &user);
         }
         if let Some(p) = proto {
@@ -771,14 +840,9 @@ impl Binary {
         let f_addr = f.address;
         let name = self.function_name(f);
         // AArch64: the C text comes from the SSA form (the line lifter below is x86 only).
-        if matches!(self.info.arch, Arch::Arm64 | Arch::Thumb) {
-            let Some(mut lines) = self.arm_c(idx, &name) else {
-                return Some(Pseudocode {
-                    address: f_addr,
-                    name,
-                    lines: Vec::new(),
-                    note: Some("This function is ARM code or big-endian; pseudocode is available for Thumb-2 only.".into()),
-                });
+        if matches!(self.info.arch, Arch::Arm64 | Arch::Arm | Arch::Thumb | Arch::RiscV | Arch::Mips | Arch::PowerPc) {
+            let Some(mut lines) = self.ssa_c(idx, &name) else {
+                return Some(Pseudocode { address: f_addr, name, lines: Vec::new(), note: Some(self.no_form().into()) });
             };
             // Types set with `Y` rewrite the signature, the declarations and member access, the
             // same way as on x86. A prototype the user set supplies the parameter types too, and
@@ -818,8 +882,10 @@ impl Binary {
                     user.entry(l.tokens[0].t.clone()).or_insert_with(|| ty.clone());
                 }
             }
+            let classes = self.class_view(f_addr, &mut lines, &mut user);
+            self.name_addresses(f_addr, &mut lines);
             if !user.is_empty() {
-                let view = self.type_view();
+                let view = crate::types::TypeView { classes: Some(&classes), ..self.type_view() };
                 let types = crate::pseudo_structs::resolved_var_types(&lines, &view, &user);
                 crate::pseudo_structs::member_access(&mut lines, &view, &user);
                 // Record what this function passes to its callees, so they can adopt the types.
@@ -855,7 +921,15 @@ impl Binary {
                 lines,
                 note: Some(format!(
                     "{}, generated from the SSA form (experimental). Check it against the listing.",
-                    if self.info.arch == Arch::Thumb { "Thumb-2" } else { "AArch64" }
+                    match self.info.arch {
+                        Arch::Arm | Arch::Thumb =>
+                            if self.is_thumb_at(f_addr) {
+                                "Thumb-2"
+                            } else {
+                                "ARM"
+                            },
+                        arch => arch.label(),
+                    }
                 )),
             });
         }
@@ -870,22 +944,7 @@ impl Binary {
         let bits = if self.info.arch == Arch::X86 { 32 } else { 64 };
 
         // Decode every block once.
-        let mut blocks: BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)> = BTreeMap::new();
-        for b in &f.blocks {
-            let bytes = self.bytes_at(b.start)?;
-            let len = ((b.end - b.start) as usize).min(bytes.len());
-            let code = crate::disasm::decodable(&bytes[..len]);
-            let mut d = Decoder::with_ip(bits, code.as_slice(), b.start, DecoderOptions::NONE);
-            let mut v = Vec::new();
-            while d.can_decode() {
-                let i = d.decode();
-                if i.is_invalid() {
-                    break;
-                }
-                v.push(i);
-            }
-            blocks.insert(b.start, (v, b.succs.clone()));
-        }
+        let blocks = self.x86_blocks(f, bits)?;
         let all: Vec<&Ins> = blocks.values().flat_map(|(v, _)| v.iter()).collect();
 
         // Frame pointer: `mov rbp, rsp` in the entry block.
@@ -989,7 +1048,17 @@ impl Binary {
         }
 
         let skip = save_restore_noise(&blocks, f_addr);
-        let mut ctx = Ctx { bin: self, bits, frame_reg, frame_shift, labels, written: Vec::new(), pushes: Vec::new(), skip };
+        let mut ctx = Ctx {
+            bin: self,
+            bits,
+            frame_reg,
+            frame_shift,
+            labels,
+            written: Vec::new(),
+            pushes: Vec::new(),
+            skip,
+            cfg: std::rc::Rc::new(BlockIndex::default()),
+        };
         let ret_ty = if all.iter().any(|i| i.mnemonic() == Mnemonic::Ret) && writes_rax_before_ret(&blocks) { "__int64" } else { "void" };
 
         let mut out: Vec<PseudoLine> = Vec::new();
@@ -1007,6 +1076,7 @@ impl Binary {
         out.push(PseudoLine { address: None, indent: 0, tokens: vec![Token { t: "{".into(), k: TokenKind::Punct }] });
 
         let order: Vec<u64> = blocks.keys().copied().collect();
+        ctx.cfg = std::rc::Rc::new(BlockIndex::new(&blocks, &order));
         let mut emitted = BTreeSet::new();
         emit_range(&mut ctx, &blocks, &order, 0, order.len(), 1, &mut out, &mut emitted);
         out.push(PseudoLine { address: None, indent: 0, tokens: vec![Token { t: "}".into(), k: TokenKind::Punct }] });
@@ -1302,7 +1372,8 @@ fn emit_range(
     out: &mut Vec<PseudoLine>,
     emitted: &mut BTreeSet<u64>,
 ) {
-    let pos: HashMap<u64, usize> = order.iter().enumerate().map(|(i, a)| (*a, i)).collect();
+    let cfg = ctx.cfg.clone();
+    let pos = &cfg.pos;
     let mut i = from;
     while i < to {
         let start = order[i];
@@ -1310,12 +1381,16 @@ fn emit_range(
         let (insns, succs) = &blocks[&start];
 
         // do { } while: a later block in range jumps back here and nothing outside jumps into the body.
-        let loop_end = (i..to).rev().find(|&j| {
-            blocks[&order[j]].1.iter().any(|e| e.to == start && e.kind == crate::model::EdgeKind::True)
-                && blocks[&order[j]].0.last().is_some_and(|l| l.condition_code() != ConditionCode::None)
-        });
-        if let Some(j) = loop_end.filter(|&j| j > i && single_entry(blocks, order, &pos, i, j + 1)) {
-            if ctx.labels.contains(&start) && has_outside_jump_to(blocks, order, i, j + 1, start) {
+        let loop_end = cfg
+            .preds
+            .get(&start)
+            .into_iter()
+            .flatten()
+            .filter(|(src, kind, conditional)| *kind == crate::model::EdgeKind::True && *conditional && cfg.inside(*src, i, to))
+            .filter_map(|(src, _, _)| pos.get(src).copied())
+            .max();
+        if let Some(j) = loop_end.filter(|&j| j > i && single_entry(&cfg, order, i, j + 1)) {
+            if ctx.labels.contains(&start) && has_outside_jump_to(&cfg, i, j + 1, start) {
                 label(out, start, indent);
             }
             out.push(PseudoLine {
@@ -1334,7 +1409,7 @@ fn emit_range(
             continue;
         }
 
-        if ctx.labels.contains(&start) && (i > from || has_outside_jump_to(blocks, order, from, to, start)) {
+        if ctx.labels.contains(&start) && (i > from || has_outside_jump_to(&cfg, from, to, start)) {
             label(out, start, indent);
         }
 
@@ -1344,18 +1419,14 @@ fn emit_range(
                 && matches!(l.op_kind(0), OpKind::NearBranch16 | OpKind::NearBranch32 | OpKind::NearBranch64)
         });
         let body_end = if is_jcc { insns.len() - 1 } else { insns.len() };
-        emit_insns(ctx, &insns[..body_end], indent, out, &pos, order, i);
+        emit_insns(ctx, &insns[..body_end], indent, out, pos, order, i);
 
         if is_jcc {
             let jcc = last.unwrap();
             let target = jcc.near_branch_target();
             // if (!cond) { fallthrough blocks } when the jump skips forward over a single-entry region.
             if let Some(&tj) = pos.get(&target) {
-                if tj > i + 1
-                    && tj <= to
-                    && single_entry(blocks, order, &pos, i + 1, tj)
-                    && !region_escapes(blocks, order, i + 1, tj, target)
-                {
+                if tj > i + 1 && tj <= to && single_entry(&cfg, order, i + 1, tj) && !region_escapes(blocks, order, i + 1, tj, target) {
                     let mut l = Line::default();
                     l.kw("if").p(" (").extend(condition(ctx, insns, negate(jcc.condition_code()))).p(") {");
                     out.push(PseudoLine { address: Some(jcc.ip()), indent, tokens: l.toks });
@@ -1413,7 +1484,8 @@ fn emit_range_tail_cond(
 ) {
     if to - from > 1 {
         // Inner blocks: guard against recursing into the same loop by emitting them as straight code.
-        let pos: HashMap<u64, usize> = order.iter().enumerate().map(|(i, a)| (*a, i)).collect();
+        let cfg = ctx.cfg.clone();
+        let pos = &cfg.pos;
         for k in from..to - 1 {
             let a = order[k];
             emitted.insert(a);
@@ -1421,7 +1493,7 @@ fn emit_range_tail_cond(
                 label(out, a, indent);
             }
             let (insns, _) = &blocks[&a];
-            emit_insns_with_branches(ctx, insns, indent, out, &pos, order, k);
+            emit_insns_with_branches(ctx, insns, indent, out, pos, order, k);
         }
     }
     let a = order[to - 1];
@@ -1430,8 +1502,8 @@ fn emit_range_tail_cond(
         label(out, a, indent);
     }
     let (insns, _) = &blocks[&a];
-    let pos: HashMap<u64, usize> = order.iter().enumerate().map(|(i, a)| (*a, i)).collect();
-    emit_insns(ctx, &insns[..insns.len().saturating_sub(1)], indent, out, &pos, order, to - 1);
+    let cfg = ctx.cfg.clone();
+    emit_insns(ctx, &insns[..insns.len().saturating_sub(1)], indent, out, &cfg.pos, order, to - 1);
 }
 
 fn emit_insns_with_branches(
@@ -1473,27 +1545,9 @@ fn label(out: &mut Vec<PseudoLine>, at: u64, indent: u8) {
     });
 }
 
-fn single_entry(
-    blocks: &BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)>,
-    order: &[u64],
-    pos: &HashMap<u64, usize>,
-    from: usize,
-    to: usize,
-) -> bool {
+fn single_entry(cfg: &BlockIndex, order: &[u64], from: usize, to: usize) -> bool {
     // No block outside [from, to) jumps into (from, to).
-    let inside: BTreeSet<u64> = order[from..to].iter().copied().collect();
-    for (a, (_, succs)) in blocks {
-        let p = pos[a];
-        if p >= from && p < to {
-            continue;
-        }
-        for e in succs {
-            if inside.contains(&e.to) && e.to != order[from] {
-                return false;
-            }
-        }
-    }
-    true
+    order[from + 1..to].iter().all(|b| cfg.preds.get(b).is_none_or(|ps| ps.iter().all(|(src, _, _)| cfg.inside(*src, from, to))))
 }
 
 fn region_escapes(blocks: &BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)>, order: &[u64], from: usize, to: usize, join: u64) -> bool {
@@ -1502,15 +1556,10 @@ fn region_escapes(blocks: &BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)>, o
     order[from..to].iter().any(|a| blocks[a].1.iter().any(|e| e.to < first && e.to != join))
 }
 
-fn has_outside_jump_to(
-    blocks: &BTreeMap<u64, (Vec<Ins>, Vec<crate::model::Edge>)>,
-    order: &[u64],
-    from: usize,
-    to: usize,
-    target: u64,
-) -> bool {
-    let inside: BTreeSet<u64> = order[from..to].iter().copied().collect();
-    blocks.iter().any(|(a, (_, s))| !inside.contains(a) && s.iter().any(|e| e.to == target && e.kind != crate::model::EdgeKind::Fall))
+fn has_outside_jump_to(cfg: &BlockIndex, from: usize, to: usize, target: u64) -> bool {
+    cfg.preds
+        .get(&target)
+        .is_some_and(|ps| ps.iter().any(|(src, kind, _)| *kind != crate::model::EdgeKind::Fall && !cfg.inside(*src, from, to)))
 }
 
 fn args_expr(ctx: &Ctx<'_>) -> Expr {
@@ -1952,8 +2001,7 @@ fn dividend_is_accumulator(before: &[Ins], div: &Ins) -> bool {
 
 /// `switch (idx) { case …: goto …; }` for a jump through a recovered table.
 fn switch_lines(ctx: &Ctx<'_>, insns: &[Ins], jmp: &Ins, indent: u8) -> Option<Vec<PseudoLine>> {
-    let start = insns.first()?.ip();
-    let sw = crate::switch::recover(&crate::Source(ctx.bin), ctx.bits, start, jmp.ip(), jmp.len() as u64)?;
+    let sw = ctx.bin.analysis.as_ref()?.switches.get(&jmp.ip())?;
     // The scaled index of the table load is the switch variable.
     let idx = insns
         .iter()

@@ -18,8 +18,22 @@ pub fn load(bytes: &[u8]) -> goblin::error::Result<Loaded> {
     match Mach::parse(bytes)? {
         Mach::Binary(m) => load_single(bytes, &m),
         Mach::Fat(fat) => {
+            // The header's count is not checked against the file: a corrupt one (0xcffaedfe, four
+            // billion) made the iteration below run for minutes. Each entry takes 20 bytes after the
+            // 8-byte header, so a count that does not fit is malformed.
+            if fat.narches.saturating_mul(goblin::mach::fat::SIZEOF_FAT_ARCH)
+                > bytes.len().saturating_sub(goblin::mach::fat::SIZEOF_FAT_HEADER)
+            {
+                return Err(goblin::error::Error::Malformed(format!(
+                    "universal binary lists {} architectures, more than the file can hold",
+                    fat.narches
+                )));
+            }
             // Prefer arm64, then x86-64, then whatever comes first.
             let arches: Vec<_> = fat.iter_arches().filter_map(Result::ok).collect();
+            if arches.is_empty() {
+                return Err(goblin::error::Error::Malformed("universal binary without a readable architecture".into()));
+            }
             let pick = arches
                 .iter()
                 .position(|a| a.cputype == cpu::CPU_TYPE_ARM64)

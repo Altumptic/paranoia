@@ -248,3 +248,40 @@ test("public settings never include the key", () => {
   assert.equal(JSON.stringify(p).includes("SECRET"), false);
   assert.deepEqual(A.publicSettings({}), { endpoint: "", model: "", hasKey: false, local: true, host: "", redactStrings: false, redactIps: false });
 });
+
+test("verifyLedger checks empty, valid, tampered and malformed chains", () => {
+  const empty = A.verifyLedger("");
+  assert.equal(empty.ok, true);
+  assert.equal(empty.summary.total, 0);
+
+  const l1 = A.ledgerLine(null, { event: "request", host: "127.0.0.1:11434", local: true, task: "triage", model: "q", redactions: { strings: 3, ips: 1 } }, 100);
+  const l2 = A.ledgerLine(A.sha256Hex(l1), { event: "answer", host: "127.0.0.1:11434", task: "triage", response_chars: 42 }, 102);
+  const valid = A.verifyLedger(`${l1}\n${l2}\n`);
+  assert.equal(valid.ok, true);
+  assert.equal(valid.summary.requests, 1);
+  assert.equal(valid.summary.answers, 1);
+  assert.equal(valid.summary.local, 1);
+  assert.equal(valid.summary.redactedStrings, 3);
+  assert.equal(valid.summary.redactedIps, 1);
+  assert.equal(valid.entries[0].event, "answer");
+
+  const tampered = A.verifyLedger(`${l1.replace("triage", "explain")}\n${l2}\n`);
+  assert.equal(tampered.ok, false);
+  assert.equal(tampered.brokenAt, 2);
+
+  const deleted = A.verifyLedger(`${l2}\n`);
+  assert.equal(deleted.ok, false);
+  assert.equal(deleted.brokenAt, 1);
+
+  const malformed = A.verifyLedger("{not json}\n");
+  assert.equal(malformed.ok, false);
+  assert.equal(malformed.brokenAt, 1);
+});
+
+test("buildMessages supports triage task", () => {
+  const msgs = A.buildMessages("triage", { name: "sample.exe", arch: "x86_64", format: "pe", code: "Toolchain: Rust" });
+  assert.equal(msgs.length, 2);
+  assert.equal(msgs[0].role, "system");
+  assert.match(msgs[1].content, /Binary triage report for sample\.exe/);
+  assert.match(msgs[1].content, /Toolchain: Rust/);
+});

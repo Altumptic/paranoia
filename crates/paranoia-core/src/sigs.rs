@@ -93,7 +93,8 @@ pub fn parse_pat(text: &str) -> Result<Vec<PatSig>, String> {
             return Err(format!("line {}: expected `pattern crclen crc len :offset name`", n + 1));
         }
         let p = f[0];
-        if !p.len().is_multiple_of(2) || p.len() > 64 {
+        // Hex digits and `..` only: the pattern is cut into two-byte pieces below.
+        if !p.is_ascii() || !p.len().is_multiple_of(2) || p.len() > 64 {
             return Err(format!("line {}: bad pattern", n + 1));
         }
         let mut pattern = Vec::with_capacity(32);
@@ -470,6 +471,14 @@ mod tests {
         // Reference value from the FLAIR documentation's algorithm.
         assert_eq!(crc16(&[]), 0x0000);
         assert_eq!(crc16(b"123456789"), 0x6e90);
+    }
+
+    /// A pattern with a multi-byte character used to panic on a slice inside the character
+    /// (found by `fuzz/`, the `sidecar` target). A `.pat` file is often found next to a sample.
+    #[test]
+    fn rejects_non_ascii_patterns() {
+        assert!(parse_pat("4\u{e9}C3 00 0000 0002 :0000 f\n").is_err());
+        assert!(parse_pat("\u{e9}\u{e9} 00 0000 0002 :0000 f\n").is_err());
     }
 
     #[test]

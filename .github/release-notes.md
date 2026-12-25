@@ -35,9 +35,9 @@ The checksums are signed and every file has a build provenance attestation, whic
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing
 cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/Altumptic/paranoia/\.github/workflows/ci\.yml@refs/tags/v' \
+  --certificate-identity-regexp '^https://github\.com/Altumptic/Terrako/\.github/workflows/ci\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify paranoia-cli-{{tag}}-linux-x64.tar.gz --repo Altumptic/paranoia
+gh attestation verify paranoia-cli-{{tag}}-linux-x64.tar.gz --repo Altumptic/Terrako
 ```
 
 More in [VERIFY.md](https://github.com/Altumptic/Terrako/blob/{{tag}}/docs/VERIFY.md).

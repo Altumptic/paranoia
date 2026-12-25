@@ -11,6 +11,18 @@ use crate::model::{Token, TokenKind};
 use crate::pseudo::PseudoLine;
 use crate::pseudo_opt::{assignment, call_at, family, has_kw, is_label};
 
+/// `text(toks) == want`, without building the text.
+fn text_is(toks: &[Token], want: &str) -> bool {
+    let mut rest = want;
+    for t in toks {
+        match rest.strip_prefix(t.t.as_str()) {
+            Some(r) => rest = r,
+            None => return false,
+        }
+    }
+    rest.is_empty()
+}
+
 fn text(toks: &[Token]) -> String {
     toks.iter().map(|t| t.t.as_str()).collect()
 }
@@ -147,6 +159,20 @@ pub(crate) fn recover_goto_loops(lines: &mut Vec<PseudoLine>) {
         let g = l.tokens.iter().position(|t| t.k == TokenKind::Keyword && t.t == "goto")?;
         l.tokens[g + 1..].iter().find(|t| t.k == TokenKind::Symbol).map(|t| t.t.clone())
     };
+    // The last plain `goto X;` line for each X, rebuilt after each rewrite: a label with none after
+    // it has no back edge, and the scan below need not go past it.
+    let last_gotos = |lines: &[PseudoLine]| -> HashMap<String, usize> {
+        let mut m = HashMap::new();
+        for (j, l) in lines.iter().enumerate() {
+            if l.tokens.first().is_some_and(|t| t.k == TokenKind::Keyword && t.t == "goto") {
+                if let Some(t) = goto_target(l) {
+                    m.insert(t, j);
+                }
+            }
+        }
+        m
+    };
+    let mut last_goto = last_gotos(lines);
     let mut h = 0;
     while h + 2 < lines.len() {
         if !is_label(&lines[h]) {
@@ -154,14 +180,21 @@ pub(crate) fn recover_goto_loops(lines: &mut Vec<PseudoLine>) {
             continue;
         }
         let head = lines[h].tokens[0].t.clone();
+        let Some(&last) = last_goto.get(&head).filter(|&&j| j > h) else {
+            h += 1;
+            continue;
+        };
         let d = lines[h].indent + 1;
-        // The back edge: the last `goto head;` at depth d inside the same block.
+        // The back edge: the last `goto head;` at depth d inside the same block. Compared without
+        // building each line's text: this runs for every label over the rest of the block, which
+        // made large functions quadratic in allocations.
+        let want = format!("goto {head};");
         let mut back = None;
-        for (j, l) in lines.iter().enumerate().skip(h + 1) {
+        for (j, l) in lines.iter().enumerate().take(last + 1).skip(h + 1) {
             if l.indent < d - 1 || (l.indent == d - 1 && !is_label(l)) {
                 break;
             }
-            if l.indent == d && text(&l.tokens) == format!("goto {head};") {
+            if l.indent == d && text_is(&l.tokens, &want) {
                 back = Some(j);
             }
         }
@@ -239,6 +272,7 @@ pub(crate) fn recover_goto_loops(lines: &mut Vec<PseudoLine>) {
             lines[h] = header;
         }
         to_for(lines, h);
+        last_goto = last_gotos(lines);
         h += 1;
     }
 }

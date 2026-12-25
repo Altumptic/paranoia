@@ -6,11 +6,11 @@ Re-check before use: every item below on the day. State changes quickly (release
 
 ## 1. What must be true first (blockers)
 
-- [ ] A release exists that you want people to download, with notes (generated from [.github/release-notes.md](../../.github/release-notes.md)) and marked as latest. As of the audit behind this kit the latest stable was 0.9.0 and 0.10.0-rc.1 was a pre-release (TODO-VERIFY with `gh release list`). Cut the release first so "latest" is the current build.
+- [ ] A release exists that you want people to download, with notes (generated from [.github/release-notes.md](../../.github/release-notes.md)) and marked as latest. On 2026-12-23 the latest is 0.11.0, which must not be announced: its update check fails, it asks Google for a spelling dictionary at start, and the verification commands in its notes name the old repository. The next release fixes all three.
 - [ ] Installers verified, not only built: `sha256sum -c SHA256SUMS --ignore-missing`, `cosign verify-blob`, and `gh attestation verify` run by a human on at least one file per platform ([../VERIFY.md](../VERIFY.md)). The audit ran the checksum step only.
 - [ ] The Linux and macOS packages started by hand once by someone, ideally one person per platform, since CI only starts them ([../../README.md](../../README.md) Limits).
 - [ ] README and the project site are honest and match the release: the stale "no tagged release" sentence, the hard-coded v0.9.0 CLI example, the x86/x64-only pseudocode sentence, the unsourced speed sentence, the "browser build" wording and the two-versus-three network paths are corrected. These are in files outside this folder and belong to other work.
-- [ ] The release you announce contains C·SSA as the default x86 view (merged to main in #64). README, STANDARDS and ROADMAP say so; `docs/VERIFICATION.md` still labels the line-based row "C (default)" (to be fixed in the file that owns it).
+- [ ] The release you announce contains C·SSA as the default x86 view (merged to main in #64). README, STANDARDS, ROADMAP and VERIFICATION say so.
 - [ ] Advisory exceptions are current: every exception in [../PSB.md](../PSB.md) has a future expiry date and still describes reality (PSB-EX-1 Windows signing, PSB-EX-5 macOS), and Dependabot and security advisories are triaged.
 - [ ] The altumptic.com comparison page follows the same measured-claims rule before it is linked (not checked here; it is outside this repository).
 - [ ] A security contact that works: the notes in [../../SECURITY.md](../../SECURITY.md) say a mailbox does not receive mail yet. Confirm what the preferred first channel is before announcing to a security audience.
@@ -41,11 +41,12 @@ Re-check before use: every item below on the day. State changes quickly (release
 2. Technical write-up on a page the owner controls: [announcements/blog-post.md](announcements/blog-post.md).
 3. Release announcement on the GitHub release page itself: [announcements/release-announcement.md](announcements/release-announcement.md).
 4. Mastodon and LinkedIn: [announcements/mastodon.md](announcements/mastodon.md), [announcements/linkedin.md](announcements/linkedin.md).
-5. Show HN on a weekday when the owner can answer for several hours: [announcements/show-hn.md](announcements/show-hn.md).
-6. r/ReverseEngineering only after reading its rules: [announcements/reddit-reverseengineering.md](announcements/reddit-reverseengineering.md).
-7. X thread: [announcements/x-thread.md](announcements/x-thread.md).
-8. Newsletters, podcasts and conferences: [outreach.md](outreach.md), after the first reactions show what people ask.
-9. Start collecting the numbers in [metrics.md](metrics.md) on day one, and apply its decision rules.
+5. Product Hunt, on a different day from Show HN: [announcements/product-hunt.md](announcements/product-hunt.md).
+6. Show HN on a weekday when the owner can answer for several hours: [announcements/show-hn.md](announcements/show-hn.md).
+7. r/ReverseEngineering only after reading its rules: [announcements/reddit-reverseengineering.md](announcements/reddit-reverseengineering.md).
+8. X thread: [announcements/x-thread.md](announcements/x-thread.md).
+9. Newsletters, podcasts and conferences: [outreach.md](outreach.md), after the first reactions show what people ask.
+10. Start collecting the numbers in [metrics.md](metrics.md) on day one, and apply its decision rules.
 
 Do not post the same text everywhere on the same day without being able to answer it. Do not reply to criticism with claims that are not in the repository; fix the repository and say so.
 

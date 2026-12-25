@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: Altumptic.Paranoia
+PackageVersion: @VERSION@
+PackageLocale: en-US
+Publisher: Altumptic
+PublisherUrl: https://altumptic.com
+PublisherSupportUrl: https://github.com/Altumptic/Terrako/issues
+PackageName: Terrako
+PackageUrl: https://github.com/Altumptic/Terrako
+License: Apache-2.0
+LicenseUrl: https://github.com/Altumptic/Terrako/blob/@TAG@/LICENSE
+ShortDescription: Local-first reverse-engineering platform for PE, ELF, Mach-O and firmware
+Moniker: paranoia
+Tags:
+  - reverse-engineering
+  - disassembler
+  - decompiler
+  - debugger
+  - security
+  - elf
+  - pe
+  - macho
+ReleaseNotesUrl: https://github.com/Altumptic/Terrako/releases/tag/@TAG@
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

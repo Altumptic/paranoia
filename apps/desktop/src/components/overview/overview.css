@@ -193,6 +193,62 @@
   color: var(--text);
 }
 
+/* triage: build, imports, where to look first */
+.ab-attn {
+  color: var(--warn);
+}
+.ab-reasons {
+  margin: var(--sp-2) 0 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.ab-caps,
+.ab-top {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ab-caps li {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--sp-4);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-md);
+}
+.ab-cap-name small {
+  display: block;
+  font-size: var(--fs-xs);
+}
+.ab-cap-apis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: var(--fs-sm);
+}
+.ab-top li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: 5px 0;
+  font-size: var(--fs-sm);
+}
+.ab-top li > :first-child {
+  min-width: 0;
+  text-align: left;
+}
+.ab-top li > :last-child {
+  flex: none;
+}
+@container ab (max-width: 640px) {
+  .ab-caps li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
+
 /* sections */
 .ab-secs {
   margin-bottom: var(--sp-5);

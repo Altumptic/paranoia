@@ -211,6 +211,48 @@ impl Binary {
         v
     }
 
+    /// What every function calls: `callees` for all functions at once, keyed by the function's start.
+    /// The call sites are sorted once and looked up by block; calling `callees` per function would scan
+    /// every reference in the file each time.
+    pub fn callees_by_function(&self) -> std::collections::HashMap<u64, Vec<Callee>> {
+        let Some(a) = &self.analysis else { return std::collections::HashMap::new() };
+        let mut calls: Vec<(u64, u64)> = a
+            .xrefs
+            .iter()
+            .flat_map(|(target, refs)| refs.iter().filter(|r| r.kind == XrefKind::Call).map(move |r| (r.from, *target)))
+            .collect();
+        calls.sort_unstable();
+        let mut names: std::collections::HashMap<u64, String> = std::collections::HashMap::new();
+        let mut out = std::collections::HashMap::with_capacity(a.functions.len());
+        for f in &a.functions {
+            // A block can belong to several functions, and blocks of one function can overlap: each call
+            // site counts once per function.
+            let mut sites: Vec<usize> = Vec::new();
+            for b in &f.blocks {
+                let start = calls.partition_point(|(from, _)| *from < b.start);
+                sites.extend((start..calls.len()).take_while(|i| calls[*i].0 < b.end));
+            }
+            sites.sort_unstable();
+            sites.dedup();
+            let mut counts: std::collections::BTreeMap<u64, usize> = std::collections::BTreeMap::new();
+            for i in sites {
+                *counts.entry(calls[i].1).or_default() += 1;
+            }
+            let mut v: Vec<Callee> = counts
+                .into_iter()
+                .map(|(t, count)| Callee {
+                    address: t,
+                    name: names.entry(t).or_insert_with(|| self.name_at(t).unwrap_or_else(|| format!("sub_{t:X}"))).clone(),
+                    count,
+                    is_import: self.import_slots.contains_key(&t),
+                })
+                .collect();
+            v.sort_by(|a, b| b.count.cmp(&a.count).then(a.address.cmp(&b.address)));
+            out.insert(f.address, v);
+        }
+        out
+    }
+
     /// Every direct call in the binary as (calling function's start, call target), sorted and
     /// without duplicates. Targets are function starts or import slots. One pass over the
     /// references, so it is cheap even with tens of thousands of functions.

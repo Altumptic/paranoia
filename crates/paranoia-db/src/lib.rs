@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod knowledge;
+mod sync;
 
 use std::path::Path;
 
@@ -14,6 +15,7 @@ use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 use serde_json::Value;
 
 pub use knowledge::{Knowledge, KnowledgeStats, LearnStats, SourceInfo};
+pub use sync::{SyncExportStats, SyncImportStats, SyncManifest, GIT_SYNC_FORMAT};
 
 const ANNOTATIONS: TableDefinition<'_, &str, &str> = TableDefinition::new("annotations");
 const RECENT: TableDefinition<'_, &str, &str> = TableDefinition::new("recent");

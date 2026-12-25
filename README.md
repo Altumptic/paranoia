@@ -7,7 +7,7 @@
 
 Offline reverse engineering of PE, ELF and Mach-O programs and firmware images, for malware analysts, incident responders and security engineers who cannot upload their samples to a cloud service.
 
-An [Altumptic](https://altumptic.com/products/terrako) project · [analysis documentation](https://altumptic.com/docs/terrako-analysis) · [how it compares with Ghidra, IDA and Binary Ninja](https://altumptic.com/research/paranoia-ghidra-ida-binary-ninja-radare2-compared) · [Strata, the security standard](https://altumptic.com/standards)
+An [Altumptic](https://altumptic.com/products/terrako) project · [analysis documentation](https://altumptic.com/docs/terrako-analysis) · [посібник українською](docs/GUIDE.uk.md) · [how it compares with Ghidra, IDA and Binary Ninja](https://altumptic.com/research/paranoia-ghidra-ida-binary-ninja-radare2-compared) · [Strata, the security standard](https://altumptic.com/standards)
 
 [![CI](https://github.com/Altumptic/Terrako/actions/workflows/ci.yml/badge.svg)](https://github.com/Altumptic/Terrako/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Altumptic/Terrako?label=release)](https://github.com/Altumptic/Terrako/releases/latest)
@@ -20,37 +20,40 @@ An [Altumptic](https://altumptic.com/products/terrako) project · [analysis docu
 
 Terrako (formerly Paranoia) does disassembly, control-flow graphs, decompilation, debugging and scripting, with keys and scripting names that IDA users will recognise. It remembers the functions you name and recognises them in the next file you open, and it compares two versions of a program function by function. It runs entirely on your machine: no account, no telemetry, no background network traffic. The engine is written in Rust and the same engine is used by the desktop app, the command-line tool, an MCP server for AI agents and a WebAssembly build (`crates/paranoia-wasm`, not released as a separate product).
 
-**The name.** From the Latin *terra*, earth, and terracotta. Said with the stress on the second syllable (te-RRA-ko). The mark is a sun rising over layers of earth: the arcs are strata, the circle is the dawn, and a horizon line sits under it. The command-line tool, the release file names and the configuration folders still carry the old name for now; see [docs/RENAME.md](docs/RENAME.md). The rename was announced on 21 December 2026 in [note ALT-164](https://altumptic.com/research/phobia-wallet-lemonsees-paranoia-renamed-noro-glinko-terrako). Releases built before that date are verified with `--repo Altumptic/paranoia` ([how](#check-a-download)).
+**The name.** From the Latin *terra*, earth, and terracotta. Said with the stress on the second syllable (te-RRA-ko). The mark is a sun rising over layers of earth: the arcs are strata, the circle is the dawn, and a horizon line sits under it. The command-line tool, the release file names and the configuration folders still carry the old name for now; see [docs/RENAME.md](docs/RENAME.md). The rename was announced on 21 December 2026 in [note ALT-164](https://altumptic.com/research/phobia-wallet-lemonsees-paranoia-renamed-noro-glinko-terrako). Releases built before that date (v0.10.0 and earlier) are verified with `--repo Altumptic/paranoia` ([how](#check-a-download)).
 
 **Get started:** download the file for your system from [Releases](https://github.com/Altumptic/Terrako/releases/latest), check it against `SHA256SUMS` ([how](#check-a-download)), then run it. Platform notes are in [Install](#install).
 
 ## Who it is for
 
 - Analysts who work on samples they cannot upload: everything runs and is stored locally, and the only network paths are ones you start yourself ([Privacy](#privacy-and-security)).
-- People who read decompiled code and want to know how far to trust it: pseudocode is executed and compared with the processor (x86-64) or QEMU (AArch64, Thumb-2), and the results, failures included, are in [docs/VERIFICATION.md](docs/VERIFICATION.md).
+- People who read decompiled code and want to know how far to trust it: pseudocode is executed and compared with the processor (x86-64) or QEMU (the other architectures), and the results, failures included, are in [docs/VERIFICATION.md](docs/VERIFICATION.md).
 - People who meet the same code again: names, comments and struct types you set are kept per function and carried over to the next sample or version ([docs/FUNCTION-MEMORY.md](docs/FUNCTION-MEMORY.md)).
 
 <p align="center">
-  <img src="docs/screenshots/pseudocode-dark.png" alt="The Як на C tab (pseudocode) with the function list on the left and the plain-language explanation on the right" width="49%" />
-  <img src="docs/screenshots/graph-dark.png" alt="The Схема tab: control-flow graph of a function" width="49%" />
+  <img src="docs/screenshots/pseudocode-dark.png" alt="The As C tab: pseudocode of a function, with the function list on the left and a plain-language explanation on the right" width="49%" />
+  <img src="docs/screenshots/graph-dark.png" alt="The Graph tab: control-flow graph of a function" width="49%" />
 </p>
 <p align="center">
-  <img src="docs/screenshots/listing-light.png" alt="The Код tab (listing) in the light theme" width="49%" />
-  <img src="docs/screenshots/overview-dark.png" alt="The Про файл tab: what the file is, protections, entropy and main sections" width="49%" />
+  <img src="docs/screenshots/walkthrough-3-side-by-side.png" alt="Two versions of gzip compared: four functions changed, and the new lines of one of them are marked in green" width="49%" />
+  <img src="docs/screenshots/overview-dark.png" alt="The About the file tab: what the file is, protections, entropy and main sections" width="49%" />
 </p>
 <p align="center">
-  <img src="docs/screenshots/welcome-light.png" alt="Welcome screen in the light theme" width="49%" />
-  <img src="docs/screenshots/settings-menu-dark.png" alt="The settings menu in the header, which holds every command" width="49%" />
+  <img src="docs/screenshots/listing-light.png" alt="The Code tab (listing) in the light theme" width="49%" />
+  <img src="docs/screenshots/overview-uk-light.png" alt="The same About the file tab with the interface in Ukrainian" width="49%" />
 </p>
-<p align="center"><sub>Screenshots of the current build, taken by <code>scripts/screenshots.cjs</code> (gzip as the sample). The interface is in Ukrainian by default; English is one choice away (Мова / Language in the preferences). Tabs: Про файл (About the file), Код (code), Схема (graph), Як на C (pseudocode), Байти (bytes). The old menu bar is gone: every command is in the settings menu at the right end of the header, and the menu paths in these documents (for example Help → Check for updates) name its groups.</sub></p>
+<p align="center"><sub>The packaged app on Linux with the <code>gzip</code> of Ubuntu 24.04, taken by <a href="scripts/screenshots.mjs"><code>scripts/screenshots.mjs</code></a>. The interface is Ukrainian on a Ukrainian system and English elsewhere; <b>Мова / Language</b> in the settings menu, at the right end of the header, changes it. Every command is in that menu, and the menu paths in these documents (for example Help → Check for updates) name its groups.</sub></p>
+
+**See it at work:** [what did a security update change?](docs/WALKTHROUGH.md) takes a real Ubuntu fix for `gzip` and finds it in the program without the source, step by step, with the files and hashes to repeat it.
 
 ## Features
 
 - **Formats:** PE/PE32+ (forwarders, TLS callbacks, `.pdata`, .NET detection), ELF (PIE, PLT/GOT, symbol versions), Mach-O (universal binaries, bind opcodes, chained fixups, export trie). Firmware and raw images: flat `.bin`, Intel HEX and S-record, with a Cortex-M vector table reader ([docs/FIRMWARE.md](docs/FIRMWARE.md)).
 - **Architectures:** x86, x86-64, AArch64, ARM32/Thumb-2, RISC-V, MIPS, PowerPC.
 - **Analysis:** functions from entry points, exports, symbols and unwind tables (so stripped ELF and Mach-O files keep their functions), Go's function table (stripped Go programs keep their functions and names), switch tables, cross references, auto names in the IDA style.
+- **C++ classes:** names, bases and virtual tables from MSVC RTTI, also in stripped PE files; virtual functions are found and named after their class (a list in the app, `paranoia classes`, [docs/CPP.md](docs/CPP.md)). Itanium (GCC, Clang) classes too, also in stripped position-independent files. The pseudocode shows members and virtual calls of the classes it knows.
 - **Function memory:** compare two binaries (what changed, was added or removed, both versions side by side) and keep a local database of the functions you named, so their names and comments carry over to new versions and related samples — together with the struct types their variables need. Nothing leaves your machine. See [docs/FUNCTION-MEMORY.md](docs/FUNCTION-MEMORY.md).
-- **Decompiler:** x86 and x64, where C·SSA (built from the SSA form) is the default view and the older line-based C view is one click away. Both have typed variables, API constants, loops and `switch`, struct member access (`Y` on a variable), prototypes you set (`Y` on the function: return type, convention, parameter types and names) and types that follow calls. AArch64 and Thumb-2 are experimental: AArch64 applies your variable types and renames, and types follow calls; Thumb-2 pseudocode comes from the same engine and is experimental too.
+- **Decompiler:** x86 and x64, where C·SSA (built from the SSA form) is the default view and the older line-based C view is one click away. Both have typed variables, API constants, loops and `switch`, struct member access (`Y` on a variable), prototypes you set (`Y` on the function: return type, convention, parameter types and names) and types that follow calls. AArch64, ARM32, Thumb-2, RISC-V, MIPS and PowerPC use the same SSA form and C writer and are experimental (see [Limits](#limits)).
 - **Measured:** a reproducible benchmark compares the decompiler, symbol recovery and call-name agreement with Ghidra on real binaries, includes the failures and commits the raw results ([docs/BENCHMARK.md](docs/BENCHMARK.md)).
 - **Case studies:** three real walk-throughs — a stripped Go binary, an MSVC `/MT` binary and a version diff — with commands and hashes ([docs/CASE-STUDIES.md](docs/CASE-STUDIES.md)).
 - **Editing:** rename, comments, bookmarks, define code/data/strings, create functions, local C types, undo and redo. Everything is saved per file hash.
@@ -62,9 +65,9 @@ Terrako (formerly Paranoia) does disassembly, control-flow graphs, decompilation
 
 ## Limits
 
-- Pseudocode exists for x86/x64, and as experimental output for AArch64 and Thumb-2. RISC-V, MIPS, PowerPC and 32-bit ARM have disassembly and graphs only. Do not trust x86 pseudocode without the listing: C·SSA is the default x86 view. Compared with the processor on 3 000 random integer leaf functions, C·SSA agrees on 99.6 % and the older line-based view, one click away, on 19 %. The comparison does not generate calls, stack variables or jump tables, nor `rol`, `adc`, string instructions and 8-bit shifts, which C·SSA still writes as `__asm`, and real binaries use all of these, so these shares do not describe compiled programs and the listing stays the reference. The comparison does not yet pass on every function and CI does not run it ([docs/VERIFICATION.md](docs/VERIFICATION.md#x86-64)).
-- AArch64 and Thumb-2 pseudocode is executed against QEMU and agrees on 60 000 and 40 000 random functions of the supported instructions ([docs/VERIFICATION.md](docs/VERIFICATION.md#aarch64)). Neither has been compared with real firmware, Thumb `it` blocks stay as text, and AArch64 has been measured on Go binaries only and tested on system programs on CI's ARM runners.
-- MIPS has only been tested on known instruction encodings, not on a full binary.
+- Do not trust pseudocode without the listing. It has been compared with running code on random functions only: C·SSA agrees with the processor on all of 20 000 hand-made integer functions, and of 810 000 functions compiled by gcc for nine targets (x86-64, AArch64, ARM, Thumb-2, RISC-V 64, MIPS in both byte orders, PowerPC 32 and 64 little-endian) none differ and 12 376 (1.5 %) could not be compared, because they use instructions still written as `__asm`. These functions have few parameters, and no floating point, calls between them, or classes; real programs have all of these. The older line-based x86 view, one click away, agrees on 18 % of the hand-made functions. CI repeats the comparisons on every push ([docs/VERIFICATION.md](docs/VERIFICATION.md)).
+- Outside x86, pseudocode is experimental: floating-point and vector instructions stay as text, jump tables are recovered on x86 only, 64-bit values on 32-bit processors are shown as two halves, and calls to imported functions on MIPS and RISC-V often have no name. RISC-V 32, PowerPC 64 big-endian and MIPS 64 use the same code but have not been compared. None has been compared with real firmware.
+- C++ classes: methods without symbols are named by their slot, members by their offset; there are no classes in stripped files other than PE and position-independent x86-64 and AArch64 ELF ([docs/CPP.md](docs/CPP.md)).
 - On a 32-bit PE, functions that nothing calls are found by a scan for prologues and relocation targets, not from an unwind table, so that list is a heuristic. Against the functions Microsoft's public symbols name it finds 99.3 % on four system DLLs and 81.7 % on a fifth (`ole32`, whose misses are a table of a thousand tiny stubs), and it agrees with Ghidra's list at about 98 % in both directions. Public symbols do not name static functions, so extra functions are not counted as errors ([docs/BENCHMARK.md](docs/BENCHMARK.md)).
 - The debugger runs local programs only: Windows (x64, 32-bit), Linux x86-64 and Linux ARM64 (the last one is new). There is no local macOS or ARM32 debugger. The GDB remote client is tested in CI against a fake server and was run by hand against a real `gdbserver` (x86-64) and QEMU (Cortex-M); other servers are untested.
 - The desktop app is built for Windows (x64), Linux (x64 and ARM64) and macOS (arm64 and x64). The Linux and macOS packages first shipped in 0.9.0. CI starts each of them for real (Windows, Linux x64 and ARM64 under a virtual display, macOS Apple silicon): the app opens a file and a script checks the window, the packaged engine and the version. No one has used them by hand beyond that, so expect rough edges the Windows build no longer has; the Intel macOS package is built and checked but not started, because CI has no Intel runner. The command-line tool (with `diff`, function memory and the MCP server) is released for Windows, Linux and macOS.
@@ -114,12 +117,12 @@ Get-FileHash .\Paranoia-<version>-portable.exe -Algorithm SHA256   # compare wit
 
 ```bash
 cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity-regexp '^https://github\.com/Altumptic/paranoia/\.github/workflows/ci\.yml@refs/tags/v' \
+  --certificate-identity-regexp '^https://github\.com/Altumptic/Terrako/\.github/workflows/ci\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify Paranoia-<version>-portable.exe --repo Altumptic/paranoia
+gh attestation verify Paranoia-<version>-portable.exe --repo Altumptic/Terrako
 ```
 
-More in [docs/VERIFY.md](docs/VERIFY.md).
+For v0.10.0 and earlier, built before the rename, write `Altumptic/paranoia` in both commands. More in [docs/VERIFY.md](docs/VERIFY.md).
 
 The command-line tool for Linux and macOS is in the same release, as `paranoia-cli-<version>-<os>-<arch>.tar.gz` (Linux x64 and ARM64, macOS ARM64 and x64), checked the same way:
 

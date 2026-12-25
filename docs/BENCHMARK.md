@@ -48,6 +48,25 @@ benchmark's own Rust name parser was wrong.
 A short reading of these numbers, including where Paranoia loses, is in
 [What the numbers say](#what-the-numbers-say).
 
+## Second run: an ELF corpus on Linux (23 December 2026)
+
+The first run is Windows-heavy. This run uses only ELF files: six Go programs (`gofmt` and a JSON program, each also stripped; the corpus ids say `go123` but the toolchain was Go 1.27.5), two Rust programs built with rustc 1.97.0, and Ubuntu 24.04's `cat`, `ls` and `true`. Same harness, same sampling (300 functions per binary), Ghidra 12.2 with JDK 25 on the same machine (4 cores, Linux). Terrako was built from commit `b60f4a9`. Raw results: [`bench/results/bench-linux.json`](../bench/results/bench-linux.json); corpus hashes: [`bench/corpus/manifest-linux.json`](../bench/corpus/manifest-linux.json). On Linux, `node bench/build-corpus.mjs` writes this corpus.
+
+| Question | Terrako | Ghidra 12.2 |
+| --- | ---: | ---: |
+| Decompilation coverage of the sample | 100.0 % (2 816 functions, 0 failures) | 99.7 % (2 524 of 2 531, 7 failures) |
+| Ground-truth functions found (10 584) | 97.3 % | 97.3 % |
+| Ground-truth functions named right | 84.7 % | 89.0 % |
+| Call-edge name recall / precision | 70.6 % / 78.4 % | 52.8 % / 89.8 % |
+| Total wall time, 11 binaries | 24.3 s | 23.6 min |
+
+Where Terrako loses: names (Go 90.8 % against 95.8 %) and call-name precision (it spells some callees that the reference names differently). Where it wins: call recall, coverage and time. Rust is the weak group for both tools: 80.1 % of the reference functions found by each, 45.0 % named right by each, call recall 32.5 % (Terrako) and 9.2 % (Ghidra).
+
+This run found two problems, both fixed before the numbers above:
+
+- **Function extents in Rust (Terrako).** Wrong switch-table entries merged most of a Rust program into dozens of functions of about 17 000 blocks each. Decompiling the sampled Rust functions took 9.2 minutes and produced a million lines of C; after the fix ([CHANGELOG](../CHANGELOG.md), "Function extents") it takes 5.0 s, with the same reference functions found and call-name precision from 33 % to 62 %.
+- **Position-independent ELF in the harness (Ghidra).** Ghidra loads a PIE at 0x100000 and the harness compared its addresses with the file's own, so Ghidra found 0 % of the Rust and system functions. `bench/tools/ghidra.mjs` now shifts them back; the first Linux results with the error are not published.
+
 ## Corpus
 
 The harness builds (or copies) the corpus; `bench/corpus/manifest.json` records

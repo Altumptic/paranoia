@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
-import { CODE_SIZES, DEFAULTS, effectiveHighContrast, readPrefs, SCALES, savePrefs, type Prefs } from "../prefs";
+import { CODE_SIZES, DEFAULTS, effectiveHighContrast, readPrefs, SCALES, savePrefs, type DefaultTabPref, type Prefs, type PseudoModePref } from "../prefs";
 import { DEFAULT_ANALYSIS, MIN_STRING_LENGTHS, readAnalysisOptions, saveAnalysisOptions, type AnalysisOptions } from "../analysisOptions";
-import { useStore } from "../store";
+import { desktop } from "../engine/client";
+import { fmtAddr, useStore } from "../store";
 import { useTheme, type ThemePref } from "../theme";
 import { LANGS, useT, type Key } from "../i18n";
 import { useModal } from "./useModal";
@@ -13,10 +14,24 @@ const THEMES: { id: ThemePref; label: Key }[] = [
   { id: "dark", label: "dlg.prefs.theme.dark" },
 ];
 
+const START_TABS: { id: DefaultTabPref; label: Key }[] = [
+  { id: "overview", label: "tab.about" },
+  { id: "disasm", label: "tab.code" },
+  { id: "pseudo", label: "tab.pseudo" },
+];
+
+const PSEUDO_MODES: { id: PseudoModePref; label: string }[] = [
+  { id: "cssa", label: "C·SSA" },
+  { id: "c", label: "C" },
+  { id: "ssa", label: "SSA" },
+];
+
 /** Preferences: language, theme, high contrast, interface size, reduced motion and analysis options. Kept on this machine only. */
 export function PreferencesDialog() {
   const t = useT();
   const open = useStore((s) => s.prefsOpen);
+  const info = useStore((s) => s.info);
+  const noreturn = useStore((s) => s.annotations.noreturn_functions) ?? [];
   const [theme, setTheme] = useTheme();
   const [prefs, setPrefs] = useState<Prefs>(readPrefs);
   const ref = useRef<HTMLDivElement>(null);
@@ -47,6 +62,11 @@ export function PreferencesDialog() {
   const change = (p: Prefs) => {
     setPrefs(p);
     savePrefs(p);
+  };
+  /** Closes this dialog first: only one dialog is open at a time. */
+  const openInstead = (dialog: "aiSettingsOpen" | "agentConnectOpen" | "ledgerOpen") => {
+    close();
+    useStore.getState().set(dialog, true);
   };
   return (
     <div className="modal-veil" onMouseDown={close}>
@@ -111,6 +131,30 @@ export function PreferencesDialog() {
           </label>
           <input id="pref-motion" type="checkbox" checked={prefs.reduceMotion} onChange={(e) => change({ ...prefs, reduceMotion: e.target.checked })} />
         </div>
+        <div className="pref-row">
+          <label id="pref-start">{t("dlg.prefs.startTab")}</label>
+          <div className="pref-seg" role="radiogroup" aria-labelledby="pref-start">
+            {START_TABS.map((m) => (
+              <button key={m.id} role="radio" aria-checked={prefs.defaultTab === m.id} className={`pref-seg-btn${prefs.defaultTab === m.id ? " on" : ""}`} onClick={() => change({ ...prefs, defaultTab: m.id })}>
+                {t(m.label)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="pref-row">
+          <label id="pref-pseudo">{t("dlg.prefs.pseudoMode")}</label>
+          <div className="pref-seg" role="radiogroup" aria-labelledby="pref-pseudo">
+            {PSEUDO_MODES.map((m) => (
+              <button key={m.id} role="radio" aria-checked={prefs.defaultPseudoMode === m.id} className={`pref-seg-btn${prefs.defaultPseudoMode === m.id ? " on" : ""}`} onClick={() => change({ ...prefs, defaultPseudoMode: m.id })}>
+                {m.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="pref-row">
+          <label htmlFor="pref-bytes">{t("dlg.prefs.showBytes")}</label>
+          <input id="pref-bytes" type="checkbox" checked={prefs.showBytesDefault} onChange={(e) => change({ ...prefs, showBytesDefault: e.target.checked })} />
+        </div>
         <h3 className="pref-section">{t("dlg.prefs.analysis")}</h3>
         <div className="pref-row">
           <label htmlFor="pref-gapScan">{t("dlg.prefs.gapScan")}</label>
@@ -142,6 +186,34 @@ export function PreferencesDialog() {
             ))}
           </div>
         </div>
+        {info && noreturn.length > 0 && (
+          <div className="pref-row">
+            <span>{t("dlg.prefs.noreturn")}</span>
+            <div className="pref-noreturn">
+              {noreturn.map((va) => (
+                <button key={va} type="button" className="btn sm" title={t("m.unmarkNoreturn")} onClick={() => void useStore.getState().setNoreturn(va, false)}>
+                  <span className="mono">{fmtAddr(va, info)}</span> ×
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {desktop && (
+          <>
+            <h3 className="pref-section">{t("dlg.prefs.agents")}</h3>
+            <div className="pref-buttons">
+              <button type="button" className="btn sm" onClick={() => openInstead("aiSettingsOpen")}>
+                {t("m.aiSettings")}
+              </button>
+              <button type="button" className="btn sm" onClick={() => openInstead("agentConnectOpen")}>
+                {t("m.aiConnect")}
+              </button>
+              <button type="button" className="btn sm" onClick={() => openInstead("ledgerOpen")}>
+                {t("m.aiLedger")}
+              </button>
+            </div>
+          </>
+        )}
         <p className="muted small">{t("dlg.prefs.note")}</p>
         <div className="modal-actions">
           <button className="btn sm" onClick={() => { change(DEFAULTS); tune(DEFAULT_ANALYSIS); }}>

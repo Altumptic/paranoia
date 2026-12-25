@@ -83,6 +83,9 @@ Every tool takes an optional `binary`, the id `open_binary` returned (default: t
 | `binary_info` | Format, hashes, sections, mitigations, warnings |
 | `list_functions` | Functions with their size and reference counts |
 | `triage` | One line per function with what it calls and which strings it uses. A good first step |
+| `triage_summary` | Structured summary: language/toolchain (Rust, Go, Rattle, C/C++), packer verdict, code breakdown, suspicious API clusters, top strings and top user functions |
+| `list_types` | Struct and enum definitions from Local Types and debug info (DWARF / PDB) |
+| `read_bytes` | Raw bytes at an address as a hex + ASCII dump (up to 4 096 bytes). Refused while `--redact-strings` or `--redact-ips` is on |
 | `decompile` | Pseudocode of the function at an address |
 | `disassemble` | Instructions from an address |
 | `function_graph` | Basic blocks and edges |
@@ -93,7 +96,7 @@ Every tool takes an optional `binary`, the id `open_binary` returned (default: t
 | `compare_binaries` | Matches the functions of two open binaries: shared code, changed functions (least similar first), functions in only one of them |
 | `recognize_functions` | Only with `--memory`: functions the knowledge base knows from other files, with the remembered name, the local type declarations their typed variables need, and how similar the code is |
 | `export_idc` | The session's names and comments as an IDC script |
-| `rename`, `set_comment`, `rename_variable` | Only with `--allow-writes` |
+| `rename`, `set_comment`, `rename_variable`, `set_prototype`, `set_var_type` | Only with `--allow-writes` |
 
 Results are plain text and capped at 60 000 characters. Long lists say how many items there are and which `offset` to use for the next page.
 

@@ -138,6 +138,12 @@ test("the Ukrainian plural rule", async () => {
 
 // ---------- hard-coded Latin text in components ----------
 
+test("the first start follows the language of the system", async () => {
+  const js = transformSync("system.ts", readFileSync(join(src, "i18n", "system.ts"), "utf8"), { lang: "ts" }).code;
+  const { langFor } = await import(`data:text/javascript,${encodeURIComponent(js)}`);
+  for (const [tag, lang] of [["uk", "uk"], ["uk-UA", "uk"], ["en-US", "en"], ["de-DE", "en"], ["ukx", "en"], [undefined, "en"]]) assert.equal(langFor(tag), lang, String(tag));
+});
+
 /** Technical names, code and file names that stay Latin in every language (word-level allow-list). */
 const TECHNICAL = new Set(
   [

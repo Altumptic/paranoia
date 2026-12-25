@@ -2,7 +2,7 @@
 // releases. It reads a small JSON answer and never downloads or installs anything.
 // Free of Electron so the logic can be tested (update.test.cjs); main.cjs passes net.fetch in.
 
-const REPO = "Altumptic/paranoia";
+const REPO = "Altumptic/Terrako";
 /** The only address this feature contacts. GitHub's "latest" skips pre-releases and drafts. */
 const LATEST_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
 const MAX_BYTES = 1_000_000;
