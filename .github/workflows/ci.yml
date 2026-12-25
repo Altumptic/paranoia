@@ -234,8 +234,8 @@ jobs:
         env:
           PARANOIA_REQUIRE_CPP: "1"
 
-  # Function discovery and naming on binaries from gcc, clang and rustc (ELF) and clang (Mach-O): the symbol table of
-  # the unstripped build is the ground truth, the tool opens the stripped one. See bench/toolchains.mjs.
+  # Function discovery and naming on binaries from gcc, clang and rustc (ELF), clang (Mach-O) and MSVC (PE): the symbol
+  # table (or the linker map) is the ground truth, the tool opens the program without symbols. See bench/toolchains.mjs.
   toolchains:
     name: Toolchain corpus (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -243,7 +243,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

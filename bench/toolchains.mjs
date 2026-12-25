@@ -1,4 +1,5 @@
-// Function discovery and naming on binaries built by different compilers.
+// Function discovery and naming on binaries built by different compilers. On Windows it builds with MSVC
+// (ground truth: the linker map; names: the PDB beside the program; "stripped": the program without it).
 //
 //   node bench/toolchains.mjs --cli target/release/paranoia [--out bench/results/toolchains-<os>.json] [--min 0.8]
 //
@@ -30,8 +31,41 @@ const run = (cmd, argv, o = {}) => spawnSync(cmd, argv, { encoding: 'utf8', maxB
 const has = (cmd) => run(cmd, ['--version']).status === 0;
 const src = (f) => path.join(root, 'bench', 'corpus', 'src', f);
 
+const windows = process.platform === 'win32';
 const builds = [];
-for (const cc of ['gcc', 'clang']) {
+
+/** The batch file that sets up the MSVC environment, if Visual Studio is installed. */
+const vcvars = () => {
+    const vswhere = path.join(process.env['ProgramFiles(x86)'] || '', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
+    if (!fs.existsSync(vswhere)) return null;
+    const found = run(vswhere, ['-latest', '-products', '*', '-property', 'installationPath']).stdout.trim();
+    const bat = path.join(found, 'VC', 'Auxiliary', 'Build', 'vcvars64.bat');
+    return found && fs.existsSync(bat) ? bat : null;
+};
+
+if (windows) {
+    const bat = vcvars();
+    if (!bat) {
+        builds.push({ id: 'msvc', skipped: 'MSVC is not installed' });
+    } else {
+        for (const [id, flags] of [['Od', '/Od'], ['O2', '/O2'], ['O2-calls', '/O2 /DNOTABLE']]) {
+            builds.push({ id: `msvc-${id}`, version: 'MSVC x64', msvc: { bat, flags } });
+        }
+    }
+}
+
+/** Builds with MSVC: the program, its PDB and its map in a directory of their own. */
+const buildMsvc = (b, exe) => {
+    const dir = path.dirname(exe);
+    const script = path.join(dir, 'build.bat');
+    fs.writeFileSync(
+        script,
+        `@call "${b.msvc.bat}" >nul\r\n@cl /nologo ${b.msvc.flags} /Zi /Fe:"${exe}" /Fm:"${exe}.map" "${src('toolchain.c')}" /link /DEBUG /OPT:NOREF /OPT:NOICF\r\n`,
+    );
+    return run('cmd', ['/c', script], { cwd: dir });
+};
+
+for (const cc of windows ? [] : ['gcc', 'clang']) {
     if (!has(cc)) {
         builds.push({ id: cc, skipped: `${cc} is not installed` });
         continue;
@@ -43,7 +77,7 @@ for (const cc of ['gcc', 'clang']) {
     // the same functions with nothing pointing at them: only the calls tell where they are
     builds.push({ id: `${cc}-O2-calls`, version, cmd: cc, argv: ['-O2', '-g0', '-DNOTABLE', '-o', '{out}', src('toolchain.c')] });
 }
-if (has('rustc')) {
+if (!windows && has('rustc')) {
     const version = run('rustc', ['--version']).stdout.trim();
     for (const [name, level] of [['O0', '0'], ['O3', '3']]) {
         builds.push({
@@ -53,7 +87,7 @@ if (has('rustc')) {
             argv: ['-C', `opt-level=${level}`, '-C', 'debuginfo=0', '-C', 'panic=abort', '-o', '{out}', src('toolchain.rs')],
         });
     }
-} else {
+} else if (!windows) {
     builds.push({ id: 'rustc', skipped: 'rustc is not installed' });
 }
 
@@ -64,6 +98,15 @@ const inventory = (file) => {
 };
 
 const groundTruth = (file) => {
+    if (windows) {
+        // " 0001:00000010       tc_add                     0000000140001010 f   toolchain.obj"
+        const out = new Map();
+        for (const line of fs.readFileSync(`${file}.map`, 'utf8').split('\n')) {
+            const m = /^\s*[0-9a-fA-F]{4}:[0-9a-fA-F]{8}\s+(tc_\w+)\s+([0-9a-fA-F]{16})\s+f/.exec(line);
+            if (m) out.set(m[1], BigInt('0x' + m[2]));
+        }
+        return out;
+    }
     const nm = run('nm', [file]);
     const out = new Map();
     for (const line of nm.stdout.split('\n')) {
@@ -79,16 +122,18 @@ for (const b of builds) {
         results.push({ id: b.id, skipped: b.skipped });
         continue;
     }
-    const exe = path.join(work, b.id + (process.platform === 'win32' ? '.exe' : ''));
-    const built = run(b.cmd, b.argv.map((a) => a.replace('{out}', exe)));
-    if (built.status !== 0) {
-        results.push({ id: b.id, error: `build failed: ${(built.stderr || '').slice(-300)}` });
+    const dir = path.join(work, b.id);
+    fs.mkdirSync(path.join(dir, 'stripped'), { recursive: true });
+    const exe = path.join(dir, b.id + (windows ? '.exe' : ''));
+    const built = b.msvc ? buildMsvc(b, exe) : run(b.cmd, b.argv.map((a) => a.replace('{out}', exe)));
+    if (built.status !== 0 || !fs.existsSync(exe)) {
+        results.push({ id: b.id, error: `build failed: ${(built.stderr || built.stdout || '').slice(-300)}` });
         continue;
     }
     const truth = groundTruth(exe);
-    const stripped = exe + '.stripped';
+    const stripped = path.join(dir, 'stripped', path.basename(exe));
     fs.copyFileSync(exe, stripped);
-    run('strip', process.platform === 'darwin' ? ['-x', stripped] : [stripped]);
+    if (!windows) run('strip', process.platform === 'darwin' ? ['-x', stripped] : [stripped]);
     try {
         const named = inventory(exe);
         const byName = new Map(named.map((f) => [f.name.replace(/^_/, ''), f.address]));
@@ -96,6 +141,8 @@ for (const b of builds) {
         deltas.sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
         const delta = deltas.length ? deltas[deltas.length >> 1] : 0n;
         const namedHits = [...truth.keys()].filter((n) => byName.has(n)).length;
+        // the program records where its PDB is: take it away before looking at the copy without one
+        for (const f of fs.readdirSync(dir)) if (f.endsWith('.pdb')) fs.rmSync(path.join(dir, f));
         const found = new Set(inventory(stripped).map((f) => f.address));
         const missed = [...truth].filter(([, a]) => !found.has(a + delta)).map(([n]) => n);
         results.push({
