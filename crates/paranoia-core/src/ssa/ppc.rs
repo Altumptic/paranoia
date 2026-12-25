@@ -298,13 +298,43 @@ impl Lifter {
             ("fsqrt", [FReg(d), FReg(b)]) => Some(set(*d, un(float::op("sqrt", p), u(*b)))),
             // a * c ± b, as `fmadd d, a, c, b`
             ("fmadd" | "fmsub" | "fnmadd" | "fnmsub", [FReg(d), FReg(a), FReg(c), FReg(b)]) => {
-                let product = bin_op("mul", u(*a), u(*c));
-                let sum = match name {
-                    "fmadd" | "fnmadd" => bin_op("add", product, u(*b)),
-                    _ => bin_op("sub", product, u(*b)),
-                };
+                let addend = if matches!(name, "fmadd" | "fnmadd") { u(*b) } else { un(float::op("neg", p), u(*b)) };
+                let sum = float::fma(p, u(*a), u(*c), addend);
                 Some(set(*d, if name.starts_with("fn") { un(float::op("neg", p), sum) } else { sum }))
             }
+            // conversions: a floating-point register holds the bits of the integer on one side
+            ("fctiwz" | "fctiwuz" | "fctidz" | "fctiduz", [FReg(d), FReg(b)]) => {
+                let to = match name {
+                    "fctiwz" => "f2i",
+                    "fctiwuz" => "f2u",
+                    "fctidz" => "f2l",
+                    _ => "f2ul",
+                };
+                Some(set(*d, un(float::op("from", Fp::D), un(float::op(to, Fp::D), u(*b)))))
+            }
+            ("fcfid" | "fcfidu" | "fcfids" | "fcfidus", [FReg(d), FReg(b)]) => {
+                let from = if name.starts_with("fcfidu") { "ul2f" } else { "l2f" };
+                let to = if name.ends_with('s') { Fp::S } else { Fp::D };
+                Some(set(*d, un(float::op(from, to), un(float::op("to", Fp::D), u(*b)))))
+            }
+            ("lfiwax" | "lfiwzx", [FReg(rd), Reg(a), Reg(b)]) => {
+                let word = Expr::Load(4, Box::new(bin("+", base(*a), reg(*b))));
+                let value = if name == "lfiwax" { sx32(word) } else { zx32(word) };
+                Some(set(*rd, un(float::op("from", Fp::D), value)))
+            }
+            ("stfiwx", [FReg(rs), Reg(a), Reg(b)]) => {
+                Some(vec![Kind::Store { size: 4, addr: bin("+", base(*a), reg(*b)), val: un(float::op("to", Fp::D), u(*rs)) }])
+            }
+            ("mtvsrwa" | "mtvsrwz" | "mtvsrd", [Op::Vs(v), Reg(a)]) if *v < 32 => {
+                let value = match name {
+                    "mtvsrwa" => sx32(reg(*a)),
+                    "mtvsrwz" => zx32(reg(*a)),
+                    _ => reg(*a),
+                };
+                Some(set(*v, un(float::op("from", Fp::D), value)))
+            }
+            ("mfvsrd", [Reg(a), Op::Vs(v)]) if *v < 32 => Some(self.def(*a, un(float::op("to", Fp::D), u(*v)))),
+            ("mfvsrwz", [Reg(a), Op::Vs(v)]) if *v < 32 => Some(self.def(*a, zx32(un(float::op("to", Fp::D), u(*v))))),
             ("fmr", [FReg(d), FReg(b)]) => Some(set(*d, u(*b))),
             ("fneg" | "fabs", [FReg(d), FReg(b)]) => Some(set(*d, un(float::op(&name[1..], Fp::D), u(*b)))),
             ("frsp", [FReg(d), FReg(b)]) => Some(set(*d, un(float::op("cvt", Fp::S), u(*b)))),

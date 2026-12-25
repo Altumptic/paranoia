@@ -254,6 +254,14 @@ impl Lifter {
                     ("fadd" | "fsub" | "fmul" | "fdiv" | "fmin" | "fmax", [FReg(rd), FReg(a), FReg(b)]) => {
                         Some(set(*rd, Expr::Bin(float::op(&name[1..], p?), Box::new(u(*a)), Box::new(u(*b)))))
                     }
+                    // `fnmsub` is `c - a * b`, `fnmadd` is `-(a * b) - c`
+                    ("fmadd" | "fmsub" | "fnmsub" | "fnmadd", [FReg(rd), FReg(a), FReg(b), FReg(c)]) => {
+                        let p = p?;
+                        let neg = |e: Expr| un(float::op("neg", p), e);
+                        let x = if matches!(name, "fnmsub" | "fnmadd") { neg(u(*a)) } else { u(*a) };
+                        let z = if matches!(name, "fmsub" | "fnmadd") { neg(u(*c)) } else { u(*c) };
+                        Some(set(*rd, float::fma(p, x, u(*b), z)))
+                    }
                     ("fsqrt" | "fneg" | "fabs", [FReg(rd), FReg(a)]) => Some(set(*rd, un(float::op(&name[1..], p?), u(*a)))),
                     ("fmv", [FReg(rd), FReg(a)]) => {
                         p?;

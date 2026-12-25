@@ -9,6 +9,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand, ShiftStyle, SizeCode};
 
+use super::a64_fp;
+use super::float;
 use super::lower::{self, byte_swap, choose, jump_if, reaching, un, use_of, Compared, Cond, Item, Items, FLAG_A, FLAG_B, TEMP};
 use super::{build_lifted, Expr, Isa, Kind, SsaFunction, Var, RSP};
 use crate::model::Edge;
@@ -20,7 +22,7 @@ pub(crate) const ARGS: [Var; 8] = [0, 1, 2, 3, 31, 5, 6, 7];
 const CLOBBERED: [u16; 19] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 30];
 
 /// The variable of general-purpose register `n` (0–30); 31 is the stack pointer here.
-fn var(n: u16) -> Var {
+pub(super) fn var(n: u16) -> Var {
     match n {
         4 => 31,
         31 => RSP,
@@ -41,7 +43,7 @@ fn bin(op: &'static str, a: Expr, b: Expr) -> Expr {
 
 /// `addr + delta`, folded into an existing `base ± k` so stack slots stay `sp_n ± d`
 /// (the second register of `ldp` / `stp`).
-fn offset(addr: &Expr, delta: i64) -> Expr {
+pub(super) fn offset(addr: &Expr, delta: i64) -> Expr {
     match addr {
         Expr::Bin(op @ ("+" | "-"), base, k) => match &**k {
             Expr::Const(k) => {
@@ -60,7 +62,7 @@ fn offset(addr: &Expr, delta: i64) -> Expr {
 }
 
 /// A register operand as a value: `xzr` is 0, `Register` 31 is `xzr`, `RegisterOrSP` 31 is `sp`.
-fn reg(op: &Operand) -> Option<Expr> {
+pub(super) fn reg(op: &Operand) -> Option<Expr> {
     Some(match *op {
         Operand::Register(_, 31) => Expr::Const(0),
         Operand::Register(_, n) | Operand::RegisterOrSP(_, n) => Expr::Use(var(n), 0),
@@ -138,13 +140,13 @@ fn access_size(op: Opcode, rt: &Operand) -> Option<u8> {
 
 /// A memory operand: the address used, plus a base-register update before (`[x0, #8]!`) or after
 /// (`[x0], #8`) the access.
-struct Mem {
+pub(super) struct Mem {
     addr: Expr,
     pre: Option<(Var, Expr)>,
     post: Option<(Var, Expr)>,
 }
 
-fn mem(op: &Operand, ip: u64) -> Option<Mem> {
+pub(super) fn mem(op: &Operand, ip: u64) -> Option<Mem> {
     let base = |n: u16| Expr::Use(var(n), 0);
     let plus = |e: Expr, off: i64| match off {
         0 => e,
@@ -165,7 +167,7 @@ fn mem(op: &Operand, ip: u64) -> Option<Mem> {
 }
 
 /// The x86 name of an AArch64 condition (after `cmp a, b`), or `None` for "always".
-fn cond(c: u8) -> Option<&'static str> {
+pub(super) fn cond(c: u8) -> Option<&'static str> {
     Some(match c {
         0 => "e",
         1 => "ne",
@@ -237,7 +239,7 @@ fn op_width(op: &Operand) -> u8 {
     }
 }
 
-fn assign(def: Var, width: u8, expr: Expr) -> Kind {
+pub(super) fn assign(def: Var, width: u8, expr: Expr) -> Kind {
     // A `w` write clears the upper half; a load of up to 4 bytes is already that, and a constant is masked.
     let expr = if width == 32 {
         match expr {
@@ -254,11 +256,13 @@ fn assign(def: Var, width: u8, expr: Expr) -> Kind {
 fn call(target: String, extra: Option<Expr>) -> Kind {
     let mut args: Vec<Expr> = extra.into_iter().collect();
     args.extend(ARGS.iter().map(|v| Expr::Use(*v, 0)));
-    Kind::Call { target, args, ret: Some((0, 0)), clobbers: CLOBBERED.iter().map(|n| (var(*n), 0)).collect() }
+    args.extend(float::args(Isa::A64).into_iter().map(use_of));
+    let clobbers = CLOBBERED.iter().map(|n| (var(*n), 0)).chain(float::volatile(Isa::A64).into_iter().map(|v| (v, 0))).collect();
+    Kind::Call { target, args, ret: Some((0, 0)), clobbers }
 }
 
 /// `extract` of a conditional select or compare: its condition on the compare in `state`.
-fn condition(op: &Operand, state: Compared) -> Option<Cond> {
+pub(super) fn condition(op: &Operand, state: Compared) -> Option<Cond> {
     match *op {
         Operand::ConditionCode(c) => cond(c).map(|cc| state.test(cc)),
         _ => None,
@@ -266,7 +270,7 @@ fn condition(op: &Operand, state: Compared) -> Option<Cond> {
 }
 
 /// Two values that compare the way the flags `nzcv` say, and what they do not say.
-fn flags_as_values(nzcv: u32) -> Option<(i64, i64, Compared)> {
+pub(super) fn flags_as_values(nzcv: u32) -> Option<(i64, i64, Compared)> {
     Some(match nzcv {
         0 => (0, -1, Compared::Both),
         2 => (1, 0, Compared::Both),
@@ -278,9 +282,12 @@ fn flags_as_values(nzcv: u32) -> Option<(i64, i64, Compared)> {
     })
 }
 
-/// Lifts one instruction at `ip`; `state` is the compare that is in force before it.
-fn lift(i: &Instruction, ip: u64, state: Compared) -> Lifted {
+/// Lifts one instruction at `ip`; `state` is the compare that is in force before it, `rest` what follows in the block.
+fn lift(i: &Instruction, rest: &[(u64, Instruction)], mixed: u32, ip: u64, state: Compared) -> Lifted {
     use Opcode as O;
+    if let Some(lifted) = (!a64_fp::whole_mixed(i, mixed)).then(|| a64_fp::lift(i, rest, ip, state)).flatten() {
+        return lifted;
+    }
     let ops = &i.operands;
     let generic = || generic(i);
     // a `w` register as the 32-bit value it holds
@@ -650,7 +657,7 @@ pub(super) fn sign_extend(e: Expr, bits: u8, w: u8) -> Expr {
 }
 
 /// Wraps an access in its base-register updates; `access` gets the address to use.
-fn with_writeback(m: Mem, access: impl FnOnce(Expr) -> Lifted) -> Lifted {
+pub(super) fn with_writeback(m: Mem, access: impl FnOnce(Expr) -> Lifted) -> Lifted {
     let mut out = Vec::new();
     if let Some((v, e)) = m.pre {
         out.push((assign(v, 64, e), false));
@@ -677,6 +684,10 @@ fn generic(i: &Instruction) -> Lifted {
             Operand::Register(_, 31) => Vec::new(),
             Operand::Register(_, n) | Operand::RegisterOrSP(_, n) | Operand::RegShift(_, _, _, n) => vec![(var(n), k == 0 && writes_first)],
             Operand::RegPreIndex(n, _, _) | Operand::RegPostIndex(n, _) => vec![(var(n), false)],
+            // a floating-point or vector register in an instruction that stays text
+            Operand::SIMDRegister(_, n) | Operand::SIMDRegisterElements(_, n, _) | Operand::SIMDRegisterElementsLane(_, n, _, _) => {
+                vec![(float::FPBASE + n as u8, k == 0 && writes_first)]
+            }
             Operand::RegRegOffset(n, m, ..) => vec![(var(n), false), (var(m), false)],
             _ => Vec::new(),
         };
@@ -693,7 +704,7 @@ fn generic(i: &Instruction) -> Lifted {
 }
 
 /// What an instruction does to the compare that is in force.
-fn after(i: &Instruction, state: Compared) -> Compared {
+fn after(i: &Instruction, rest: &[(u64, Instruction)], state: Compared) -> Compared {
     use Opcode as O;
     let compares = matches!(i.operands[0], Operand::Register(_, 31));
     match i.opcode {
@@ -702,13 +713,49 @@ fn after(i: &Instruction, state: Compared) -> Compared {
         O::ADDS => Compared::Zero,
         O::ANDS | O::BICS => Compared::Signed,
         O::CCMP | O::CCMN => match i.operands[2] {
-            _ if matches!(lift(i, 0, state).as_slice(), [(Kind::Other { .. }, _)]) => Compared::Unknown,
+            _ if matches!(lift(i, rest, 0, 0, state).as_slice(), [(Kind::Other { .. }, _)]) => Compared::Unknown,
             Operand::Immediate(n) => flags_as_values(n).map_or(Compared::Unknown, |f| f.2),
             _ => Compared::Unknown,
         },
         O::BL | O::BLR | O::BLRAA | O::BLRAAZ | O::BLRAB | O::BLRABZ => Compared::Unknown,
-        O::ADCS | O::SBCS | O::FCMP | O::FCMPE | O::FCCMP | O::FCCMPE | O::MSR | O::SVC => Compared::Unknown,
+        O::FCMP | O::FCMPE => Compared::Float,
+        O::FCCMP | O::FCCMPE if a64_fp::lift(i, rest, 0, state).is_some() => Compared::Float,
+        O::ADCS | O::SBCS | O::FCCMP | O::FCCMPE | O::MSR | O::SVC => Compared::Unknown,
         _ => state,
+    }
+}
+
+/// Whether the instruction writes the flags.
+pub(super) fn sets_flags(i: &Instruction) -> bool {
+    use Opcode as O;
+    matches!(
+        i.opcode,
+        O::SUBS
+            | O::ADDS
+            | O::ANDS
+            | O::BICS
+            | O::CCMP
+            | O::CCMN
+            | O::ADCS
+            | O::SBCS
+            | O::MSR
+            | O::SVC
+            | O::BL
+            | O::BLR
+            | O::FCMP
+            | O::FCMPE
+            | O::FCCMP
+            | O::FCCMPE
+    )
+}
+
+/// What the flags are after a whole block.
+fn after_block(insns: &[(u64, Instruction)], state: Compared) -> Compared {
+    let out = insns.iter().enumerate().fold(state, |s, (k, (_, i))| after(i, &insns[k + 1..], s));
+    // the values a conditional compare of floats leaves are made for the conditions read in its own block
+    match insns.iter().rev().find(|(_, i)| sets_flags(i)) {
+        Some((_, i)) if matches!(i.opcode, Opcode::FCCMP | Opcode::FCCMPE) => Compared::Unknown,
+        _ => out,
     }
 }
 
@@ -716,24 +763,25 @@ fn after(i: &Instruction, state: Compared) -> Compared {
 pub(crate) fn build(entry: u64, blocks: &Blocks, tables: &[Switch]) -> SsaFunction {
     let edges: HashMap<u64, Vec<u64>> =
         blocks.iter().map(|(s, (_, e))| (*s, e.iter().map(|e| e.to).filter(|t| blocks.contains_key(t)).collect())).collect();
-    let states = if blocks.contains_key(&entry) {
-        reaching::<1>(entry, &edges, |b, s| [blocks[&b].0.iter().fold(s[0], |s, (_, i)| after(i, s))])
-    } else {
-        HashMap::new()
-    };
+    let states =
+        if blocks.contains_key(&entry) { reaching::<1>(entry, &edges, |b, s| [after_block(&blocks[&b].0, s[0])]) } else { HashMap::new() };
+    let mixed = a64_fp::mixed(blocks.values().flat_map(|(insns, _)| insns.iter().map(|(_, i)| i)));
     let mut items = Items::new();
     for (start, (insns, succs)) in blocks {
         let mut state = states.get(start).map_or(Compared::Unknown, |s| s[0]);
         let mut list = Vec::new();
-        for (ip, i) in insns {
-            let kinds = lift(i, *ip, state).into_iter().map(|(k, _)| k).collect();
+        for (k, (ip, i)) in insns.iter().enumerate() {
+            let rest = &insns[k + 1..];
+            let kinds = lift(i, rest, mixed, *ip, state).into_iter().map(|(k, _)| k).collect();
             list.push(Item { address: *ip, next: ip + 4, kinds, under: None });
-            state = after(i, state);
+            state = after(i, rest, state);
         }
         items.insert(*start, (list, succs.clone()));
     }
     // the range check is on a `w` register more often than not: the index is its low half
     lower::apply_tables(&mut items, &lower::lifted_tables(tables, |r| var(u16::from(r))), &ARGS, 32);
+    float::float_returns(&mut items, 0, &float::rets(Isa::A64));
+    float::float_call_results(&mut items, Isa::A64, 0);
     build_lifted(entry, lower::lower(items), 64, Isa::A64, &ARGS)
 }
 
@@ -851,7 +899,7 @@ mod tests {
         for _ in 0..20_000 {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             if let Ok(i) = InstDecoder::default().decode(&mut U8Reader::new(&seed.to_le_bytes())) {
-                let _ = lift(&i, 0x4000, Compared::Both);
+                let _ = lift(&i, &[], 0, 0x4000, Compared::Both);
             }
         }
     }

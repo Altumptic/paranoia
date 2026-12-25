@@ -1072,6 +1072,10 @@ impl Gen<'_> {
                             set(&mut fk, (*v, *n), p);
                         }
                     }
+                    // sixteen bytes stored from a register are a vector
+                    if let Kind::Store { size: 16, val: Expr::Use(v, n), .. } = &s.kind {
+                        set(&mut fk, (*v, *n), Fp::V);
+                    }
                     if let Kind::Store { val, .. } = &s.kind {
                         if let Some(p) = float::kind_of(val, &|v, n| fk.get(&(v, n)).copied()) {
                             ops.push((val.clone(), p));
@@ -1108,15 +1112,22 @@ impl Gen<'_> {
                 all.extend(s.kind.uses());
             }
         }
+        // A register used whole is not also used as a scalar (the lifter leaves such a one as text), so every value
+        // of it is a vector.
+        let wide: HashSet<Var> = fk.iter().filter(|(_, p)| **p == Fp::V).map(|(k, _)| k.0).collect();
         for k in all.into_iter().filter(|k| float::is_fp(k.0)) {
-            fk.entry(k).or_insert(Fp::D);
+            if wide.contains(&k.0) {
+                fk.insert(k, Fp::V);
+            } else {
+                fk.entry(k).or_insert(Fp::D);
+            }
         }
         // Stack slots that hold floating-point values.
         let mut fslots: BTreeMap<i64, Fp> = BTreeMap::new();
         fn loads(e: &Expr, out: &mut Vec<(Expr, Fp)>) {
             match e {
                 Expr::Un(op, a) if op.starts_with("f.ld.") => {
-                    out.push(((**a).clone(), if op.ends_with('s') { Fp::S } else { Fp::D }));
+                    out.push(((**a).clone(), suffix(op)));
                     loads(a, out);
                 }
                 Expr::Bin(_, a, b) => {
@@ -1158,7 +1169,7 @@ impl Gen<'_> {
         use super::float::Fp;
         let rest = op.strip_prefix("f.").unwrap_or(op);
         let (name, p) = rest.rsplit_once('.').unwrap_or((rest, "d"));
-        let fp = if p == "s" { Fp::S } else { Fp::D };
+        let fp = suffix(op);
         let paren = |out: &mut Vec<Token>, open: bool| {
             if !top {
                 out.push(tok(if open { "(" } else { ")" }, TokenKind::Punct));
@@ -1173,13 +1184,32 @@ impl Gen<'_> {
         };
         if let (Some(sym), [a, b]) = (infix, args) {
             paren(out, true);
-            self.float_operand(a, out);
+            // a single-precision operation on a `double` (PowerPC keeps a `float` as one) has to say so, or C
+            // computes it in double and rounds only at the end
+            let operand = |e: &Expr, out: &mut Vec<Token>| {
+                if fp == Fp::S && self.fp(e) == Some(Fp::D) {
+                    out.push(tok("(float)", TokenKind::Keyword));
+                }
+                self.float_operand(e, out);
+            };
+            operand(a, out);
             out.push(tok(sym, TokenKind::Punct));
-            self.float_operand(b, out);
+            operand(b, out);
             paren(out, false);
             return true;
         }
         match (name, args) {
+            ("fma", [a, Expr::Bin(_, b, c)]) => {
+                out.push(tok(if fp == Fp::S { "fmaf" } else { "fma" }, TokenKind::Symbol));
+                out.push(tok("(", TokenKind::Punct));
+                for (k, x) in [a, &**b, &**c].into_iter().enumerate() {
+                    if k > 0 {
+                        out.push(tok(", ", TokenKind::Punct));
+                    }
+                    self.expr(x, true, out);
+                }
+                out.push(tok(")", TokenKind::Punct));
+            }
             ("neg", [a]) => {
                 out.push(tok("-", TokenKind::Punct));
                 self.float_operand(a, out);
@@ -1227,7 +1257,16 @@ impl Gen<'_> {
                 out.push(tok("(unsigned)", TokenKind::Keyword));
                 self.float_operand(a, out);
             }
-            ("ld", [a]) if self.constant_of(a, fp).is_some() => {
+            ("l2f" | "ul2f", [a]) => {
+                out.push(tok(format!("({})", fp.c_type()), TokenKind::Keyword));
+                out.push(tok(if name == "l2f" { "(__int64)" } else { "(uint64_t)" }, TokenKind::Keyword));
+                self.float_operand(a, out);
+            }
+            ("f2l" | "f2ul", [a]) => {
+                out.push(tok(if name == "f2l" { "(__int64)" } else { "(uint64_t)" }, TokenKind::Keyword));
+                self.float_operand(a, out);
+            }
+            ("ld", [a]) if fp != Fp::V && self.constant_of(a, fp).is_some() => {
                 out.push(tok(self.constant_of(a, fp).expect("checked"), TokenKind::Number));
             }
             ("ld", [a]) => {
@@ -1239,6 +1278,35 @@ impl Gen<'_> {
                     self.expr(a, true, out);
                     out.push(tok(")", TokenKind::Punct));
                 }
+            }
+            // Lane-wise vector operations, named as `__add_4s`
+            _ if super::float::is_vector(name) => {
+                let at = name.find(|c: char| c.is_ascii_digit()).unwrap_or(name.len());
+                out.push(tok(format!("__{}_{}(", &name[1..at], &name[at..]), TokenKind::Keyword));
+                for (k, a) in args.iter().enumerate() {
+                    if k > 0 {
+                        out.push(tok(", ", TokenKind::Punct));
+                    }
+                    self.expr(a, true, out);
+                }
+                out.push(tok(")", TokenKind::Punct));
+            }
+            // Half precision: a `float` holds the value, the memory and the bits are `_Float16`'s
+            ("ldh", [a]) => {
+                out.push(tok("*(_Float16 *)", TokenKind::Keyword));
+                out.push(tok("(", TokenKind::Punct));
+                self.expr(a, true, out);
+                out.push(tok(")", TokenKind::Punct));
+            }
+            ("half", [a]) => {
+                out.push(tok("(float)", TokenKind::Keyword));
+                out.push(tok("(_Float16)", TokenKind::Keyword));
+                self.float_operand(a, out);
+            }
+            ("toh" | "fromh", [a]) => {
+                out.push(tok(if name == "toh" { "__to_h(" } else { "__from_h(" }, TokenKind::Keyword));
+                self.expr(a, true, out);
+                out.push(tok(")", TokenKind::Punct));
             }
             // The bits of a value, and a value made from bits: a copy of the memory, as C writes it
             ("to", [a]) if self.bits_of(&Expr::Un(op_static(op), Box::new((*a).clone()))).is_some() => {
@@ -1258,6 +1326,10 @@ impl Gen<'_> {
                 self.expr(b, true, out);
                 out.push(tok(")", TokenKind::Punct));
             }
+            // the bits of a constant the code made: the number
+            ("from", [Expr::Const(bits)]) if literal(*bits as u64, fp).is_some() => {
+                out.push(tok(literal(*bits as u64, fp).unwrap_or_default(), TokenKind::Number));
+            }
             ("from" | "to" | "lo" | "hi", [a]) => {
                 out.push(tok(format!("__{name}_{p}"), TokenKind::Keyword));
                 out.push(tok("(", TokenKind::Punct));
@@ -1271,25 +1343,8 @@ impl Gen<'_> {
 
     /// The text of a floating-point constant read from memory the program does not write.
     fn constant_of(&self, addr: &Expr, fp: super::float::Fp) -> Option<String> {
-        use super::float::Fp;
         let Expr::Const(a) = self.resolved(addr) else { return None };
-        let bits = (self.o.constant)(u64::try_from(a).ok()?, fp.bytes())?;
-        Some(match fp {
-            Fp::S => {
-                let v = f32::from_bits(bits as u32);
-                if !v.is_finite() {
-                    return None;
-                }
-                format!("{v:?}f")
-            }
-            Fp::D => {
-                let v = f64::from_bits(bits);
-                if !v.is_finite() {
-                    return None;
-                }
-                format!("{v:?}")
-            }
-        })
+        literal((self.o.constant)(u64::try_from(a).ok()?, fp.bytes())?, fp)
     }
 
     /// `e` with the variables that are printed in its place put back.
@@ -1304,8 +1359,8 @@ impl Gen<'_> {
     /// (`vmov s0, r0`) or is read back into one (`vmov r0, s0`, and the integer `vcvt` takes).
     fn bits_of(&self, e: &Expr) -> Option<Expr> {
         match self.resolved(e) {
-            Expr::Un("f.from.s", z) => Some(*z),
-            Expr::Un("f.to.s", x) => self.bits_of(&x),
+            Expr::Un("f.from.s" | "f.from.d", z) => Some(*z),
+            Expr::Un("f.to.s" | "f.to.d", x) => self.bits_of(&x),
             _ => None,
         }
     }
@@ -1465,6 +1520,18 @@ impl SsaFunction {
             None
         };
         let isa = self.isa;
+        // Registers used whole anywhere: copy buffers and lane work, not arguments of the calls that follow.
+        let wide: HashSet<Var> = self
+            .blocks
+            .iter()
+            .flat_map(|b| &b.stmts)
+            .filter_map(|s| match &s.kind {
+                Kind::Assign { def, expr, .. } if super::float::is_wide(expr) => Some(*def),
+                Kind::Store { size: 16, val: Expr::Use(v, _), .. } => Some(*v),
+                _ => None,
+            })
+            .filter(|v| super::float::is_fp(*v))
+            .collect();
         for b in &mut self.blocks {
             // Argument registers set since the last call. Those that merge several values here were set on the way in.
             let mut set: HashSet<Var> =
@@ -1472,7 +1539,8 @@ impl SsaFunction {
             for s in &mut b.stmts {
                 let fed = o.args.iter().rposition(|a| set.contains(a)).map_or(0, |p| p + 1);
                 match &mut s.kind {
-                    Kind::Assign { def, .. } => {
+                    // (a vector register is mostly a copy buffer, not an argument)
+                    Kind::Assign { def, expr, .. } if !super::float::is_wide(expr) => {
                         set.insert(*def);
                     }
                     Kind::Call { target, args, .. } => {
@@ -1503,7 +1571,7 @@ impl SsaFunction {
                         let kept: Vec<Expr> = super::float::args(isa)
                             .into_iter()
                             .zip(args.split_off(from))
-                            .filter(|(r, _)| set.contains(r))
+                            .filter(|(r, _)| set.contains(r) && !wide.contains(r))
                             .map(|(_, e)| e)
                             .collect();
                         args.truncate(n + usize::from(indirect));
@@ -3022,6 +3090,24 @@ fn drop_unreachable(lines: &mut Vec<PseudoLine>) {
 fn drop_unused_labels(lines: &mut Vec<PseudoLine>) {
     let targets: HashSet<String> = lines.iter().filter_map(|l| goto_target(l).map(str::to_string)).collect();
     lines.retain(|l| !is_label(l) || targets.contains(&l.tokens[0].t));
+}
+
+/// The precision an operator's name ends in.
+fn suffix(op: &str) -> super::float::Fp {
+    match op.rsplit_once('.').map(|x| x.1) {
+        Some("s") => super::float::Fp::S,
+        Some("v") => super::float::Fp::V,
+        _ => super::float::Fp::D,
+    }
+}
+
+/// A finite floating-point number as C writes it.
+fn literal(bits: u64, fp: super::float::Fp) -> Option<String> {
+    match fp {
+        super::float::Fp::V => None,
+        super::float::Fp::S => Some(f32::from_bits(bits as u32)).filter(|v| v.is_finite()).map(|v| format!("{v:?}f")),
+        super::float::Fp::D => Some(f64::from_bits(bits)).filter(|v| v.is_finite()).map(|v| format!("{v:?}")),
+    }
 }
 
 #[cfg(test)]

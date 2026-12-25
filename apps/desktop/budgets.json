@@ -3,7 +3,7 @@
   "budgets": {
     "js": { "maxGzipBytes": 231000 },
     "css": { "maxGzipBytes": 19800 },
-    "wasm": { "maxGzipBytes": 1702000 }
+    "wasm": { "maxGzipBytes": 1750000 }
   },
   "allowedRemote": [
     { "prefix": "http://www.w3.org/", "reason": "XML namespace identifiers (SVG, XLink, MathML) in React DOM; never fetched" },

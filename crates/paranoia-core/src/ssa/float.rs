@@ -27,6 +27,8 @@ pub(crate) const FPSCR_B: Var = FPBASE + 49;
 pub(crate) enum Fp {
     S,
     D,
+    /// A whole 128-bit vector register.
+    V,
 }
 
 impl Fp {
@@ -34,12 +36,14 @@ impl Fp {
         match self {
             Fp::S => "float",
             Fp::D => "double",
+            Fp::V => "vec128",
         }
     }
     pub(crate) fn bytes(self) -> u8 {
         match self {
             Fp::S => 4,
             Fp::D => 8,
+            Fp::V => 16,
         }
     }
 }
@@ -70,15 +74,22 @@ pub(crate) fn op(name: &str, fp: Fp) -> &'static str {
     macro_rules! table {
         ($($n:literal),+) => {
             match (name, fp) {
-                $(($n, Fp::S) => concat!("f.", $n, ".s"), ($n, Fp::D) => concat!("f.", $n, ".d"),)+
+                $(($n, Fp::S) => concat!("f.", $n, ".s"), ($n, Fp::D) => concat!("f.", $n, ".d"), ($n, Fp::V) => concat!("f.", $n, ".v"),)+
                 _ => "f.?",
             }
         };
     }
     table!(
         "add", "sub", "mul", "div", "min", "max", "neg", "abs", "sqrt", "ld", "i2f", "u2f", "f2i", "f2u", "from", "to", "lo", "hi", "cvt",
-        "lo2", "sethi"
+        "lo2", "sethi", "l2f", "ul2f", "f2l", "f2ul", "fma", "pair", "ldh", "half", "toh", "fromh", "vdup16b", "vdup8h", "vdup4s",
+        "vdup2d", "vadd16b", "vadd8h", "vadd4s", "vadd2d", "vsub16b", "vsub8h", "vsub4s", "vsub2d", "vmul16b", "vmul8h", "vmul4s",
+        "vand16b", "vorr16b", "veor16b", "vfadd4s", "vfadd2d", "vfsub4s", "vfsub2d", "vfmul4s", "vfmul2d", "vfdiv4s", "vfdiv2d"
     )
+}
+
+/// `a * b + c` rounded once. The IR's operators take two operands: the last two are a pair.
+pub(super) fn fma(fp: Fp, a: Expr, b: Expr, c: Expr) -> Expr {
+    Expr::Bin(op("fma", fp), Box::new(a), Box::new(Expr::Bin(op("pair", fp), Box::new(b), Box::new(c))))
 }
 
 /// Whether the operator is a floating-point one at all.
@@ -93,18 +104,48 @@ fn split(op: &str) -> Option<(&str, Fp)> {
         match p {
             "s" => Fp::S,
             "d" => Fp::D,
+            "v" => Fp::V,
             _ => return None,
         },
     ))
+}
+
+/// Whether the operator's name is that of a lane-wise vector operation (`vadd4s`).
+pub(super) fn is_vector(name: &str) -> bool {
+    name.starts_with('v')
 }
 
 /// The precision of an operator's result when it is a floating-point one: `None` for a floating-point
 /// operator that yields an integer (a conversion to an integer, the bits of a value), and for any other operator.
 pub(crate) fn result_of(op: &str) -> Option<Fp> {
     let (name, fp) = split(op)?;
+    if is_vector(name) {
+        return Some(fp);
+    }
     matches!(
         name,
-        "add" | "sub" | "mul" | "div" | "min" | "max" | "neg" | "abs" | "sqrt" | "ld" | "from" | "i2f" | "u2f" | "cvt" | "lo2" | "sethi"
+        "add"
+            | "sub"
+            | "mul"
+            | "div"
+            | "min"
+            | "max"
+            | "neg"
+            | "abs"
+            | "sqrt"
+            | "ld"
+            | "from"
+            | "i2f"
+            | "u2f"
+            | "l2f"
+            | "ul2f"
+            | "cvt"
+            | "lo2"
+            | "sethi"
+            | "fma"
+            | "ldh"
+            | "half"
+            | "fromh"
     )
     .then_some(fp)
 }
@@ -112,12 +153,22 @@ pub(crate) fn result_of(op: &str) -> Option<Fp> {
 /// The precision of the floating-point operand of an operator (`None` for one that reads integers).
 pub(crate) fn operand_of(op: &str) -> Option<Fp> {
     let (name, fp) = split(op)?;
+    if is_vector(name) {
+        // `dup` repeats a core register
+        return (!name.starts_with("vdup")).then_some(Fp::V);
+    }
     match name {
-        "add" | "sub" | "mul" | "div" | "min" | "max" | "neg" | "abs" | "sqrt" | "f2i" | "f2u" | "to" | "lo" | "hi" | "sethi" => Some(fp),
+        "add" | "sub" | "mul" | "div" | "min" | "max" | "neg" | "abs" | "sqrt" | "f2i" | "f2u" | "f2l" | "f2ul" | "to" | "lo" | "hi"
+        | "sethi" | "fma" | "pair" | "toh" => Some(fp),
         // `cvt.s`: a double converted to a float; `cvt.d`: a float converted to a double
         "cvt" => Some(if fp == Fp::S { Fp::D } else { Fp::S }),
         _ => None,
     }
+}
+
+/// Whether the expression is a vector by its own operator.
+pub(super) fn is_wide(e: &Expr) -> bool {
+    matches!(kind_of(e, &|_, _| None), Some(Fp::V))
 }
 
 /// The precision of an expression, given the precision of each value it reads.
@@ -125,6 +176,7 @@ pub(super) fn kind_of(e: &Expr, of: &dyn Fn(Var, u32) -> Option<Fp>) -> Option<F
     match e {
         Expr::Use(v, n) => of(*v, *n),
         Expr::Bin(op, ..) | Expr::Un(op, _) => result_of(op),
+        Expr::Select(s) => kind_of(&s.then, of).or_else(|| kind_of(&s.otherwise, of)),
         _ => None,
     }
 }
@@ -158,7 +210,9 @@ pub(crate) fn args(isa: Isa) -> Vec<Var> {
         // o32 passes the first two in f12 and f14; the 64-bit ABIs use f12 to f19
         Isa::Mips => (12..20).map(|n| FPBASE + n).collect(),
         Isa::Ppc => (1..14).map(|n| FPBASE + n).collect(),
-        Isa::X86 | Isa::A64 => Vec::new(),
+        // d0–d7
+        Isa::A64 => (0..8).map(|n| FPBASE + n).collect(),
+        Isa::X86 => Vec::new(),
     }
 }
 
@@ -169,7 +223,9 @@ pub(crate) fn saved(isa: Isa) -> Vec<Var> {
         Isa::RiscV => [8, 9].into_iter().chain(18..28).map(|n| FPBASE + n).collect(),
         Isa::Mips => (20..32).map(|n| FPBASE + n).collect(),
         Isa::Ppc => (14..32).map(|n| FPBASE + n).collect(),
-        Isa::X86 | Isa::A64 => Vec::new(),
+        // d8–d15
+        Isa::A64 => (8..16).map(|n| FPBASE + n).collect(),
+        Isa::X86 => Vec::new(),
     }
 }
 
@@ -185,23 +241,34 @@ pub(super) fn float_returns(items: &mut Items, int_ret: Var, fp_rets: &[Var]) {
     }
     let nearest = |items: &Items, from: u64, upto: Option<usize>| -> Vec<Var> {
         let mut found = Vec::new();
-        let mut seen = vec![from];
-        let mut work = vec![(from, upto)];
-        while let Some((block, upto)) = work.pop() {
+        let mut seen = vec![(from, false, false)];
+        let mut work = vec![(from, upto, false, false)];
+        while let Some((block, upto, mut read, mut read_vector)) = work.pop() {
             let list = &items[&block].0;
             let end = upto.unwrap_or(list.len());
-            let write = list[..end].iter().rev().flat_map(|i| i.kinds.iter().rev()).find_map(|k| match k {
-                Kind::Assign { def, .. } if *def == int_ret || fp_rets.contains(def) => Some(*def),
-                Kind::Call { .. } => Some(int_ret),
-                _ => None,
+            let write = list[..end].iter().rev().flat_map(|i| i.kinds.iter().rev()).find_map(|k| {
+                let hit = match k {
+                    // an integer the code went on to use is a step of the computation, not what the function returns
+                    Kind::Assign { def, .. } if *def == int_ret && !read => Some(*def),
+                    // nor is a vector that was stored or used: zeroing memory goes through `v0`
+                    Kind::Assign { def, expr, .. } if fp_rets.contains(def) && !(read_vector && is_wide(expr)) => Some(*def),
+                    Kind::Call { .. } => Some(int_ret),
+                    _ => None,
+                };
+                if matches!(k, Kind::Assign { def, .. } if *def == int_ret) {
+                    read = false;
+                }
+                read |= k.uses().iter().any(|(v, _)| *v == int_ret);
+                read_vector |= k.uses().iter().any(|(v, _)| fp_rets.contains(v));
+                hit
             });
             match write {
                 Some(v) => found.push(v),
                 None => {
                     for p in preds.get(&block).into_iter().flatten() {
-                        if !seen.contains(p) {
-                            seen.push(*p);
-                            work.push((*p, None));
+                        if !seen.contains(&(*p, read, read_vector)) {
+                            seen.push((*p, read, read_vector));
+                            work.push((*p, None, read, read_vector));
                         }
                     }
                 }
@@ -252,7 +319,8 @@ pub(crate) fn rets(isa: Isa) -> Vec<Var> {
         Isa::RiscV => vec![FPBASE + 10],
         Isa::Mips => vec![FPBASE],
         Isa::Ppc => vec![FPBASE + 1],
-        Isa::X86 | Isa::A64 => Vec::new(),
+        Isa::A64 => vec![FPBASE],
+        Isa::X86 => Vec::new(),
     }
 }
 

@@ -4,7 +4,11 @@
 #include <string.h>
 #include <stdlib.h>
 
+#ifdef _MSC_VER
+#define KEEP __declspec(noinline)
+#else
 #define KEEP __attribute__((noinline, used))
+#endif
 
 struct node { int value; struct node *next; };
 
