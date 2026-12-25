@@ -880,7 +880,10 @@ fn sets_flags(i: &Instruction) -> bool {
 /// An instruction without a model: its text, the registers it reads and the ones it writes.
 fn generic(i: &Instruction) -> Kind {
     let name = format!("{:?}", i.opcode);
-    let writes_first = !["ST", "CM", "TST", "TEQ", "PUSH", "TBB", "TBH", "PLD", "MSR"].iter().any(|p| name.starts_with(p));
+    // Stores read their first operand, but an exclusive store (`strex r1, r0, [r2]`) writes its status there.
+    let exclusive_store = name.starts_with("STREX") || name.starts_with("STLEX");
+    let writes_first =
+        exclusive_store || !["ST", "CM", "TST", "TEQ", "PUSH", "TBB", "TBH", "PLD", "MSR"].iter().any(|p| name.starts_with(p));
     let (mut reads, mut writes) = (Vec::new(), Vec::new());
     let mut read = |r: Reg| {
         if r.number() != PC {
@@ -920,7 +923,8 @@ fn generic(i: &Instruction) -> Kind {
         }
     }
     // The second result of a long multiplication or a double load.
-    if name.contains("LAL") || name.contains("LSLD") || name.contains("ULL") || name == "UMAAL" || name.starts_with("LDRD") {
+    let second = ["LDRD", "LDREXD", "LDAEXD"].iter().any(|p| name.starts_with(p));
+    if name.contains("LAL") || name.contains("LSLD") || name.contains("ULL") || name == "UMAAL" || second {
         writes.extend(dst(&i.operands[1]));
     }
     // A system call takes its number and arguments in registers and returns in `r0`.
@@ -1199,6 +1203,24 @@ mod tests {
         // cmp r0, r2; sbcs r3, r1, r3; movlt r0, #1; movge r0, #0; bx lr: a 64-bit signed compare
         let c = arm(&[0xe150_0002, 0xe0d1_3003, 0xb3a0_0001, 0xa3a0_0000, 0xe12f_ff1e]);
         assert!(!c.contains("__asm") && !c.contains("__flags"), "{c}");
+    }
+
+    #[test]
+    fn an_exclusive_store_writes_its_status_register() {
+        // movs r1, #7; <store> r1, r0, [r2]; mov r0, r1; bx lr: what is returned is the status, not the 7
+        for store in
+            [[0xe842, 0x0100], [0xe8c2, 0x0f41], [0xe8c2, 0x0f51], [0xe8c2, 0x0fe1], [0xe8c2, 0x0fc1], [0xe8c2, 0x0371], [0xe8c2, 0x03f1]]
+        {
+            let b = blocks(&[(0x1000, &[0x2107, store[0], store[1], 0x4608, 0x4770], &[])]);
+            let c = c_text(&build(0x1000, &b), true);
+            assert!(c.contains("ex") && !c.contains("return 7;"), "{store:04x?}: {c}");
+        }
+        // The same in ARM state: mov r1, #7; strex r1, r0, [r2]; mov r0, r1; bx lr
+        let insns = [0xe3a0_1007u32, 0xe182_1f90, 0xe1a0_0001, 0xe12f_ff1e];
+        let insns = insns.iter().enumerate().map(|(k, w)| (0x1000 + 4 * k as u64, crate::arm::decode(false, &w.to_le_bytes()).unwrap()));
+        let b = Blocks::from([(0x1000, (insns.collect(), Vec::new()))]);
+        let c = c_text(&super::build(0x1000, &b, false, &|_| None), true);
+        assert!(c.contains("strex") && !c.contains("return 7;"), "{c}");
     }
 
     #[test]

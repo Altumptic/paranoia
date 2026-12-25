@@ -222,6 +222,35 @@ jobs:
         env:
           PARANOIA_REQUIRE_CPP: "1"
 
+  # Function discovery and naming on binaries from gcc, clang and rustc (ELF) and clang (Mach-O): the symbol table of
+  # the unstripped build is the ground truth, the tool opens the stripped one. See bench/toolchains.mjs.
+  toolchains:
+    name: Toolchain corpus (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master, 2026-10-16
+        with:
+          toolchain: 1.94.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build the CLI
+        run: cargo build --release -p paranoia-cli
+      - name: Measure
+        run: node bench/toolchains.mjs --cli target/release/paranoia --out bench/results/toolchains-${{ runner.os }}.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: toolchains-${{ runner.os }}
+          path: bench/results/toolchains-*.json
+          if-no-files-found: ignore
+
   x86-native:
     name: x86-64 pseudocode vs the processor
     runs-on: ubuntu-latest

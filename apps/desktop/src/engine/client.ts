@@ -223,6 +223,7 @@ export interface LedgerReport {
   ok: boolean;
   brokenAt: number | null;
   error: string | null;
+  errorCode?: "json" | "object" | "chain" | null;
   summary: {
     total: number;
     requests: number;
@@ -257,7 +258,6 @@ export interface DesktopBridge {
   checkForUpdates(): Promise<UpdateResult>;
   /** `process.platform` of the shell, available before the first paint. */
   platform: string;
-  reveal(path: string): Promise<void>;
   saveDialog(defaultName: string, filters: { name: string; extensions: string[] }[]): Promise<string | null>;
   writeText(path: string, text: string): Promise<void>;
   setTitleBar(color: string, symbolColor: string): void;
@@ -269,8 +269,10 @@ export interface DesktopBridge {
     /** `key`: undefined keeps the stored key, "" clears it. A remote host asks the user in a native dialog. */
     set(s: { endpoint: string; model: string; key?: string; redactStrings?: boolean; redactIps?: boolean }): Promise<AiSettings>;
     ask(req: {
-      task: "explain" | "name" | "suspicious" | "chat" | "triage";
-      /** `chat` only: the question, and the earlier turns (user, assistant, user, …). */
+      task: "explain" | "name" | "suspicious" | "chat" | "triage" | "triageChat";
+      /** Interface language, for the native confirmation dialog. */
+      lang?: "uk" | "en";
+      /** `chat` and `triageChat` only: the question, and the earlier turns (user, assistant, user, …). */
       question?: string;
       history?: { role: "user" | "assistant"; content: string }[];
       /** Naming many functions: the main process confirms the whole batch for a remote host and enforces `total`. */
@@ -293,7 +295,7 @@ export interface DesktopBridge {
     /** Verifies and summarises assistant-ledger.jsonl. */
     ledger(): Promise<LedgerReport>;
     /** Deletes assistant-ledger.jsonl after a native confirmation dialog. */
-    clearLedger(): Promise<boolean>;
+    clearLedger(lang?: "uk" | "en"): Promise<boolean>;
   };
   agent: {
     /** Read-only check for `paranoia` CLI, `rea`, and local store paths. */

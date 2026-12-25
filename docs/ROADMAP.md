@@ -101,7 +101,7 @@ Moved to the next releases: redaction of symbol and function names on request. S
 - [ ] A corpus of clang and Rust arm64 binaries on CI
 - [x] C·SSA recovers `else` (nested too), `while`, `do … while` and `for`, and writes a jump table as `switch (index)`, moving the blocks its cases name inside the `case`s when they form a run after the switch (27 of the 31 real switches measured; a case whose block is elsewhere keeps its `goto`, and fall-through still works); well-formedness (balanced braces, every `goto` has its label, no unused label) is checked on 3 393 real functions from three files (762 have an `else`), and all 31 functions whose jump table the line-based pseudocode finds get a `switch` in C·SSA too
 - [x] A comparison of x86-64 pseudocode with the processor itself ([VERIFICATION.md](VERIFICATION.md#x86-64)); C·SSA agrees on 20 000 random functions
-- [x] The line-based C view (now the second view) is labelled as less exact: it agrees with the processor on about a fifth of the random functions (it ignores operand widths and partial registers), and its tooltip says so and points to C·SSA
+- [x] The line-based C view (now the second view) is labelled as less exact: it agrees with the processor on only 2 % of the random functions and 96 % cannot be compared (it ignores operand widths and partial registers), and its tooltip says so and points to C·SSA
 - [ ] Widen what the comparison generates (`rol`, `adc`, string instructions, 8-bit shifts, calls, stack variables, jump tables) and fix what it finds
 - [x] C·SSA declares 32-bit variables `uint32_t` (step 1 of the plan below); further cast reduction needs signedness recovery (`int` vs `unsigned`)
 - [x] The QEMU comparison for AArch64 (64-bit and 32-bit forms; 60 000 random functions agree, see [VERIFICATION.md](VERIFICATION.md#aarch64))
@@ -110,12 +110,15 @@ Moved to the next releases: redaction of symbol and function names on request. S
 - [ ] Accessibility, still open: a screen-reader audit (the lint is static; it is not a screen-reader test)
 - [x] Make C·SSA the default on x86/x64: (1) 32-bit variables are `uint32_t` (signedness still open); (2) it applies the prototype and variable types you set and struct member access; (3) API constants; (4) `case` bodies inside the `switch` instead of `goto`s; (5) the app opens it first, and the line-based C view stays one click away
 
+What is left, who can do it and how to tell it is done: [OPEN-WORK.md](OPEN-WORK.md).
+
 ### 0.11: Linux and macOS packaging
 
 - [x] AppImage and `.deb` built by CI for x64 and ARM64 (since 0.9.0); Sigstore-signed checksums and attestations cover them
 - [x] Flatpak manifest (no network or home access by default) and a generator that fills it from a release's SHA256SUMS ([packaging/flatpak](../packaging/flatpak/README.md)); not yet built with `flatpak-builder` or submitted to Flathub
 - [x] Build the Flatpak with `flatpak-builder`: CI does it from the newest final release (x86-64) and runs the engine in the sandbox
-- [ ] Open the window inside the sandbox on a Linux desktop, then submit to Flathub
+- [x] The window opens inside the sandbox: CI starts the built Flatpak under a virtual display, waits for the window and keeps a screenshot (artifact `flatpak-window`)
+- [ ] Submit to Flathub (a pull request from the owner's account; steps in [OPEN-WORK.md](OPEN-WORK.md))
 - [x] macOS `.dmg` and `.zip` for arm64 and x64, ad-hoc signed (since 0.9.0)
 - [ ] macOS notarisation. This needs a paid Apple Developer ID, so it waits until there is one. Signing and notarisation are already wired behind the secrets in [SIGNING.md](SIGNING.md)
 - [x] CLI builds for Linux and macOS (since 0.8.0)

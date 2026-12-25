@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { noreturnTarget } from "../annotate";
 import { debug } from "../debug";
 import { useT } from "../i18n";
 import { hasNumber, openEnumDialog, setOperand, toggleHex } from "../operands";
@@ -52,6 +53,19 @@ export function ContextMenu() {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number; maxHeight: number } | null>(null);
   const st = useStore.getState;
+  // The function containing the clicked line, for "Mark as non-returning".
+  const [fn, setFn] = useState<{ va: number; start: number } | null>(null);
+  useEffect(() => {
+    if (!menu) return;
+    let live = true;
+    st()
+      .session?.functionAt(menu.va)
+      .then((f) => live && f && setFn({ va: menu.va, start: f.address }))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [menu, st]);
 
   useEffect(() => {
     if (!menu) return;
@@ -100,7 +114,9 @@ export function ContextMenu() {
   const isData = ins != null && ["db", "dw", "dd", "dq", "text", "extrn"].includes(ins.mnemonic);
   const isCond = ins?.flow === "condjump";
   const isCode = ins != null && !isData;
-  const isNoreturn = (st().annotations.noreturn_functions ?? []).includes(va);
+  const noreturnVa = noreturnTarget(ins, fn?.va === va ? fn.start : null);
+  const isNoreturn = noreturnVa != null && (st().annotations.noreturn_functions ?? []).includes(noreturnVa);
+  const noreturnName = st().functions.find((f) => f.address === noreturnVa)?.name ?? (noreturnVa == null ? null : fmtAddr(noreturnVa, info));
 
   const groups: Entry[][] = [
     [
@@ -130,9 +146,9 @@ export function ContextMenu() {
       { icon: Braces, label: t("m.makeFunction"), keys: "P", run: () => st().makeFunction(va), disabled: isData },
       {
         icon: CircleDot,
-        label: t(isNoreturn ? "m.unmarkNoreturn" : "m.markNoreturn"),
-        run: () => void st().setNoreturn(va, !isNoreturn),
-        disabled: isData,
+        label: noreturnName == null ? t("m.markNoreturn") : t(isNoreturn ? "cx.unmarkNoreturn" : "cx.markNoreturn", { name: noreturnName }),
+        run: () => void st().setNoreturn(noreturnVa!, !isNoreturn),
+        disabled: isData || noreturnVa == null,
       },
     ],
     [

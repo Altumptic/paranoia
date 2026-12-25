@@ -2,7 +2,7 @@ import { AlertTriangle, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { desktop, type LedgerReport } from "../engine/client";
-import { useT } from "../i18n";
+import { getLang, useT } from "../i18n";
 import { useStore } from "../store";
 import { useModal } from "./useModal";
 
@@ -57,7 +57,7 @@ export function LedgerDialog() {
   const clear = async () => {
     if (!desktop?.ai?.clearLedger) return;
     try {
-      const cleared = await desktop.ai.clearLedger();
+      const cleared = await desktop.ai.clearLedger(getLang());
       if (cleared) {
         toast(t("dlg.ledger.cleared"), "info");
         await load();
@@ -101,7 +101,7 @@ export function LedgerDialog() {
                   ? t("dlg.ledger.empty")
                   : report.ok
                     ? t("dlg.ledger.ok", { count: report.summary.total })
-                    : t("dlg.ledger.broken", { line: report.brokenAt ?? 0, error: report.error ?? "" })}
+                    : t("dlg.ledger.broken", { line: report.brokenAt ?? 0, error: report.errorCode ? t(`dlg.ledger.err.${report.errorCode}`) : (report.error ?? "") })}
               </span>
             </div>
 

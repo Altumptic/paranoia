@@ -1,4 +1,4 @@
-# Maintainer: Terrako contributors <altumptic@gmail.com>
+# Maintainer: Terrako contributors <contact@altumptic.com>
 pkgname=paranoia-cli-bin
 pkgver=@VERSION@
 pkgrel=1

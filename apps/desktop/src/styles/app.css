@@ -629,11 +629,6 @@ textarea {
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 25%, transparent);
 }
-.badge.warn {
-  color: var(--warn);
-  background: color-mix(in srgb, var(--warn) 10%, transparent);
-  border-color: color-mix(in srgb, var(--warn) 25%, transparent);
-}
 .badge.danger {
   color: var(--danger);
   background: color-mix(in srgb, var(--danger) 10%, transparent);
@@ -695,38 +690,6 @@ textarea {
     opacity: 1;
     transform: none;
   }
-}
-
-/* ---------- Resize handles ---------- */
-
-.resize-h {
-  width: 1px;
-  background: var(--line);
-  position: relative;
-  transition: background 0.15s;
-}
-.resize-h::after {
-  content: "";
-  position: absolute;
-  inset: 0 -3px;
-}
-.resize-h[data-separator="hover"],
-.resize-h[data-separator="active"] {
-  background: var(--accent);
-}
-.resize-v {
-  height: 1px;
-  background: var(--line);
-  position: relative;
-}
-.resize-v::after {
-  content: "";
-  position: absolute;
-  inset: -3px 0;
-}
-.resize-v[data-separator="hover"],
-.resize-v[data-separator="active"] {
-  background: var(--accent);
 }
 
 @media (prefers-reduced-motion: reduce) {

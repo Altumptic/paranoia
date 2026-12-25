@@ -7,8 +7,9 @@
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
-use std::io::Write;
+use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -294,48 +295,105 @@ fn is_v4_literal(s: &str) -> bool {
 }
 
 pub struct Ledger {
-    file: File,
     path: PathBuf,
-    /// SHA-256 of the last line written (or found when the file was opened).
-    prev: Option<String>,
+}
+
+/// How long a writer waits for another one to finish its line.
+const LOCK_WAIT: Duration = Duration::from_secs(2);
+/// A lock file older than this was left by a writer that died.
+const LOCK_STALE: Duration = Duration::from_secs(10);
+
+/// `<ledger>.lock`, present while a line is being chained and written, so two processes
+/// sharing a ledger do not both chain to the same line. Removed on drop.
+struct LockFile(PathBuf);
+
+impl LockFile {
+    fn acquire(ledger: &Path) -> std::io::Result<LockFile> {
+        let mut name = ledger.as_os_str().to_owned();
+        name.push(".lock");
+        let path = PathBuf::from(name);
+        let started = Instant::now();
+        loop {
+            match OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(_) => return Ok(LockFile(path)),
+                // Windows reports a lock file that is just being deleted as "permission denied".
+                Err(e) if matches!(e.kind(), ErrorKind::AlreadyExists | ErrorKind::PermissionDenied) => {
+                    let age = std::fs::metadata(&path).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+                    if age.is_some_and(|a| a > LOCK_STALE) {
+                        let _ = std::fs::remove_file(&path);
+                    } else if started.elapsed() > LOCK_WAIT {
+                        return Err(e);
+                    } else {
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+}
+
+impl Drop for LockFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// The last non-empty line of the file, read from the end, and whether the file ends
+/// inside a line (a write that was cut off).
+fn last_line(file: &mut File) -> std::io::Result<(Option<Vec<u8>>, bool)> {
+    let len = file.seek(SeekFrom::End(0))?;
+    let mut size = 4096u64;
+    loop {
+        let start = len.saturating_sub(size);
+        file.seek(SeekFrom::Start(start))?;
+        let mut buf = Vec::new();
+        file.read_to_end(&mut buf)?;
+        let unterminated = buf.last().is_some_and(|b| *b != b'\n');
+        let end = buf.iter().rposition(|b| !b.is_ascii_whitespace()).map_or(0, |i| i + 1);
+        match buf[..end].iter().rposition(|b| *b == b'\n') {
+            Some(i) => return Ok((Some(buf[i + 1..end].to_vec()), unterminated)),
+            None if start == 0 => return Ok(((end > 0).then(|| buf[..end].to_vec()), unterminated)),
+            None => size = size.saturating_mul(4),
+        }
+    }
 }
 
 impl Ledger {
     /// Opens `path` for appending (created if missing); earlier sessions are kept.
     pub fn open(path: &Path) -> std::io::Result<Ledger> {
-        // Continue the hash chain of an existing ledger.
-        let prev = match std::fs::read_to_string(path) {
-            Ok(t) => t.lines().rev().find(|l| !l.trim().is_empty()).map(|l| sha256_hex(l.as_bytes())),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e),
-        };
-        let file = OpenOptions::new().create(true).append(true).open(path)?;
-        Ok(Ledger { file, path: path.to_path_buf(), prev })
+        OpenOptions::new().create(true).read(true).append(true).open(path)?;
+        Ok(Ledger { path: path.to_path_buf() })
     }
 
     pub fn path(&self) -> &Path {
         &self.path
     }
 
-    /// A ledger whose writes fail, to test that results are withheld.
+    /// A ledger whose writes fail, to test that results are withheld: its file is
+    /// replaced by a directory.
     #[cfg(test)]
     pub fn read_only_for_tests(path: &Path) -> Ledger {
-        Ledger { file: File::open(path).unwrap(), path: path.to_path_buf(), prev: None }
+        std::fs::remove_file(path).unwrap();
+        std::fs::create_dir(path).unwrap();
+        Ledger { path: path.to_path_buf() }
     }
 
     /// Writes one JSON line and flushes it to disk before returning. Each line carries the
     /// SHA-256 of the line before it (`prev`), so removing, inserting or rewriting a line
-    /// breaks the chain at that point.
+    /// breaks the chain at that point. The line before is read from the file under a lock
+    /// each time, because another process may have appended to the same ledger.
     pub fn record(&mut self, mut entry: Value) -> std::io::Result<()> {
+        let _lock = LockFile::acquire(&self.path)?;
+        let mut file = OpenOptions::new().create(true).read(true).append(true).open(&self.path)?;
+        let (last, unterminated) = last_line(&mut file)?;
         if let Some(o) = entry.as_object_mut() {
             o.insert("time".into(), Value::from(unix_time()));
-            o.insert("prev".into(), self.prev.clone().map_or(Value::Null, Value::from));
+            o.insert("prev".into(), last.map_or(Value::Null, |l| Value::from(sha256_hex(&l))));
         }
-        let line = entry.to_string();
-        writeln!(self.file, "{line}")?;
-        self.file.sync_data()?;
-        self.prev = Some(sha256_hex(line.as_bytes()));
-        Ok(())
+        let start = if unterminated { "\n" } else { "" };
+        file.write_all(format!("{start}{entry}\n").as_bytes())?;
+        file.sync_data()
     }
 }
 
@@ -490,6 +548,34 @@ mod tests {
         assert_eq!(lines[1]["tool"], "xrefs_to");
         assert!(lines[0]["time"].as_u64().unwrap() > 1_700_000_000);
         assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+
+    #[test]
+    fn interleaved_writers_keep_one_chain() {
+        let path = std::env::temp_dir().join(format!("paranoia-ledger-two-{}.jsonl", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let session = || serde_json::json!({ "event": "session" });
+        let mut a = Ledger::open(&path).unwrap();
+        let mut b = Ledger::open(&path).unwrap();
+        for _ in 0..3 {
+            a.record(session()).unwrap();
+            b.record(session()).unwrap();
+        }
+        // At the same time, and with lines longer than one read from the end.
+        std::thread::scope(|s| {
+            for mut l in [a, b] {
+                s.spawn(move || {
+                    for _ in 0..25 {
+                        l.record(serde_json::json!({ "event": "session", "pad": "x".repeat(10_000) })).unwrap();
+                    }
+                });
+            }
+        });
+        let text = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let r = verify(&text);
+        assert!(r.bad.is_empty(), "{:?}", r.bad);
+        assert_eq!(r.sessions, 56);
     }
 
     #[test]

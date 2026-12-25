@@ -199,11 +199,43 @@ fn classes_in_pseudocode() {
     let fields: Vec<(String, u64)> = bin.class_fields("Book").into_iter().map(|f| (f.name, f.elem_size)).collect();
     let field = |n: &str, size: u64| fields.contains(&(n.to_string(), size));
     assert!(field("vftable", 8) && field("field_8", 4) && field("field_10", 8) && field("field_18", 4), "{fields:?}");
+    // Slot 4, `card`, returns a structure: on x86-64 and ARM the hidden buffer is not `this`.
+    if cfg!(target_arch = "x86_64") {
+        let card = text(&bin, class("Book").vtables[0].methods[4]);
+        assert!(!card.contains("Book * a1"), "the buffer for the result is not the object:\n{card}");
+    }
     // `main` builds both objects and deletes them through their tables.
     let main = bin.xrefs_to(class("Pen").vtables[0].address).iter().find_map(|x| x.function).expect("a function that uses the table");
     let main = text(&bin, main);
     assert!(main.contains("->vftable = &Book::vftable;") && main.contains("->vftable = &Pen::vftable;"), "{main}");
     assert!(main.contains("->vfunc_1();"), "a virtual call on a known object names the slot:\n{main}");
+}
+
+/// A shared library exports its classes, so `type_info` objects and tables are filled by symbolic relocations.
+#[test]
+fn itanium_classes_in_a_stripped_shared_library() {
+    let dir = out_dir();
+    let so = dir.join("libclasses.so");
+    let built = Command::new("c++")
+        .args(["-O1", "-fno-exceptions", "-fno-threadsafe-statics", "-fPIC", "-shared", "-s", "-DTERRAKO_HOSTED", "-o"])
+        .arg(&so)
+        .arg(source())
+        .status()
+        .is_ok_and(|s| s.success());
+    if !built || !cfg!(target_os = "linux") {
+        return missing("a C++ compiler for this host");
+    }
+    let mut bin = Binary::load("libclasses.so", std::fs::read(&so).unwrap()).unwrap();
+    bin.analyze();
+    let found = names(&bin);
+    for want in ["Logger", "Tracked", "geo::Circle", "geo::Rect", "geo::Square"] {
+        assert!(found.iter().any(|n| n == want), "{want} missing from {found:?}");
+    }
+    let class = |n: &str| bin.classes().iter().find(|c| c.name == n).unwrap();
+    assert_eq!(class("geo::Rect").vtables[0].methods.len(), 3, "area, sides, name");
+    for b in ["geo::Rect", "geo::Shape", "Logger"] {
+        assert!(class("Tracked").bases.iter().any(|x| x == b), "Tracked lacks base {b}");
+    }
 }
 
 #[test]

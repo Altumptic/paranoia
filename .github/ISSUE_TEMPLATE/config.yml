@@ -5,7 +5,7 @@ contact_links:
     about: Please report privately, not in a public issue.
   - name: Report a fake site, account or app, or ask for a correction
     url: https://github.com/Altumptic/Terrako/blob/main/SECURITY.md#where-to-send-what
-    about: Write to altumptic@gmail.com, not in a public issue.
+    about: Write to contact@altumptic.com, not in a public issue.
   - name: Where to ask what
     url: https://github.com/Altumptic/Terrako/blob/main/SUPPORT.md
     about: Usage questions, what to include, and what never to post publicly.

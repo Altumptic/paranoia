@@ -22,7 +22,7 @@ export const LINKS = {
 } as const;
 
 /** Where vulnerability reports, corrections and reports of fake copies go (also in SECURITY.md). */
-export const REPORT_EMAIL = "altumptic@gmail.com";
+export const REPORT_EMAIL = "security@altumptic.com";
 
 export const DESCRIPTION: Key = "about.desc";
 
