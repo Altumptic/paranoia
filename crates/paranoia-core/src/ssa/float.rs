@@ -208,23 +208,32 @@ pub(super) fn float_returns(items: &mut Items, int_ret: Var, fp_rets: &[Var]) {
     }
     let nearest = |items: &Items, from: u64, upto: Option<usize>| -> Vec<Var> {
         let mut found = Vec::new();
-        let mut seen = vec![from];
-        let mut work = vec![(from, upto)];
-        while let Some((block, upto)) = work.pop() {
+        let mut seen = vec![(from, false)];
+        let mut work = vec![(from, upto, false)];
+        while let Some((block, upto, mut read)) = work.pop() {
             let list = &items[&block].0;
             let end = upto.unwrap_or(list.len());
-            let write = list[..end].iter().rev().flat_map(|i| i.kinds.iter().rev()).find_map(|k| match k {
-                Kind::Assign { def, .. } if *def == int_ret || fp_rets.contains(def) => Some(*def),
-                Kind::Call { .. } => Some(int_ret),
-                _ => None,
+            let write = list[..end].iter().rev().flat_map(|i| i.kinds.iter().rev()).find_map(|k| {
+                let hit = match k {
+                    // an integer the code went on to use is a step of the computation, not what the function returns
+                    Kind::Assign { def, .. } if *def == int_ret && !read => Some(*def),
+                    Kind::Assign { def, .. } if fp_rets.contains(def) => Some(*def),
+                    Kind::Call { .. } => Some(int_ret),
+                    _ => None,
+                };
+                if matches!(k, Kind::Assign { def, .. } if *def == int_ret) {
+                    read = false;
+                }
+                read |= k.uses().iter().any(|(v, _)| *v == int_ret);
+                hit
             });
             match write {
                 Some(v) => found.push(v),
                 None => {
                     for p in preds.get(&block).into_iter().flatten() {
-                        if !seen.contains(p) {
-                            seen.push(*p);
-                            work.push((*p, None));
+                        if !seen.contains(&(*p, read)) {
+                            seen.push((*p, read));
+                            work.push((*p, None, read));
                         }
                     }
                 }

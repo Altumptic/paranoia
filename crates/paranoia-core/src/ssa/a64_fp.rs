@@ -94,9 +94,26 @@ pub(super) fn lift(i: &Instruction, ip: u64, state: Compared) -> Option<Vec<(Kin
                 plain(int_assign(super::a64::var(n), width(size), un(float::op("to", fp), use_of(s))))
             }
         },
+        // `movi d0, #0`: the zero gcc writes into a scalar
+        O::MOVI => {
+            let (d, fp) = freg(&ops[0])?;
+            matches!(ops[1], Operand::Immediate(0) | Operand::Imm64(0)).then_some(())?;
+            plain(assign(d, constant(0.0, fp)))
+        }
         O::SCVTF | O::UCVTF => {
             let (d, fp) = freg(&ops[0])?;
             let signed = i.opcode == O::SCVTF;
+            // the integer is in a floating-point register: its bits
+            if let Some((s, from)) = freg(&ops[1]) {
+                (from == fp && ops[2] == Operand::Nothing).then_some(())?;
+                let name = match (fp, signed) {
+                    (Fp::S, true) => "i2f",
+                    (Fp::S, false) => "u2f",
+                    (Fp::D, true) => "l2f",
+                    (Fp::D, false) => "ul2f",
+                };
+                return plain(assign(d, un(float::op(name, fp), un(float::op("to", fp), use_of(s)))));
+            }
             let &Operand::Register(size, _) = &ops[1] else { return None };
             let value = reg(&ops[1])?;
             let (name, value) = match (size, signed) {
@@ -108,6 +125,18 @@ pub(super) fn lift(i: &Instruction, ip: u64, state: Compared) -> Option<Vec<(Kin
             plain(assign(d, un(float::op(name, fp), value)))
         }
         O::FCVTZS | O::FCVTZU => {
+            // into a floating-point register: it then holds the bits of the integer
+            if let Some((d, to)) = freg(&ops[0]) {
+                let (s, fp) = freg(&ops[1])?;
+                (to == fp && ops[2] == Operand::Nothing).then_some(())?;
+                let name = match (fp, i.opcode) {
+                    (Fp::S, O::FCVTZS) => "f2i",
+                    (Fp::S, _) => "f2u",
+                    (Fp::D, O::FCVTZS) => "f2l",
+                    (Fp::D, _) => "f2ul",
+                };
+                return plain(assign(d, un(float::op("from", fp), un(float::op(name, fp), use_of(s)))));
+            }
             let &Operand::Register(size, n) = &ops[0] else { return None };
             let (s, fp) = freg(&ops[1])?;
             // the fixed-point forms have a third operand
