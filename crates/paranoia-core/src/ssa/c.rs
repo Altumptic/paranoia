@@ -1112,15 +1112,22 @@ impl Gen<'_> {
                 all.extend(s.kind.uses());
             }
         }
+        // A register used whole is not also used as a scalar (the lifter leaves such a one as text), so every value
+        // of it is a vector.
+        let wide: HashSet<Var> = fk.iter().filter(|(_, p)| **p == Fp::V).map(|(k, _)| k.0).collect();
         for k in all.into_iter().filter(|k| float::is_fp(k.0)) {
-            fk.entry(k).or_insert(Fp::D);
+            if wide.contains(&k.0) {
+                fk.insert(k, Fp::V);
+            } else {
+                fk.entry(k).or_insert(Fp::D);
+            }
         }
         // Stack slots that hold floating-point values.
         let mut fslots: BTreeMap<i64, Fp> = BTreeMap::new();
         fn loads(e: &Expr, out: &mut Vec<(Expr, Fp)>) {
             match e {
                 Expr::Un(op, a) if op.starts_with("f.ld.") => {
-                    out.push(((**a).clone(), if op.ends_with('s') { Fp::S } else { Fp::D }));
+                    out.push(((**a).clone(), suffix(op)));
                     loads(a, out);
                 }
                 Expr::Bin(_, a, b) => {
@@ -1162,7 +1169,7 @@ impl Gen<'_> {
         use super::float::Fp;
         let rest = op.strip_prefix("f.").unwrap_or(op);
         let (name, p) = rest.rsplit_once('.').unwrap_or((rest, "d"));
-        let fp = if p == "s" { Fp::S } else { Fp::D };
+        let fp = suffix(op);
         let paren = |out: &mut Vec<Token>, open: bool| {
             if !top {
                 out.push(tok(if open { "(" } else { ")" }, TokenKind::Punct));
@@ -1251,7 +1258,7 @@ impl Gen<'_> {
                 out.push(tok(if name == "f2l" { "(__int64)" } else { "(uint64_t)" }, TokenKind::Keyword));
                 self.float_operand(a, out);
             }
-            ("ld", [a]) if self.constant_of(a, fp).is_some() => {
+            ("ld", [a]) if fp != Fp::V && self.constant_of(a, fp).is_some() => {
                 out.push(tok(self.constant_of(a, fp).expect("checked"), TokenKind::Number));
             }
             ("ld", [a]) => {
@@ -1505,6 +1512,18 @@ impl SsaFunction {
             None
         };
         let isa = self.isa;
+        // Registers used whole anywhere: copy buffers and lane work, not arguments of the calls that follow.
+        let wide: HashSet<Var> = self
+            .blocks
+            .iter()
+            .flat_map(|b| &b.stmts)
+            .filter_map(|s| match &s.kind {
+                Kind::Assign { def, expr, .. } if super::float::is_wide(expr) => Some(*def),
+                Kind::Store { size: 16, val: Expr::Use(v, _), .. } => Some(*v),
+                _ => None,
+            })
+            .filter(|v| super::float::is_fp(*v))
+            .collect();
         for b in &mut self.blocks {
             // Argument registers set since the last call. Those that merge several values here were set on the way in.
             let mut set: HashSet<Var> =
@@ -1544,7 +1563,7 @@ impl SsaFunction {
                         let kept: Vec<Expr> = super::float::args(isa)
                             .into_iter()
                             .zip(args.split_off(from))
-                            .filter(|(r, _)| set.contains(r))
+                            .filter(|(r, _)| set.contains(r) && !wide.contains(r))
                             .map(|(_, e)| e)
                             .collect();
                         args.truncate(n + usize::from(indirect));
@@ -3063,6 +3082,15 @@ fn drop_unreachable(lines: &mut Vec<PseudoLine>) {
 fn drop_unused_labels(lines: &mut Vec<PseudoLine>) {
     let targets: HashSet<String> = lines.iter().filter_map(|l| goto_target(l).map(str::to_string)).collect();
     lines.retain(|l| !is_label(l) || targets.contains(&l.tokens[0].t));
+}
+
+/// The precision an operator's name ends in.
+fn suffix(op: &str) -> super::float::Fp {
+    match op.rsplit_once('.').map(|x| x.1) {
+        Some("s") => super::float::Fp::S,
+        Some("v") => super::float::Fp::V,
+        _ => super::float::Fp::D,
+    }
 }
 
 /// A finite floating-point number as C writes it.

@@ -455,10 +455,10 @@ mod tests {
     fn vectors() {
         // movi v0.2d, #0; stp q0, q0, [x0]; ret — zeroing memory: nothing is returned
         let c = c_of(&[0x6f00_e400, 0xad00_0000, RET]);
-        assert!(c.contains("__dup_2d(0)") && c.contains("*(vec128 *)") && c.starts_with("void "), "{c}");
+        assert!(c.contains("__dup_2d(0)") && c.contains("*(vec128 *)") && !c.contains("double") && c.starts_with("void "), "{c}");
         // ldr q1, [x1]; ldr q2, [x2]; add v0.4s, v1.4s, v2.4s; str q0, [x0]
         let c = c_of(&[0x3dc0_0021, 0x3dc0_0042, 0x4ea2_8420, 0x3d80_0000, RET]);
-        assert!(c.contains("__add_4s(") && !c.contains("__asm"), "{c}");
+        assert!(c.contains("__add_4s(") && !c.contains("__asm") && c.contains("*(vec128 *)(a2)") && !c.contains("double"), "{c}");
         // the same register used as a scalar too: the vector instruction stays text
         let c = c_of(&[0x6f00_e400, 0x1e26_0000, RET]);
         assert!(c.contains("movi v0.2d") && c.contains("__asm"), "{c}");
