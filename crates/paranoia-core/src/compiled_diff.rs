@@ -448,6 +448,8 @@ fn build_and_run(prefix: &str, target: &Target, p: &Program, opt: &str) -> Resul
         let (out_path, in_path) = (linux_path(&elf), linux_path(&c));
         let mut args = vec![target.gcc, "-std=gnu11", opt, "-fwrapv", "-fno-tree-vectorize", "-fno-unroll-loops"];
         args.extend(target.flags);
+        // gcc builds a table only from some number of cases on (11 on AArch64), more than the program's switches have.
+        args.push("--param=case-values-threshold=5");
         args.extend(["-w", "-o", &out_path, &in_path]);
         let cc = tool(prefix, &args)?;
         if !cc.status.success() {
