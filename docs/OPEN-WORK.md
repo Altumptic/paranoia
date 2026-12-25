@@ -23,13 +23,13 @@ Rules for all of them:
 
 **Done when.** The QEMU comparison runs float functions of that architecture with no mismatch, and the roadmap row loses "no floating point" for it. Known limits to write down: NaN ordering, `s` and `d` registers on ARM that overlap, calls to functions whose prototype is unknown.
 
-## 2. Jump tables for `switch` (ARM32, RISC-V, MIPS, PowerPC)
+## 2. Jump tables for `switch` on AArch64
 
-**Now.** x86 and AArch64 recover tables; the four above do not.
+ARM32, Thumb-2, RISC-V, MIPS and PowerPC recover them now (`switch_risc.rs`), x86 did before. AArch64 does not: a table jump stays a jump to an unknown address.
 
-**Who.** The owner has this in progress. Nobody else should touch the files it changes (`switch.rs`, the lifters) until it lands.
+**Also open.** Tables whose address or bound is loaded in front of the range check's straight line, and MIPS `$gp`-relative tables.
 
-**Done when.** Each architecture has a test with a compiled `switch` (gcc, `-O2`) that recovers the case count and the targets, and the QEMU comparison includes a function with a table.
+**Done when.** A compiled `switch` (gcc, `-O2`) recovers its case count and targets, and `compiled_switch_pseudocode_matches_the_processor` no longer skips `aarch64`.
 
 ## 3. Checks on clang, Rust, MSVC and Mach-O binaries
 
