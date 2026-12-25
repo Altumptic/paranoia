@@ -64,6 +64,11 @@ jobs:
         run: rustup target add x86_64-unknown-linux-musl
       - name: Build the CLI
         run: cargo build --release --locked -p paranoia-cli
+      # The pinned musl toolchain (115 MB). The generator checks its SHA-256 before use.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/paranoia-sigpack-musl/x86_64-linux-musl-cross.tgz
+          key: musl-cross-c5d410d9f82a4f24c549fe5d24f988f85b2679b452413a9f7e5f7b956f2fe7ea
       - name: Rebuild the Rust std and musl packs and check the committed ones
         run: node scripts/build-sigpack.mjs rust musl --check --work "$RUNNER_TEMP/sigpack-work"
       - name: Go on Linux needs no signature pack (pclntab check)
