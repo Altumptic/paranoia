@@ -1227,6 +1227,15 @@ impl Gen<'_> {
                 out.push(tok("(unsigned)", TokenKind::Keyword));
                 self.float_operand(a, out);
             }
+            ("l2f" | "ul2f", [a]) => {
+                out.push(tok(format!("({})", fp.c_type()), TokenKind::Keyword));
+                out.push(tok(if name == "l2f" { "(__int64)" } else { "(uint64_t)" }, TokenKind::Keyword));
+                self.float_operand(a, out);
+            }
+            ("f2l" | "f2ul", [a]) => {
+                out.push(tok(if name == "f2l" { "(__int64)" } else { "(uint64_t)" }, TokenKind::Keyword));
+                self.float_operand(a, out);
+            }
             ("ld", [a]) if self.constant_of(a, fp).is_some() => {
                 out.push(tok(self.constant_of(a, fp).expect("checked"), TokenKind::Number));
             }

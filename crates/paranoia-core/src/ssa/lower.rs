@@ -313,6 +313,8 @@ fn push(stmts: &mut Vec<Stmt>, address: u64, kinds: Vec<Kind>) {
 pub(super) enum Compared {
     /// `cmp a, b`: every condition.
     Both,
+    /// Two floating-point values compared (AArch64 `fcmp`): every condition but the overflow ones.
+    Float,
     /// Compared as signed values (PowerPC `cmpw`).
     Signed,
     /// Compared as unsigned values (PowerPC `cmplw`).
@@ -332,7 +334,8 @@ pub(super) enum Compared {
 impl Compared {
     /// What holds when the last compare is one of the two.
     pub fn meet(self, other: Compared) -> Compared {
-        let equality = |c| matches!(c, Compared::Both | Compared::Signed | Compared::Zero | Compared::Equal | Compared::NoCarry);
+        let equality =
+            |c| matches!(c, Compared::Both | Compared::Float | Compared::Signed | Compared::Zero | Compared::Equal | Compared::NoCarry);
         match (self, other) {
             (a, b) if a == b => a,
             (a, b) if equality(a) && equality(b) => Compared::Equal,
@@ -345,6 +348,10 @@ impl Compared {
     pub fn test(self, cc: &str) -> Cond {
         let cc = match (self, cc) {
             (Compared::Both, cc) => cc,
+            // `mi` is less and `pl` is its opposite, as `lo` and `hs` are here (NaN aside)
+            (Compared::Float, "s") => "l",
+            (Compared::Float, "ns") => "ge",
+            (Compared::Float, cc) if cc != "o" && cc != "no" => cc,
             (Compared::Signed | Compared::Zero | Compared::Equal, "e" | "ne") => cc,
             (Compared::Less, "l" | "ge") => cc,
             // against 0 the sign says less than

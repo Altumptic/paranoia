@@ -77,7 +77,7 @@ pub(crate) fn op(name: &str, fp: Fp) -> &'static str {
     }
     table!(
         "add", "sub", "mul", "div", "min", "max", "neg", "abs", "sqrt", "ld", "i2f", "u2f", "f2i", "f2u", "from", "to", "lo", "hi", "cvt",
-        "lo2", "sethi"
+        "lo2", "sethi", "l2f", "ul2f", "f2l", "f2ul"
     )
 }
 
@@ -104,7 +104,24 @@ pub(crate) fn result_of(op: &str) -> Option<Fp> {
     let (name, fp) = split(op)?;
     matches!(
         name,
-        "add" | "sub" | "mul" | "div" | "min" | "max" | "neg" | "abs" | "sqrt" | "ld" | "from" | "i2f" | "u2f" | "cvt" | "lo2" | "sethi"
+        "add"
+            | "sub"
+            | "mul"
+            | "div"
+            | "min"
+            | "max"
+            | "neg"
+            | "abs"
+            | "sqrt"
+            | "ld"
+            | "from"
+            | "i2f"
+            | "u2f"
+            | "l2f"
+            | "ul2f"
+            | "cvt"
+            | "lo2"
+            | "sethi"
     )
     .then_some(fp)
 }
@@ -113,7 +130,8 @@ pub(crate) fn result_of(op: &str) -> Option<Fp> {
 pub(crate) fn operand_of(op: &str) -> Option<Fp> {
     let (name, fp) = split(op)?;
     match name {
-        "add" | "sub" | "mul" | "div" | "min" | "max" | "neg" | "abs" | "sqrt" | "f2i" | "f2u" | "to" | "lo" | "hi" | "sethi" => Some(fp),
+        "add" | "sub" | "mul" | "div" | "min" | "max" | "neg" | "abs" | "sqrt" | "f2i" | "f2u" | "f2l" | "f2ul" | "to" | "lo" | "hi"
+        | "sethi" => Some(fp),
         // `cvt.s`: a double converted to a float; `cvt.d`: a float converted to a double
         "cvt" => Some(if fp == Fp::S { Fp::D } else { Fp::S }),
         _ => None,
@@ -125,6 +143,7 @@ pub(super) fn kind_of(e: &Expr, of: &dyn Fn(Var, u32) -> Option<Fp>) -> Option<F
     match e {
         Expr::Use(v, n) => of(*v, *n),
         Expr::Bin(op, ..) | Expr::Un(op, _) => result_of(op),
+        Expr::Select(s) => kind_of(&s.then, of).or_else(|| kind_of(&s.otherwise, of)),
         _ => None,
     }
 }
@@ -158,7 +177,9 @@ pub(crate) fn args(isa: Isa) -> Vec<Var> {
         // o32 passes the first two in f12 and f14; the 64-bit ABIs use f12 to f19
         Isa::Mips => (12..20).map(|n| FPBASE + n).collect(),
         Isa::Ppc => (1..14).map(|n| FPBASE + n).collect(),
-        Isa::X86 | Isa::A64 => Vec::new(),
+        // d0–d7
+        Isa::A64 => (0..8).map(|n| FPBASE + n).collect(),
+        Isa::X86 => Vec::new(),
     }
 }
 
@@ -169,7 +190,9 @@ pub(crate) fn saved(isa: Isa) -> Vec<Var> {
         Isa::RiscV => [8, 9].into_iter().chain(18..28).map(|n| FPBASE + n).collect(),
         Isa::Mips => (20..32).map(|n| FPBASE + n).collect(),
         Isa::Ppc => (14..32).map(|n| FPBASE + n).collect(),
-        Isa::X86 | Isa::A64 => Vec::new(),
+        // d8–d15
+        Isa::A64 => (8..16).map(|n| FPBASE + n).collect(),
+        Isa::X86 => Vec::new(),
     }
 }
 
@@ -252,7 +275,8 @@ pub(crate) fn rets(isa: Isa) -> Vec<Var> {
         Isa::RiscV => vec![FPBASE + 10],
         Isa::Mips => vec![FPBASE],
         Isa::Ppc => vec![FPBASE + 1],
-        Isa::X86 | Isa::A64 => Vec::new(),
+        Isa::A64 => vec![FPBASE],
+        Isa::X86 => Vec::new(),
     }
 }
 

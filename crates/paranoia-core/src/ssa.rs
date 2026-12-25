@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use crate::model::Edge;
 
 pub(crate) mod a64;
+mod a64_fp;
 pub(crate) mod arm;
 mod arm_fp;
 mod c;

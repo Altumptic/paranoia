@@ -1,0 +1,231 @@
+//! AArch64 scalar floating point (`s` and `d` registers). `sN` and `dN` are one variable, `f<N>`: a write of either
+//! replaces the register.
+
+use super::a64::{assign as int_assign, condition, mem, reg, sx32, with_writeback, zx32};
+use super::float::{self, Fp, FPBASE, FPSCR_A, FPSCR_B};
+use super::lower::{choose, un, use_of, Compared, FLAG_A, FLAG_B};
+use super::{Expr, Kind, Var};
+use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand, SIMDSizeCode, SizeCode};
+
+/// A scalar single or double register.
+pub(super) fn freg(op: &Operand) -> Option<(Var, Fp)> {
+    match *op {
+        Operand::SIMDRegister(SIMDSizeCode::S, n) => Some((FPBASE + n as u8, Fp::S)),
+        Operand::SIMDRegister(SIMDSizeCode::D, n) => Some((FPBASE + n as u8, Fp::D)),
+        _ => None,
+    }
+}
+
+fn assign(def: Var, expr: Expr) -> Kind {
+    Kind::Assign { def, ver: 0, expr, width: 64 }
+}
+
+fn bin(op: &'static str, a: Expr, b: Expr) -> Expr {
+    Expr::Bin(op, Box::new(a), Box::new(b))
+}
+
+/// The bits of a constant as the integer the IR keeps.
+fn constant(value: f64, fp: Fp) -> Expr {
+    let bits = match fp {
+        Fp::S => i64::from((value as f32).to_bits()),
+        Fp::D => value.to_bits() as i64,
+    };
+    un(float::op("from", fp), Expr::Const(bits))
+}
+
+/// A source: a register, or a constant.
+fn source(op: &Operand, fp: Fp) -> Option<Expr> {
+    match *op {
+        Operand::ImmediateDouble(v) => Some(constant(v, fp)),
+        Operand::Immediate(0) => Some(constant(0.0, fp)),
+        _ => freg(op).map(|(v, _)| use_of(v)),
+    }
+}
+
+fn width(s: SizeCode) -> u8 {
+    match s {
+        SizeCode::X => 64,
+        SizeCode::W => 32,
+    }
+}
+
+/// What a floating-point instruction does: statements, each with whether it sets the flags. `None` for every other
+/// instruction and for the forms that are not modelled (vectors, half precision, fused multiply-add).
+pub(super) fn lift(i: &Instruction, ip: u64, state: Compared) -> Option<Vec<(Kind, bool)>> {
+    use Opcode as O;
+    let ops = &i.operands;
+    let plain = |k: Kind| Some(vec![(k, false)]);
+    match i.opcode {
+        O::FADD | O::FSUB | O::FMUL | O::FDIV | O::FMAXNM | O::FMINNM | O::FNMUL => {
+            let (d, fp) = freg(&ops[0])?;
+            let name = match i.opcode {
+                O::FADD => "add",
+                O::FSUB => "sub",
+                O::FMUL | O::FNMUL => "mul",
+                O::FDIV => "div",
+                O::FMAXNM => "max",
+                _ => "min",
+            };
+            let value = bin(float::op(name, fp), source(&ops[1], fp)?, source(&ops[2], fp)?);
+            plain(assign(d, if i.opcode == O::FNMUL { un(float::op("neg", fp), value) } else { value }))
+        }
+        O::FNEG | O::FABS | O::FSQRT => {
+            let (d, fp) = freg(&ops[0])?;
+            let name = match i.opcode {
+                O::FNEG => "neg",
+                O::FABS => "abs",
+                _ => "sqrt",
+            };
+            plain(assign(d, un(float::op(name, fp), source(&ops[1], fp)?)))
+        }
+        O::FCVT => {
+            let ((d, to), (s, from)) = (freg(&ops[0])?, freg(&ops[1])?);
+            (to != from).then_some(())?;
+            plain(assign(d, un(float::op("cvt", to), use_of(s))))
+        }
+        O::FMOV => match (freg(&ops[0]), &ops[1]) {
+            // into a floating-point register: another one, a constant, or the bits of a core register
+            (Some((d, fp)), Operand::Register(..)) => plain(assign(d, un(float::op("from", fp), reg(&ops[1])?))),
+            (Some((d, fp)), op) => plain(assign(d, source(op, fp)?)),
+            (None, _) => {
+                let &Operand::Register(size, n) = &ops[0] else { return None };
+                let (s, fp) = freg(&ops[1])?;
+                (n != 31).then_some(())?;
+                plain(int_assign(super::a64::var(n), width(size), un(float::op("to", fp), use_of(s))))
+            }
+        },
+        O::SCVTF | O::UCVTF => {
+            let (d, fp) = freg(&ops[0])?;
+            let signed = i.opcode == O::SCVTF;
+            let &Operand::Register(size, _) = &ops[1] else { return None };
+            let value = reg(&ops[1])?;
+            let (name, value) = match (size, signed) {
+                (SizeCode::W, true) => ("i2f", sx32(value)),
+                (SizeCode::W, false) => ("u2f", zx32(value)),
+                (SizeCode::X, true) => ("l2f", value),
+                (SizeCode::X, false) => ("ul2f", value),
+            };
+            plain(assign(d, un(float::op(name, fp), value)))
+        }
+        O::FCVTZS | O::FCVTZU => {
+            let &Operand::Register(size, n) = &ops[0] else { return None };
+            let (s, fp) = freg(&ops[1])?;
+            // the fixed-point forms have a third operand
+            (n != 31 && ops[2] == Operand::Nothing).then_some(())?;
+            let name = match (size, i.opcode) {
+                (SizeCode::W, O::FCVTZS) => "f2i",
+                (SizeCode::W, _) => "f2u",
+                (SizeCode::X, O::FCVTZS) => "f2l",
+                (SizeCode::X, _) => "f2ul",
+            };
+            plain(int_assign(super::a64::var(n), width(size), un(float::op(name, fp), use_of(s))))
+        }
+        O::FCMP | O::FCMPE => {
+            let (a, fp) = freg(&ops[0])?;
+            let b = source(&ops[1], fp)?;
+            Some(vec![
+                (assign(FPSCR_A, use_of(a)), false),
+                (assign(FPSCR_B, b), false),
+                (assign(FLAG_A, use_of(FPSCR_A)), false),
+                (assign(FLAG_B, use_of(FPSCR_B)), true),
+            ])
+        }
+        O::FCSEL => {
+            let (d, fp) = freg(&ops[0])?;
+            let c = condition(&ops[3], state)?;
+            plain(assign(d, choose(&c, source(&ops[1], fp)?, source(&ops[2], fp)?)))
+        }
+        O::LDR | O::LDUR => {
+            let (d, fp) = freg(&ops[0])?;
+            Some(with_writeback(mem(&ops[1], ip)?, |addr| vec![(assign(d, un(float::op("ld", fp), addr)), false)]))
+        }
+        O::STR | O::STUR => {
+            let (s, fp) = freg(&ops[0])?;
+            Some(with_writeback(mem(&ops[1], ip)?, |addr| vec![(Kind::Store { size: fp.bytes(), addr, val: use_of(s) }, false)]))
+        }
+        O::LDP | O::STP => {
+            let ((a, fp), (b, _)) = (freg(&ops[0])?, freg(&ops[1])?);
+            let load = i.opcode == O::LDP;
+            Some(with_writeback(mem(&ops[2], ip)?, |addr| {
+                let second = super::a64::offset(&addr, i64::from(fp.bytes()));
+                [(a, addr), (b, second)]
+                    .map(|(v, at)| {
+                        let kind = if load {
+                            assign(v, un(float::op("ld", fp), at))
+                        } else {
+                            Kind::Store { size: fp.bytes(), addr: at, val: use_of(v) }
+                        };
+                        (kind, false)
+                    })
+                    .into()
+            }))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::a64::{build, Blocks, ARGS};
+    use yaxpeax_arch::{Decoder as _, U8Reader};
+    use yaxpeax_arm::armv8::a64::InstDecoder;
+
+    const RET: u32 = 0xd65f_03c0;
+
+    /// The C text of one straight-line function.
+    fn c_of(words: &[u32]) -> String {
+        let insns = words
+            .iter()
+            .enumerate()
+            .map(|(k, w)| (0x1000 + 4 * k as u64, InstDecoder::default().decode(&mut U8Reader::new(&w.to_le_bytes())).expect("decodes")))
+            .collect();
+        let f = build(0x1000, &Blocks::from([(0x1000, (insns, Vec::new()))]), &[]);
+        let names = |_: u64| None;
+        let o = super::super::COptions {
+            name: "f",
+            entry: 0x1000,
+            returns: false,
+            args: ARGS.to_vec(),
+            names: &names,
+            callee: &|_| None,
+            switches: Default::default(),
+            constant: &|_, _| None,
+        };
+        f.to_c(&o).iter().map(|l| l.tokens.iter().map(|t| t.t.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n")
+    }
+
+    #[test]
+    fn arithmetic_compare_and_select() {
+        // fadd d0, d0, d1; fmul d0, d0, d1
+        let c = c_of(&[0x1e61_2800, 0x1e61_0800, RET]);
+        assert!(c.contains("double f(double a1, double a2)") && c.contains("return (a1 + a2) * a2;"), "{c}");
+        // fcmp d0, d1; fcsel d0, d0, d1, mi
+        let c = c_of(&[0x1e61_2000, 0x1e61_4c00, RET]);
+        assert!(c.contains("a1 < a2 ? a1 : a2"), "{c}");
+        // fadd s0, s0, s1; fcvt d0, s0
+        let c = c_of(&[0x1e21_2800, 0x1e22_c000, RET]);
+        assert!(c.contains("double f(float a1, float a2)") && c.contains("(double)(a1 + a2)"), "{c}");
+    }
+
+    #[test]
+    fn a_call_takes_and_returns_doubles() {
+        // fadd d0, d0, d0; bl +0x100; fmul d0, d0, d0; ret
+        let c = c_of(&[0x1e60_2800, 0x9400_0040, 0x1e60_0800, RET]);
+        assert!(c.contains("v1 = sub_1104(a1 + a1);") && c.contains("return v1 * v1;"), "{c}");
+    }
+
+    #[test]
+    fn conversions_to_and_from_integers() {
+        // fcvtzs w0, d0
+        let c = c_of(&[0x1e78_0000, RET]);
+        assert!(c.contains("(int)a1"), "{c}");
+        // scvtf d0, x0 keeps all 64 bits; fcvtzs x0, d0
+        let c = c_of(&[0x9e62_0000, RET]);
+        assert!(c.contains("(double)(__int64)a1"), "{c}");
+        let c = c_of(&[0x9e78_0000, RET]);
+        assert!(c.contains("(__int64)a1"), "{c}");
+        // fmov d1, #1.0; fadd d0, d0, d1
+        let c = c_of(&[0x1e6e_1001, 0x1e61_2800, RET]);
+        assert!(c.contains("a1 + "), "{c}");
+    }
+}

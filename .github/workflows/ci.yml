@@ -201,9 +201,8 @@ jobs:
           PARANOIA_GCC_TARGET: ${{ matrix.target }}
           PARANOIA_GCC_FUNCS: "40"
       # Floating point: the decompiled C of random float/double functions is compiled natively and must print what the
-      # program built by gcc for the target prints under QEMU (AArch64 has no floating-point pseudocode yet).
+      # program built by gcc for the target prints under QEMU.
       - name: Compare floating point
-        if: matrix.target != 'aarch64'
         run: |
           for seed in 1 2 3; do
             PARANOIA_GCC_SEED=$seed cargo test --release -p paranoia-core --lib compiled_float_pseudocode_matches -- --nocapture

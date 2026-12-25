@@ -9,6 +9,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand, ShiftStyle, SizeCode};
 
+use super::a64_fp;
+use super::float;
 use super::lower::{self, byte_swap, choose, jump_if, reaching, un, use_of, Compared, Cond, Item, Items, FLAG_A, FLAG_B, TEMP};
 use super::{build_lifted, Expr, Isa, Kind, SsaFunction, Var, RSP};
 use crate::model::Edge;
@@ -20,7 +22,7 @@ pub(crate) const ARGS: [Var; 8] = [0, 1, 2, 3, 31, 5, 6, 7];
 const CLOBBERED: [u16; 19] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 30];
 
 /// The variable of general-purpose register `n` (0–30); 31 is the stack pointer here.
-fn var(n: u16) -> Var {
+pub(super) fn var(n: u16) -> Var {
     match n {
         4 => 31,
         31 => RSP,
@@ -41,7 +43,7 @@ fn bin(op: &'static str, a: Expr, b: Expr) -> Expr {
 
 /// `addr + delta`, folded into an existing `base ± k` so stack slots stay `sp_n ± d`
 /// (the second register of `ldp` / `stp`).
-fn offset(addr: &Expr, delta: i64) -> Expr {
+pub(super) fn offset(addr: &Expr, delta: i64) -> Expr {
     match addr {
         Expr::Bin(op @ ("+" | "-"), base, k) => match &**k {
             Expr::Const(k) => {
@@ -60,7 +62,7 @@ fn offset(addr: &Expr, delta: i64) -> Expr {
 }
 
 /// A register operand as a value: `xzr` is 0, `Register` 31 is `xzr`, `RegisterOrSP` 31 is `sp`.
-fn reg(op: &Operand) -> Option<Expr> {
+pub(super) fn reg(op: &Operand) -> Option<Expr> {
     Some(match *op {
         Operand::Register(_, 31) => Expr::Const(0),
         Operand::Register(_, n) | Operand::RegisterOrSP(_, n) => Expr::Use(var(n), 0),
@@ -138,13 +140,13 @@ fn access_size(op: Opcode, rt: &Operand) -> Option<u8> {
 
 /// A memory operand: the address used, plus a base-register update before (`[x0, #8]!`) or after
 /// (`[x0], #8`) the access.
-struct Mem {
+pub(super) struct Mem {
     addr: Expr,
     pre: Option<(Var, Expr)>,
     post: Option<(Var, Expr)>,
 }
 
-fn mem(op: &Operand, ip: u64) -> Option<Mem> {
+pub(super) fn mem(op: &Operand, ip: u64) -> Option<Mem> {
     let base = |n: u16| Expr::Use(var(n), 0);
     let plus = |e: Expr, off: i64| match off {
         0 => e,
@@ -237,7 +239,7 @@ fn op_width(op: &Operand) -> u8 {
     }
 }
 
-fn assign(def: Var, width: u8, expr: Expr) -> Kind {
+pub(super) fn assign(def: Var, width: u8, expr: Expr) -> Kind {
     // A `w` write clears the upper half; a load of up to 4 bytes is already that, and a constant is masked.
     let expr = if width == 32 {
         match expr {
@@ -254,11 +256,13 @@ fn assign(def: Var, width: u8, expr: Expr) -> Kind {
 fn call(target: String, extra: Option<Expr>) -> Kind {
     let mut args: Vec<Expr> = extra.into_iter().collect();
     args.extend(ARGS.iter().map(|v| Expr::Use(*v, 0)));
-    Kind::Call { target, args, ret: Some((0, 0)), clobbers: CLOBBERED.iter().map(|n| (var(*n), 0)).collect() }
+    args.extend(float::args(Isa::A64).into_iter().map(use_of));
+    let clobbers = CLOBBERED.iter().map(|n| (var(*n), 0)).chain(float::volatile(Isa::A64).into_iter().map(|v| (v, 0))).collect();
+    Kind::Call { target, args, ret: Some((0, 0)), clobbers }
 }
 
 /// `extract` of a conditional select or compare: its condition on the compare in `state`.
-fn condition(op: &Operand, state: Compared) -> Option<Cond> {
+pub(super) fn condition(op: &Operand, state: Compared) -> Option<Cond> {
     match *op {
         Operand::ConditionCode(c) => cond(c).map(|cc| state.test(cc)),
         _ => None,
@@ -281,6 +285,9 @@ fn flags_as_values(nzcv: u32) -> Option<(i64, i64, Compared)> {
 /// Lifts one instruction at `ip`; `state` is the compare that is in force before it.
 fn lift(i: &Instruction, ip: u64, state: Compared) -> Lifted {
     use Opcode as O;
+    if let Some(lifted) = a64_fp::lift(i, ip, state) {
+        return lifted;
+    }
     let ops = &i.operands;
     let generic = || generic(i);
     // a `w` register as the 32-bit value it holds
@@ -650,7 +657,7 @@ pub(super) fn sign_extend(e: Expr, bits: u8, w: u8) -> Expr {
 }
 
 /// Wraps an access in its base-register updates; `access` gets the address to use.
-fn with_writeback(m: Mem, access: impl FnOnce(Expr) -> Lifted) -> Lifted {
+pub(super) fn with_writeback(m: Mem, access: impl FnOnce(Expr) -> Lifted) -> Lifted {
     let mut out = Vec::new();
     if let Some((v, e)) = m.pre {
         out.push((assign(v, 64, e), false));
@@ -677,6 +684,8 @@ fn generic(i: &Instruction) -> Lifted {
             Operand::Register(_, 31) => Vec::new(),
             Operand::Register(_, n) | Operand::RegisterOrSP(_, n) | Operand::RegShift(_, _, _, n) => vec![(var(n), k == 0 && writes_first)],
             Operand::RegPreIndex(n, _, _) | Operand::RegPostIndex(n, _) => vec![(var(n), false)],
+            // a scalar in an instruction that stays text (a `q` register or a vector is not followed)
+            _ if a64_fp::freg(op).is_some() => a64_fp::freg(op).map(|(v, _)| (v, k == 0 && writes_first)).into_iter().collect(),
             Operand::RegRegOffset(n, m, ..) => vec![(var(n), false), (var(m), false)],
             _ => Vec::new(),
         };
@@ -707,7 +716,8 @@ fn after(i: &Instruction, state: Compared) -> Compared {
             _ => Compared::Unknown,
         },
         O::BL | O::BLR | O::BLRAA | O::BLRAAZ | O::BLRAB | O::BLRABZ => Compared::Unknown,
-        O::ADCS | O::SBCS | O::FCMP | O::FCMPE | O::FCCMP | O::FCCMPE | O::MSR | O::SVC => Compared::Unknown,
+        O::FCMP | O::FCMPE => Compared::Float,
+        O::ADCS | O::SBCS | O::FCCMP | O::FCCMPE | O::MSR | O::SVC => Compared::Unknown,
         _ => state,
     }
 }
@@ -734,6 +744,8 @@ pub(crate) fn build(entry: u64, blocks: &Blocks, tables: &[Switch]) -> SsaFuncti
     }
     // the range check is on a `w` register more often than not: the index is its low half
     lower::apply_tables(&mut items, &lower::lifted_tables(tables, |r| var(u16::from(r))), &ARGS, 32);
+    float::float_returns(&mut items, 0, &float::rets(Isa::A64));
+    float::float_call_results(&mut items, Isa::A64, 0);
     build_lifted(entry, lower::lower(items), 64, Isa::A64, &ARGS)
 }
 
