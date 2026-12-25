@@ -9,6 +9,9 @@ struct Item {
     int id;
     long stock;
 };
+struct Card {
+    long v[4];
+};
 struct Book : Item {
     int pages;
     Book(int p) {
@@ -17,6 +20,8 @@ struct Book : Item {
         stock = 100;
     }
     int price(int n) override { return n * pages + id; }
+    // Returned in a buffer whose address is passed before `this`.
+    virtual Card card() const { return Card{{pages, id, stock, pages + id}}; }
 };
 struct Pen : Item {
     char color;

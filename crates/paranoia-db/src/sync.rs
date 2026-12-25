@@ -9,6 +9,10 @@
 //!
 //! Analysts can commit this directory to a local or private git repository and merge
 //! independent edits per function without touching binary code or raw strings.
+//!
+//! Export writes only into an empty place or a previous export (`manifest.json` with
+//! this format), and removes only files that this knowledge base itself wrote there
+//! earlier: a colleague's files that were pulled but not imported stay.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -67,20 +71,37 @@ fn sanitize_filename(raw: &str) -> String {
     }
 }
 
-/// Removes `.json` files in `dir` that are not in `keep`.
-fn prune_stale(dir: &Path, keep: &BTreeSet<String>) -> Result<usize> {
-    let mut removed = 0;
-    let rd = std::fs::read_dir(dir).map_err(|e| Error::Db(e.to_string()))?;
-    for entry in rd {
-        let entry = entry.map_err(|e| Error::Db(e.to_string()))?;
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("json") {
-            continue;
+/// Refuses a directory that is not a previous export and already holds files that
+/// export would mix with.
+fn check_export_target(dir: &Path) -> Result<()> {
+    let refuse =
+        |why: String| Err(Error::Db(format!("not exporting to {}: {why}; use an empty directory or a previous export", dir.display())));
+    match std::fs::read_to_string(dir.join("manifest.json")) {
+        Ok(text) => match serde_json::from_str::<SyncManifest>(&text) {
+            Ok(m) if m.format == GIT_SYNC_FORMAT => Ok(()),
+            _ => refuse(format!("its manifest.json is not a `{GIT_SYNC_FORMAT}` manifest")),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            for sub in ["functions", "sources"] {
+                let Ok(rd) = std::fs::read_dir(dir.join(sub)) else { continue };
+                if rd.filter_map(|e| e.ok()).any(|e| e.path().extension().is_some_and(|x| x == "json")) {
+                    return refuse(format!("`{sub}` has .json files and there is no manifest.json"));
+                }
+            }
+            Ok(())
         }
-        let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue };
-        if !keep.contains(name) {
-            std::fs::remove_file(&path).map_err(|e| Error::Db(e.to_string()))?;
-            removed += 1;
+        Err(e) => refuse(format!("manifest.json cannot be read ({e})")),
+    }
+}
+
+/// Removes the files in `previous` (paths this export wrote earlier) that are not in `keep`.
+fn prune_stale(dir: &Path, previous: &BTreeSet<String>, keep: &BTreeSet<String>) -> Result<usize> {
+    let mut removed = 0;
+    for name in previous.difference(keep) {
+        match std::fs::remove_file(dir.join(name)) {
+            Ok(()) => removed += 1,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(Error::Db(e.to_string())),
         }
     }
     Ok(removed)
@@ -136,6 +157,7 @@ impl Knowledge {
     /// git-friendly directory layout (`manifest.json`, `sources/`, `functions/`).
     pub fn export_dir(&self, dir: impl AsRef<Path>) -> Result<SyncExportStats> {
         let dir = dir.as_ref();
+        check_export_target(dir)?;
         let sources_dir = dir.join("sources");
         let funcs_dir = dir.join("functions");
         std::fs::create_dir_all(&sources_dir).map_err(|e| Error::Db(e.to_string()))?;
@@ -143,29 +165,34 @@ impl Knowledge {
 
         let all = self.all()?;
         let stats = self.stats()?;
+        let mut sorted_sources: Vec<SourceInfo> = stats.sources;
+        sorted_sources.sort_by(|a, b| a.sha256.cmp(&b.sha256));
 
-        let mut func_files = BTreeSet::new();
+        // Written first, so an export that stops halfway can be run again.
+        let manifest = SyncManifest { format: GIT_SYNC_FORMAT.into(), functions: all.len(), sources: sorted_sources.len() };
+        let mtext = serde_json::to_string_pretty(&manifest)?;
+        std::fs::write(dir.join("manifest.json"), format!("{mtext}\n")).map_err(|e| Error::Db(e.to_string()))?;
+
+        let target = std::fs::canonicalize(dir).map_err(|e| Error::Db(e.to_string()))?.to_string_lossy().into_owned();
+        let previous = self.written_to(&target)?;
+
+        let mut written = BTreeSet::new();
         for k in &all {
             let fname = format!("{:016x}.json", function_key(k));
             let text = serde_json::to_string_pretty(k)?;
             std::fs::write(funcs_dir.join(&fname), format!("{text}\n")).map_err(|e| Error::Db(e.to_string()))?;
-            func_files.insert(fname);
+            written.insert(format!("functions/{fname}"));
         }
 
-        let mut source_files = BTreeSet::new();
-        let mut sorted_sources: Vec<SourceInfo> = stats.sources;
-        sorted_sources.sort_by(|a, b| a.sha256.cmp(&b.sha256));
         for s in &sorted_sources {
             let fname = format!("{}.json", sanitize_filename(&s.sha256));
             let text = serde_json::to_string_pretty(s)?;
             std::fs::write(sources_dir.join(&fname), format!("{text}\n")).map_err(|e| Error::Db(e.to_string()))?;
-            source_files.insert(fname);
+            written.insert(format!("sources/{fname}"));
         }
 
-        let removed_stale = prune_stale(&funcs_dir, &func_files)? + prune_stale(&sources_dir, &source_files)?;
-        let manifest = SyncManifest { format: GIT_SYNC_FORMAT.into(), functions: all.len(), sources: sorted_sources.len() };
-        let mtext = serde_json::to_string_pretty(&manifest)?;
-        std::fs::write(dir.join("manifest.json"), format!("{mtext}\n")).map_err(|e| Error::Db(e.to_string()))?;
+        let removed_stale = prune_stale(dir, &previous, &written)?;
+        self.record_written(&target, &written)?;
 
         Ok(SyncExportStats { functions: all.len(), sources: sorted_sources.len(), removed_stale })
     }
@@ -266,6 +293,57 @@ mod tests {
             source: "sample.exe".into(),
             source_sha256: "abc123".into(),
         }
+    }
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("paranoia-sync-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn export_leaves_a_directory_that_is_not_an_export_alone() {
+        let base = scratch("foreign");
+        let kb = Knowledge::open(base.join("kb.redb")).unwrap();
+        kb.learn(&[sample_fn("f", 1, None, None, None)]).unwrap();
+        for (name, sub) in [("a", "functions"), ("b", "sources")] {
+            let project = base.join(name);
+            std::fs::create_dir_all(project.join(sub)).unwrap();
+            std::fs::write(project.join(sub).join("mine.json"), "{}").unwrap();
+            assert!(kb.export_dir(&project).is_err());
+            assert!(project.join(sub).join("mine.json").exists());
+            assert!(!project.join("manifest.json").exists());
+        }
+        // Someone else's manifest.json.
+        let web = base.join("web");
+        std::fs::create_dir_all(&web).unwrap();
+        std::fs::write(web.join("manifest.json"), r#"{"name":"app"}"#).unwrap();
+        assert!(kb.export_dir(&web).is_err());
+        assert_eq!(std::fs::read_to_string(web.join("manifest.json")).unwrap(), r#"{"name":"app"}"#);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn export_prunes_only_what_it_wrote() {
+        let base = scratch("prune");
+        let kb = Knowledge::open(base.join("kb.redb")).unwrap();
+        let mut gone = sample_fn("gone", 7, None, None, None);
+        gone.source_sha256 = "dead".into();
+        kb.learn(&[sample_fn("stays", 1, None, None, None), gone]).unwrap();
+        let repo = base.join("repo");
+        kb.export_dir(&repo).unwrap();
+        // A colleague's files, pulled into the repository but not imported.
+        let theirs = [repo.join("functions/00000000000000aa.json"), repo.join("sources/feed.json"), repo.join("functions/notes.json")];
+        for f in &theirs {
+            std::fs::write(f, "{}").unwrap();
+        }
+        assert_eq!(kb.forget_source("dead").unwrap(), 1);
+        let again = kb.export_dir(&repo).unwrap();
+        assert_eq!(again.removed_stale, 2, "the forgotten function and its source");
+        assert!(theirs.iter().all(|f| f.exists()));
+        assert_eq!(std::fs::read_dir(repo.join("functions")).unwrap().count(), 3);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

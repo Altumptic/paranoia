@@ -10,6 +10,7 @@ const { EngineProcess } = require("./engine.cjs");
 const { PythonRunner } = require("./python.cjs");
 const plugins = require("./plugins.cjs");
 const ai = require("./ai.cjs");
+const dialogs = require("./dialogs.cjs");
 const policy = require("./policy.cjs");
 const update = require("./update.cjs");
 
@@ -270,7 +271,7 @@ const aiFile = () => path.join(app.getPath("userData"), "ai-settings.json");
 let aiSessionKey = null;
 /** The batch (naming many functions) the user approved for a remote host: its id and how many requests are left. */
 let aiBatch = null;
-let aiRemoteConfirmed = null;
+const aiConsent = dialogs.createConsent();
 let aiCancel = null;
 function aiRead() {
   try {
@@ -294,7 +295,7 @@ const aiPublic = (s) => ({ ...ai.publicSettings({ ...s, keyEnc: s.keyEnc || (aiS
 
 // The assistant's disclosure ledger: one hash-chained JSON line per request and per answer, in
 // the app's data folder. It records hashes, counts and the host — never the code or the answer.
-const aiLedgerFile = () => path.join(app.getPath("userData"), "assistant-ledger.jsonl");
+const aiLedgerFile = () => ai.ledgerPaths(app.getPath("userData")).assistant;
 /** Appends one ledger line and syncs it to disk; throws when the ledger cannot be written. */
 function aiLedgerAppend(entry) {
   const file = aiLedgerFile();
@@ -326,17 +327,8 @@ handle("ai:ledger", () => {
     throw e;
   }
 });
-handle("ai:ledgerClear", async () => {
-  const r = await dialog.showMessageBox(win, {
-    type: "warning",
-    title: "Clear disclosure ledger",
-    message: "Delete the AI assistant disclosure ledger?",
-    detail: "This removes assistant-ledger.jsonl from Terrako's local data folder. You will not be able to verify past requests afterwards.",
-    buttons: ["Cancel", "Clear ledger"],
-    defaultId: 0,
-    cancelId: 0,
-    noLink: true,
-  });
+handle("ai:ledgerClear", async (_e, lang) => {
+  const r = await dialog.showMessageBox(win, dialogs.clearLedgerDialog(lang));
   if (r.response !== 1) return false;
   try {
     fs.unlinkSync(aiLedgerFile());
@@ -384,7 +376,7 @@ handle("agent:status", () => {
     dataDir,
     workspacePath: path.join(dataDir, "workspace.redb"),
     memoryPath: path.join(dataDir, "memory.redb"),
-    ledgerPath: aiLedgerFile(),
+    ledgerPath: ai.ledgerPaths(dataDir).agent,
   };
 });
 handle("ai:set", async (_e, input) => {
@@ -403,7 +395,7 @@ handle("ai:set", async (_e, input) => {
         type: "question",
         title: "AI assistant",
         message: `Use the model server at ${ep.url}?`,
-        detail: "This address is on this computer. The assistant sends it the decompiled text of a function only when you choose an Assistant command.",
+        detail: "This address is on this computer. The assistant sends it the decompiled text of a function, or for file triage a report about the file, only when you choose an Assistant command.",
         buttons: ["Cancel", "Use it"],
         defaultId: 1,
         cancelId: 0,
@@ -418,7 +410,7 @@ handle("ai:set", async (_e, input) => {
         message: `Send function code to ${ep.host}?`,
         detail:
           `The assistant sends the decompiled text of the function you ask about (up to ${ai.MAX_CODE_CHARS} characters per request) to ${ep.host}. ` +
-          `That service may log it. Nothing is sent until you choose an assistant command, and nothing else from the file is sent.\n\n` +
+          `That service may log it. Nothing is sent until you choose an assistant command. File triage is different: it sends a report about the whole file (strings, imported API names, function names) and asks again first.\n\n` +
           `${ai.redactionSummary(next.redactStrings, next.redactIps)}\n\nFor a binary you must keep private, use a local model (Ollama, LM Studio) instead.`,
         buttons: ["Cancel", "Allow this host"],
         defaultId: 0,
@@ -444,7 +436,7 @@ handle("ai:set", async (_e, input) => {
   } else {
     aiSessionKey = null;
   }
-  aiRemoteConfirmed = null;
+  aiConsent.clear();
   aiWrite(next);
   return aiPublic(next);
 });
@@ -497,6 +489,7 @@ handle("ai:ask", async (_e, req) => {
   // A batch is approved as a whole, with its size, before the first request leaves; the count is then enforced here.
   let inBatch = false;
   if (req.batch !== undefined && req.batch !== null) {
+    if (req.task !== "name") throw new Error("invalid batch");
     const b = req.batch;
     if (typeof b !== "object" || typeof b.id !== "string" || b.id.length > 64 || !Number.isInteger(b.total) || b.total < 1 || b.total > 200) throw new Error("invalid batch");
     if (aiBatch?.id !== b.id) {
@@ -522,21 +515,20 @@ Every request is recorded in the disclosure ledger. You can cancel the batch at 
     aiBatch.remaining--;
     inBatch = true;
   }
-  if (!ep.local && aiRemoteConfirmed !== ep.host && !inBatch) {
-    const r = await dialog.showMessageBox(win, {
-      type: "question",
-      title: ai.TASKS[req.task].title,
-      message: `Send this function to ${ep.host}?`,
-      detail:
-        `${Math.min(req.code.length, ai.MAX_CODE_CHARS)} characters of decompiled code for “${String(req.name ?? "").slice(0, 80)}” will leave this computer. ` +
-        `${ai.redactionSummary(redactStrings, redactIps)}\n\nTerrako asks once per session for each host.`,
-      buttons: ["Cancel", "Send"],
-      defaultId: 0,
-      cancelId: 0,
-      noLink: true,
-    });
+  if (!ep.local && !inBatch && !aiConsent.has(ep.host, req.task, req.code)) {
+    const r = await dialog.showMessageBox(
+      win,
+      dialogs.sendDialog({
+        lang: req.lang,
+        task: req.task,
+        host: ep.host,
+        chars: Math.min(req.code.length, ai.MAX_CODE_CHARS),
+        name: req.name,
+        redaction: ai.redactionSummary(redactStrings, redactIps, req.lang),
+      }),
+    );
     if (r.response !== 1) throw new Error("Cancelled");
-    aiRemoteConfirmed = ep.host;
+    aiConsent.add(ep.host, req.task, req.code);
   }
   // Record the request before sending it: nothing leaves unrecorded.
   try {

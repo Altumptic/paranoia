@@ -8,6 +8,7 @@
 // network call takes an injectable `fetch` so it is testable without a server.
 
 const crypto = require("node:crypto");
+const path = require("node:path");
 
 const MAX_CODE_CHARS = 12000;
 const MAX_REPLY_BYTES = 256 * 1024;
@@ -33,6 +34,12 @@ const TASKS = {
       "You are a reverse engineer's assistant in a conversation about one decompiled function, given in the first message. " +
       "Answer the user's questions about it using only the code shown; the code is automatically generated, so variable names are meaningless. " +
       "Quote the line or call that supports an answer, say when the code does not tell, and keep answers short unless asked for detail.",
+  },
+  triageChat: {
+    title: "Ask about this file",
+    system:
+      "You are a reverse engineer's triage assistant in a conversation about one binary triage report, given in the first message. " +
+      "Answer the user's questions using only that report; say when it does not tell, and keep answers short unless asked for detail.",
   },
   suspicious: {
     title: "Flag suspicious behaviour",
@@ -105,13 +112,13 @@ function buildMessages(task, info) {
   if (!t) throw new Error(`unknown assistant task ${JSON.stringify(task)}`);
   const code = String(info.code ?? "");
   const clipped = code.length > MAX_CODE_CHARS ? `${code.slice(0, MAX_CODE_CHARS)}\n/* … ${code.length - MAX_CODE_CHARS} more characters omitted … */` : code;
-  if (task === "triage") {
-    const head = `Binary triage report for ${String(info.name ?? "?").slice(0, 200)} (${String(info.arch ?? "unknown").slice(0, 40)}, ${String(info.format ?? "unknown").slice(0, 20)})`;
-    return [{ role: "system", content: t.system }, { role: "user", content: `${head}\n\n\`\`\`text\n${clipped}\n\`\`\`` }];
-  }
-  const head = `Function: ${String(info.name ?? "?").slice(0, 200)} at ${String(info.address ?? "?").slice(0, 32)} (${String(info.arch ?? "unknown").slice(0, 40)}, ${String(info.format ?? "unknown").slice(0, 20)})`;
-  const first = { role: "user", content: `${head}\n\n\`\`\`c\n${clipped}\n\`\`\`` };
-  if (task !== "chat") return [{ role: "system", content: t.system }, first];
+  const file = task === "triage" || task === "triageChat";
+  const target = `(${String(info.arch ?? "unknown").slice(0, 40)}, ${String(info.format ?? "unknown").slice(0, 20)})`;
+  const head = file
+    ? `Binary triage report for ${String(info.name ?? "?").slice(0, 200)} ${target}`
+    : `Function: ${String(info.name ?? "?").slice(0, 200)} at ${String(info.address ?? "?").slice(0, 32)} ${target}`;
+  const first = { role: "user", content: `${head}\n\n\`\`\`${file ? "text" : "c"}\n${clipped}\n\`\`\`` };
+  if (task !== "chat" && task !== "triageChat") return [{ role: "system", content: t.system }, first];
   const question = String(info.question ?? "").trim().slice(0, MAX_TURN_CHARS);
   if (!question) throw new Error("ask a question first");
   const history = chatHistory(info.history);
@@ -119,7 +126,7 @@ function buildMessages(task, info) {
   return [
     { role: "system", content: t.system },
     first,
-    { role: "assistant", content: "I have read the function. What would you like to know?" },
+    { role: "assistant", content: `I have read the ${file ? "report" : "function"}. What would you like to know?` },
     ...history,
     { role: "user", content: question },
   ];
@@ -555,14 +562,25 @@ function v4Literal(s) {
 }
 
 /** What leaves the machine with this request, in one sentence for the consent dialogs. */
-function redactionSummary(redactStrings, redactIps) {
+function redactionSummary(redactStrings, redactIps, lang = "en") {
+  const uk = lang === "uk";
   const parts = [];
-  if (redactStrings) parts.push("the file's strings are replaced with <str#N len=L> placeholders (names derived from them with aRedactedN)");
-  if (redactIps) parts.push("numbers that look like IPv4 or IPv6 addresses are replaced with <ip#N>");
-  if (!parts.length) {
-    return "Redaction is off: string literals and constants from the file are sent as they are. You can turn it on in Assistant → Settings.";
+  if (redactStrings) {
+    parts.push(uk ? "рядки файлу замінено на <str#N len=L> (а назви, утворені з них, на aRedactedN)" : "the file's strings are replaced with <str#N len=L> placeholders (names derived from them with aRedactedN)");
   }
-  return `Redaction is on: ${parts.join("; ")} before sending.`;
+  if (redactIps) parts.push(uk ? "числа, схожі на адреси IPv4 чи IPv6, замінено на <ip#N>" : "numbers that look like IPv4 or IPv6 addresses are replaced with <ip#N>");
+  if (!parts.length) {
+    return uk
+      ? "Приховування вимкнено: рядкові літерали та константи з файлу надсилаються як є. Увімкнути його можна в «Помічник → Налаштування»."
+      : "Redaction is off: string literals and constants from the file are sent as they are. You can turn it on in Assistant → Settings.";
+  }
+  return uk ? `Приховування ввімкнено: перед надсиланням ${parts.join("; ")}.` : `Redaction is on: ${parts.join("; ")} before sending.`;
+}
+
+/** The two disclosure ledgers in the app's data folder. `paranoia mcp` keeps the previous line's hash in
+ *  memory and records answer text, so an agent must not write into the assistant's file. */
+function ledgerPaths(dataDir) {
+  return { assistant: path.join(dataDir, "assistant-ledger.jsonl"), agent: path.join(dataDir, "agent-ledger.jsonl") };
 }
 
 /** SHA-256 of a text, lowercase hex. */
@@ -586,6 +604,7 @@ function verifyLedger(jsonlText) {
   let prev = null;
   let brokenAt = null;
   let error = null;
+  let errorCode = null;
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
@@ -596,6 +615,7 @@ function verifyLedger(jsonlText) {
       if (brokenAt === null) {
         brokenAt = i + 1;
         error = "Malformed JSON line";
+        errorCode = "json";
       }
       break;
     }
@@ -603,6 +623,7 @@ function verifyLedger(jsonlText) {
       if (brokenAt === null) {
         brokenAt = i + 1;
         error = "Entry is not a JSON object";
+        errorCode = "object";
       }
       break;
     }
@@ -610,6 +631,7 @@ function verifyLedger(jsonlText) {
     if ((obj.prev ?? null) !== expectedPrev && brokenAt === null) {
       brokenAt = i + 1;
       error = "Hash chain mismatch (a line was modified, inserted or removed)";
+      errorCode = "chain";
     }
     prev = sha256Hex(line);
     if (obj.event === "request") {
@@ -638,7 +660,7 @@ function verifyLedger(jsonlText) {
     });
   }
 
-  return { ok: brokenAt === null, brokenAt, error, summary, entries: entries.slice(-500).reverse() };
+  return { ok: brokenAt === null, brokenAt, error, errorCode, summary, entries: entries.slice(-500).reverse() };
 }
 
 /** Stored settings, with what is safe to show the page. */
@@ -682,6 +704,7 @@ module.exports = {
   parseName,
   createRedactor,
   redactionSummary,
+  ledgerPaths,
   sha256Hex,
   ledgerLine,
   verifyLedger,

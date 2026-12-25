@@ -156,21 +156,24 @@ pub fn load(bytes: &[u8]) -> goblin::error::Result<Loaded> {
     }
     out.libraries = elf.libraries.iter().map(|s| s.to_string()).collect();
 
-    // Relative relocations: the loader writes base + addend into the slot. Pointer tables in
-    // `.data.rel.ro` (virtual tables, type_info objects) are zeros on disk without them.
-    const R_X86_64_RELATIVE: u32 = 8;
-    const R_AARCH64_RELATIVE: u32 = 1027;
-    let relative = match h.e_machine {
-        header::EM_X86_64 => Some(R_X86_64_RELATIVE),
-        header::EM_AARCH64 => Some(R_AARCH64_RELATIVE),
-        _ => None,
-    };
-    if let Some(kind) = relative {
-        for rel in elf.dynrelas.iter() {
-            if rel.r_type == kind {
+    // What the loader writes into data slots. Pointer tables in `.data.rel.ro` (virtual tables, type_info objects) are
+    // zeros on disk without it: relative relocations (base + addend) in a program, symbolic ones (symbol + addend) for
+    // whatever a shared library exports. A symbol defined elsewhere has no address here and stays as it is.
+    if let Some((relative, absolute)) = data_relocations(h.e_machine, elf.is_64) {
+        for rel in elf.dynrelas.iter().chain(elf.dynrels.iter()) {
+            if Some(rel.r_type) == relative {
+                // Without an explicit addend the slot already holds the address for a load at zero.
                 if let Some(a) = rel.r_addend.and_then(|a| u64::try_from(a).ok()) {
                     out.relocated.push((rel.r_offset, a));
                 }
+            } else if rel.r_type == absolute {
+                let Some(s) = elf.dynsyms.get(rel.r_sym).filter(|s| s.st_shndx != sh::SHN_UNDEF as usize && s.st_value != 0) else {
+                    continue;
+                };
+                let in_place = || word_at(bytes, &out.ranges, rel.r_offset, elf.is_64, elf.little_endian);
+                let Some(addend) = rel.r_addend.map(|a| a as u64).or_else(in_place) else { continue };
+                let value = s.st_value.wrapping_add(addend);
+                out.relocated.push((rel.r_offset, if elf.is_64 { value } else { value & 0xffff_ffff }));
             }
         }
     }
@@ -225,6 +228,30 @@ pub fn load(bytes: &[u8]) -> goblin::error::Result<Loaded> {
     Ok(out)
 }
 
+/// The relocation types that fill a pointer-sized data slot: `(relative, symbolic)`.
+fn data_relocations(machine: u16, is_64: bool) -> Option<(Option<u32>, u32)> {
+    Some(match (machine, is_64) {
+        (header::EM_X86_64, true) => (Some(8), 1),       // R_X86_64_RELATIVE, R_X86_64_64
+        (header::EM_AARCH64, true) => (Some(1027), 257), // R_AARCH64_RELATIVE, R_AARCH64_ABS64
+        (header::EM_386, false) => (Some(8), 1),         // R_386_RELATIVE, R_386_32
+        (header::EM_ARM, false) => (Some(23), 2),        // R_ARM_RELATIVE, R_ARM_ABS32
+        (header::EM_RISCV, true) => (Some(3), 2),        // R_RISCV_RELATIVE, R_RISCV_64
+        (header::EM_RISCV, false) => (Some(3), 1),       // R_RISCV_RELATIVE, R_RISCV_32
+        (header::EM_PPC, false) => (Some(22), 1),        // R_PPC_RELATIVE, R_PPC_ADDR32
+        (header::EM_PPC64, true) => (Some(22), 38),      // R_PPC64_RELATIVE, R_PPC64_ADDR64
+        (header::EM_MIPS, false) => (None, 3),           // R_MIPS_REL32 against a symbol
+        _ => return None,
+    })
+}
+
+/// The pointer stored at `va` in the file, for relocations that keep their addend in the slot.
+fn word_at(bytes: &[u8], ranges: &[MapRange], va: u64, is_64: bool, little: bool) -> Option<u64> {
+    let r = ranges.iter().find(|r| va >= r.vaddr && va - r.vaddr < r.file_size)?;
+    let at = usize::try_from(r.offset.checked_add(va - r.vaddr)?).ok()?;
+    let b = bytes.get(at..at.checked_add(if is_64 { 8 } else { 4 })?)?;
+    Some(b.iter().enumerate().fold(0, |v, (k, &x)| v | u64::from(x) << (8 * if little { k } else { b.len() - 1 - k })))
+}
+
 fn osabi_name(v: u8) -> &'static str {
     match v {
         0 => "System V",
@@ -237,5 +264,88 @@ fn osabi_name(v: u8) -> &'static str {
         97 => "ARM",
         255 => "Standalone",
         _ => "Other",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::load;
+
+    /// A shared library of one segment with a dynamic symbol at 0x1234 and, against it, a symbolic relocation in the
+    /// slot at 0x300; a second one against an undefined symbol at 0x310; a relative one at 0x320.
+    fn library(machine: u16, is_64: bool, relative: u64, absolute: u64) -> Vec<u8> {
+        let word = if is_64 { 8 } else { 4 };
+        let mut f = vec![0u8; 0x400];
+        let put = |f: &mut Vec<u8>, at: usize, v: u64, n: usize| f[at..at + n].copy_from_slice(&v.to_le_bytes()[..n]);
+        f[..7].copy_from_slice(&[0x7f, b'E', b'L', b'F', if is_64 { 2 } else { 1 }, 1, 1]);
+        put(&mut f, 16, 3, 2);
+        put(&mut f, 18, u64::from(machine), 2);
+        put(&mut f, 20, 1, 4);
+        // e_phoff, e_ehsize, e_phentsize, e_phnum
+        let (phoff, sizes, phent) = if is_64 { (32, 52, 56) } else { (28, 40, 32) };
+        put(&mut f, phoff, 64, word);
+        put(&mut f, sizes, if is_64 { 64 } else { 52 }, 2);
+        put(&mut f, sizes + 2, phent as u64, 2);
+        put(&mut f, sizes + 4, 2, 2);
+        for (k, (kind, at, len)) in [(1u64, 0u64, 0x400u64), (2, 0x100, 0x80)].into_iter().enumerate() {
+            let p = 64 + k * phent;
+            put(&mut f, p, kind, 4);
+            // p_offset, p_vaddr, p_paddr, p_filesz, p_memsz
+            let fields = if is_64 { [8, 16, 24, 32, 40] } else { [4, 8, 12, 16, 20] };
+            for (field, v) in fields.into_iter().zip([at, at, at, len, len]) {
+                put(&mut f, p + field, v, word);
+            }
+        }
+        // DT_HASH, DT_STRTAB, DT_STRSZ, DT_SYMTAB, DT_SYMENT, then RELA (64-bit) or REL (32-bit) and its sizes.
+        let (rel_tags, entry) = if is_64 { ([7u64, 8, 9], 24) } else { ([17, 18, 19], 8) };
+        let dynamic = [
+            (4u64, 0x180u64),
+            (5, 0x1a0),
+            (10, 8),
+            (6, 0x200),
+            (11, if is_64 { 24 } else { 16 }),
+            (rel_tags[0], 0x280),
+            (rel_tags[1], 3 * entry),
+            (rel_tags[2], entry),
+        ];
+        for (k, (tag, v)) in dynamic.into_iter().enumerate() {
+            put(&mut f, 0x100 + k * 2 * word, tag, word);
+            put(&mut f, 0x100 + k * 2 * word + word, v, word);
+        }
+        put(&mut f, 0x180, 1, 4);
+        put(&mut f, 0x184, 3, 4); // three symbols
+        f[0x1a1] = b's';
+        // Symbols 1 (defined at 0x1234, in section 1) and 2 (undefined).
+        let size = if is_64 { 24 } else { 16 };
+        for (k, shndx, value) in [(1, 1u64, 0x1234u64), (2, 0, 0)] {
+            let s = 0x200 + k * size;
+            put(&mut f, s, 1, 4);
+            let (info, sec, val) = if is_64 { (4, 6, 8) } else { (12, 14, 4) };
+            f[s + info] = 0x11;
+            put(&mut f, s + sec, shndx, 2);
+            put(&mut f, s + val, value, word);
+        }
+        for (k, (slot, sym, kind)) in [(0x300u64, 1u64, absolute), (0x310, 2, absolute), (0x320, 0, relative)].into_iter().enumerate() {
+            let r = 0x280 + k * entry as usize;
+            put(&mut f, r, slot, word);
+            put(&mut f, r + word, if is_64 { sym << 32 | kind } else { sym << 8 | kind }, word);
+            // The addend: in the entry (RELA) or in the slot (REL).
+            let at = if is_64 { r + 16 } else { slot as usize };
+            put(&mut f, at, if slot == 0x320 { 0x2000 } else { 8 }, word);
+        }
+        f
+    }
+
+    #[test]
+    fn symbolic_and_relative_data_relocations_are_applied() {
+        let x64 = load(&library(62, true, 8, 1)).unwrap();
+        assert_eq!(x64.relocated, [(0x300, 0x123c), (0x320, 0x2000)]);
+        let a64 = load(&library(183, true, 1027, 257)).unwrap();
+        assert_eq!(a64.relocated, [(0x300, 0x123c), (0x320, 0x2000)]);
+        // REL: the addend is in the slot, and a relative slot is already right as it is on disk.
+        for (machine, relative, absolute) in [(3, 8, 1), (40, 23, 2)] {
+            let l = load(&library(machine, false, relative, absolute)).unwrap();
+            assert_eq!(l.relocated, [(0x300, 0x123c)], "machine {machine}");
+        }
     }
 }

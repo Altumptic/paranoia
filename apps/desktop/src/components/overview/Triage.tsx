@@ -1,6 +1,7 @@
 import { useStore, fmtAddr } from "../../store";
 import type { BinaryInfo, TriageReport } from "../../engine/types";
 import { useT, type Key } from "../../i18n";
+import { packerReason } from "../../triageReport";
 
 /** Category names come from the engine (triage.rs, CAP_RULES) in English. */
 const CATEGORY: Record<string, Key> = {
@@ -29,6 +30,12 @@ export function Triage({ info, triage }: { info: BinaryInfo; triage: TriageRepor
   const known = tc.language && tc.language !== "Unknown";
   const built = known ? [tc.language, tc.compiler !== tc.language ? tc.compiler : null, tc.version].filter(Boolean).join(" · ") : t("about.toolchain.unknown");
   const level = triage.packer.level;
+  const reason = (text: string) => {
+    const r = packerReason(text);
+    if (!r) return text;
+    const { id, ...params } = r;
+    return t(`about.reason.${id}`, params);
+  };
 
   return (
     <>
@@ -56,9 +63,9 @@ export function Triage({ info, triage }: { info: BinaryInfo; triage: TriageRepor
           </div>
         </dl>
         {level !== "clean" && triage.packer.reasons.length > 0 && (
-          <ul className="ab-reasons" lang="en">
+          <ul className="ab-reasons">
             {triage.packer.reasons.map((r) => (
-              <li key={r}>{r}</li>
+              <li key={r} lang={packerReason(r) ? undefined : "en"}>{reason(r)}</li>
             ))}
           </ul>
         )}

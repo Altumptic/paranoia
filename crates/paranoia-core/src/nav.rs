@@ -266,9 +266,12 @@ impl Binary {
         (self.undo_stack.len(), self.redo_stack.len())
     }
 
-    /// Applies a snapshot, re-running analysis only when function definitions changed.
+    /// Applies a snapshot, re-running analysis only when something analysis reads changed: the functions the user
+    /// defined, undefined or marked as non-returning.
     fn restore(&mut self, a: Annotations) -> bool {
-        let reanalyze = a.functions != self.annotations.functions || a.undefined != self.annotations.undefined;
+        let reanalyze = a.functions != self.annotations.functions
+            || a.undefined != self.annotations.undefined
+            || a.noreturn_functions != self.annotations.noreturn_functions;
         self.revert_patches();
         self.annotations = a;
         self.apply_saved_patches();
@@ -276,5 +279,32 @@ impl Binary {
             self.reanalyze();
         }
         reanalyze
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{firmware::RawOptions, Binary};
+
+    #[test]
+    fn undo_and_redo_of_a_non_returning_mark_reanalyze() {
+        // call 0x100b ; mov eax, 1 ; ret ; (0x100b) ret
+        let code = vec![0xe8, 6, 0, 0, 0, 0xb8, 1, 0, 0, 0, 0xc3, 0xc3];
+        let opts = RawOptions { entry: Some(0x1000), ..RawOptions::for_arch("x86-64", 0x1000).unwrap() };
+        let mut b = Binary::load_raw("raw.bin", code, &opts).unwrap();
+        b.analyze();
+        // Both functions as the user's: nothing else in a raw image says where they start.
+        let mut a = b.annotations().clone();
+        a.functions.extend([0x1000, 0x100b]);
+        b.set_annotations(a);
+        let size = |b: &Binary| b.functions().iter().find(|f| f.address == 0x1000).unwrap().instructions;
+        assert_eq!(size(&b), 3);
+        b.checkpoint();
+        assert!(b.set_noreturn(0x100b, true));
+        assert_eq!(size(&b), 1);
+        assert_eq!(b.undo(), Some(true));
+        assert_eq!(size(&b), 3);
+        assert_eq!(b.redo(), Some(true));
+        assert_eq!(size(&b), 1);
     }
 }

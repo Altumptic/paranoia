@@ -160,7 +160,7 @@ This prints what each tool returned and for which files, and exits with status 2
 
 ## Limits
 
-- Pseudocode for x86/x64, and AArch64 experimentally. For other architectures use `disassemble` and `function_graph`.
+- Pseudocode for x86/x64, and experimentally for AArch64, ARM, Thumb-2, RISC-V, MIPS and PowerPC (not big-endian ARM). Where there is none, use `disassemble` and `function_graph`.
 - Sharing names with the app only works while the app is closed.
 - No MCP resources or prompts, no progress notifications.
 - Supported protocol versions: 2025-06-18, 2025-03-26, 2024-11-05.

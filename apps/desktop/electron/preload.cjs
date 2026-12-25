@@ -52,7 +52,7 @@ contextBridge.exposeInMainWorld("paranoia", {
     models: () => ipcRenderer.invoke("ai:models"),
     test: () => ipcRenderer.invoke("ai:test"),
     ledger: () => ipcRenderer.invoke("ai:ledger"),
-    clearLedger: () => ipcRenderer.invoke("ai:ledgerClear"),
+    clearLedger: (lang) => ipcRenderer.invoke("ai:ledgerClear", lang),
   },
   agent: {
     status: () => ipcRenderer.invoke("agent:status"),

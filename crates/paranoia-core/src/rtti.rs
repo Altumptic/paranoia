@@ -150,19 +150,34 @@ impl Binary {
     /// An image-relative offset (x64) or an address (x86) stored in a 32-bit field.
     fn msvc_ref(&self, raw: u32) -> u64 {
         if self.info.bits == 64 {
-            self.info.image_base + u64::from(raw)
+            self.info.image_base.wrapping_add(u64::from(raw))
         } else {
             u64::from(raw)
         }
     }
 
-    /// Readable, initialised, not executable: where the compiler puts RTTI and virtual tables.
+    /// Readable, initialised, not executable: where the compiler puts RTTI and virtual tables. In address order and
+    /// without overlaps; a section that runs past the end of the address space is left out, so `base + len` of a range
+    /// never overflows.
     fn data_ranges(&self) -> Vec<(u64, &[u8])> {
-        self.info
+        let mut all: Vec<(u64, &[u8])> = self
+            .info
             .sections
             .iter()
             .filter(|s| s.perms.r && !s.perms.x && s.raw_size > 0 && s.vaddr != 0)
             .filter_map(|s| self.bytes_at(s.vaddr).map(|b| (s.vaddr, &b[..b.len().min(s.raw_size as usize)])))
+            .filter(|(base, bytes)| base.checked_add(bytes.len() as u64).is_some())
+            .collect();
+        // Many section headers may name the same bytes: each address is scanned once.
+        all.sort_by_key(|(base, bytes)| (*base, std::cmp::Reverse(bytes.len())));
+        let mut covered = 0u64;
+        all.into_iter()
+            .filter_map(|(base, bytes)| {
+                let skip = covered.saturating_sub(base);
+                let rest = bytes.get(usize::try_from(skip).ok()?..).filter(|r| !r.is_empty())?;
+                covered = base + bytes.len() as u64;
+                Some((base + skip, rest))
+            })
             .collect()
     }
 
@@ -230,7 +245,7 @@ impl Binary {
                             Some(f) if f != 0 && self.is_executable(f) && !cols.contains_key(&f) => methods.push(f),
                             _ => break,
                         }
-                        slot += ptr;
+                        slot = slot.saturating_add(ptr);
                         if cols.contains_key(&self.read_ptr(slot).unwrap_or(0)) {
                             break;
                         }
@@ -242,24 +257,29 @@ impl Binary {
                 k += ptr as usize;
             }
         }
-        // Bases from each class's hierarchy descriptor (any of its locators names it).
+        // Bases from each class's hierarchy descriptor (any of its locators names it; the first by address is taken).
+        let mut hierarchies: HashMap<u64, u64> = HashMap::new();
+        for &(td, _, chd) in cols.values() {
+            hierarchies.entry(td).or_insert(chd);
+        }
         let mut out = Vec::new();
         for (td, decorated) in &tds {
             let Some(mut vtables) = tables.remove(td) else { continue };
             vtables.sort_by_key(|t| (t.offset, t.address));
-            let chd = cols.values().find(|(t, _, _)| t == td).map(|(_, _, c)| *c);
-            let bases = chd.map(|c| self.msvc_bases(c, &tds)).unwrap_or_default();
+            let bases = hierarchies.get(td).map(|c| self.msvc_bases(*c, &tds)).unwrap_or_default();
             out.push(CppClass { name: msvc_class_name(decorated), decorated: decorated.clone(), type_info: *td, bases, vtables });
         }
         out
     }
 
     fn msvc_bases(&self, chd: u64, tds: &BTreeMap<u64, String>) -> Vec<String> {
-        let (Some(count), Some(array)) = (self.read_u32(chd + 8), self.read_u32(chd + 12)) else { return Vec::new() };
+        let (Some(count), Some(array)) = (self.read_u32(chd.saturating_add(8)), self.read_u32(chd.saturating_add(12))) else {
+            return Vec::new();
+        };
         let array = self.msvc_ref(array);
         (1..count.min(MAX_BASES as u32))
             .filter_map(|i| {
-                let bcd = self.msvc_ref(self.read_u32(array + 4 * u64::from(i))?);
+                let bcd = self.msvc_ref(self.read_u32(array.saturating_add(4 * u64::from(i)))?);
                 let td = self.msvc_ref(self.read_u32(bcd)?);
                 tds.get(&td).map(|d| msvc_class_name(d))
             })
@@ -278,21 +298,22 @@ impl Binary {
                 continue;
             }
             let mut methods = Vec::new();
-            let mut slot = s.address + 2 * ptr;
+            let first = s.address.saturating_add(2 * ptr);
+            let mut slot = first;
             while methods.len() < MAX_SLOTS {
                 match self.read_ptr(slot) {
                     Some(f) if f != 0 && self.is_executable(f) => methods.push(f),
                     _ => break,
                 }
-                slot += ptr;
+                slot = slot.saturating_add(ptr);
             }
-            let type_info = self.read_ptr(s.address + ptr).unwrap_or(0);
+            let type_info = self.read_ptr(s.address.saturating_add(ptr)).unwrap_or(0);
             out.entry(name.clone()).or_insert_with(|| CppClass {
                 name,
                 decorated: String::new(),
                 type_info,
                 bases: Vec::new(),
-                vtables: vec![VTable { address: s.address + 2 * ptr, offset: 0, methods }],
+                vtables: vec![VTable { address: first, offset: 0, methods }],
             });
         }
         out.into_values().collect()
@@ -313,8 +334,10 @@ impl Binary {
             .data_ranges()
             .iter()
             .flat_map(|(base, bytes)| {
-                let first = base.div_ceil(ptr) * ptr;
-                (first..base + bytes.len() as u64).step_by(ptr as usize).filter(move |s| s + ptr <= base + bytes.len() as u64)
+                // (`data_ranges` gives ranges whose end fits in 64 bits; rounding the start up may still not)
+                let end = base + bytes.len() as u64;
+                let first = base.checked_next_multiple_of(ptr).unwrap_or(end);
+                (first..end).step_by(ptr as usize).filter(move |s| end - s >= ptr)
             })
             .collect();
         // type_info objects and their names.
@@ -358,7 +381,7 @@ impl Binary {
                     Some(f) if f != 0 && self.is_executable(f) => methods.push(f),
                     _ => break,
                 }
-                slot += ptr;
+                slot = slot.saturating_add(ptr);
             }
             if !methods.is_empty() {
                 tables.entry(ti).or_default().push(VTable { address: s + ptr, offset: (-top) as u32, methods });
@@ -385,15 +408,17 @@ impl Binary {
     fn itanium_bases(&self, ti: u64, infos: &BTreeMap<u64, String>) -> Vec<String> {
         let ptr = self.ptr_size();
         let direct = |t: u64| -> Vec<u64> {
-            if let Some(b) = self.read_ptr(t + 2 * ptr).filter(|b| infos.contains_key(b)) {
+            if let Some(b) = self.read_ptr(t.saturating_add(2 * ptr)).filter(|b| infos.contains_key(b)) {
                 return vec![b];
             }
-            let Some(count) = self.read_u32(t + 2 * ptr + 4) else { return Vec::new() };
+            let Some(count) = self.read_u32(t.saturating_add(2 * ptr + 4)) else { return Vec::new() };
             if count == 0 || count > MAX_BASES as u32 {
                 return Vec::new();
             }
-            let first = t + 2 * ptr + 8;
-            (0..u64::from(count)).filter_map(|i| self.read_ptr(first + i * 2 * ptr).filter(|b| infos.contains_key(b))).collect()
+            let first = t.saturating_add(2 * ptr + 8);
+            (0..u64::from(count))
+                .filter_map(|i| self.read_ptr(first.saturating_add(i * 2 * ptr)).filter(|b| infos.contains_key(b)))
+                .collect()
         };
         let mut out = Vec::new();
         let mut queue = direct(ti);
@@ -439,6 +464,33 @@ pub fn msvc_class_name(decorated: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::msvc_class_name;
+
+    /// An ELF64 whose only section is data that ends at the top of the address space: rounding its start up to a
+    /// pointer boundary used to wrap to 0, and the slot list then had about 2^61 entries.
+    #[test]
+    fn a_data_section_at_the_top_of_memory_ends() {
+        const AT: u64 = 0xffff_ffff_ffff_fff9;
+        let mut f = vec![0u8; 0x200];
+        let put = |f: &mut Vec<u8>, at: usize, v: u64, n: usize| f[at..at + n].copy_from_slice(&v.to_le_bytes()[..n]);
+        f[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+        for (at, v, n) in [(16, 2, 2), (18, 62, 2), (20, 1, 4), (32, 64, 8), (40, 0x100, 8), (52, 64, 2), (54, 56, 2)] {
+            put(&mut f, at, v, n);
+        }
+        for (at, v, n) in [(56, 1, 2), (58, 64, 2), (60, 2, 2)] {
+            put(&mut f, at, v, n);
+        }
+        // PT_LOAD (read only) of 4 bytes, and a SHF_ALLOC section header over them.
+        for (at, v, n) in [(64, 1, 4), (68, 4, 4), (72, 0x1f0, 8), (80, AT, 8), (96, 4, 8), (104, 4, 8)] {
+            put(&mut f, at, v, n);
+        }
+        for (at, v, n) in [(4, 1, 4), (8, 2, 8), (16, AT, 8), (24, 0x1f0, 8), (32, 4, 8)] {
+            put(&mut f, 0x140 + at, v, n);
+        }
+        let mut bin = crate::Binary::load("top.elf", f).unwrap();
+        assert!(bin.info().sections.iter().any(|s| s.vaddr == AT && s.raw_size == 4));
+        bin.analyze();
+        assert!(bin.classes().is_empty());
+    }
 
     #[test]
     fn class_names() {

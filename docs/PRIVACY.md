@@ -15,7 +15,7 @@ Terrako is local-first: it works on your computer and has no account, no telemet
 
 There is nothing to opt out of, so there are no "reports" to send to the project: no usage statistics, no crash reports. To tell the project something, see [SECURITY.md](../SECURITY.md#where-to-send-what) (vulnerabilities, corrections and fake copies go to security@altumptic.com or contact@altumptic.com, as SECURITY.md says; bugs go to GitHub issues).
 
-Not claimed: GDPR, NIS2 or Cyber Resilience Act compliance. Because the program holds no personal data of anyone but you, on your own machine, most of their duties on a data controller do not apply, but nobody has assessed that.
+Not claimed: compliance with any regulation or privacy standard. Nobody has assessed it.
 
 ## Accessibility
 
