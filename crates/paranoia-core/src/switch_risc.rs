@@ -486,15 +486,20 @@ fn registers(src: &dyn CodeSource, t: Target, entry: u64, block: u64, guard: Opt
         })
     };
     let mut m = Machine::new();
-    if t.arch == Arch::PowerPc && t.wide {
-        if let Some(r2) = toc(src, t.big, entry) {
-            m.regs[2] = Value::Const(r2);
+    // PowerPC64: `r2` is one value through the whole function. It stays that whatever is read of its setup: the code
+    // looked at can start between the two instructions, which would add the low half twice.
+    let r2 = (t.arch == Arch::PowerPc && t.wide).then(|| toc(src, t.big, entry)).flatten().map(Value::Const);
+    let pin = |m: &mut Machine| {
+        if let Some(r2) = r2 {
+            m.regs[2] = r2;
         }
-    }
+    };
+    pin(&mut m);
     if let Some(g) = guard {
         for (at, s) in decode_all(src, g.start, g.end, decode) {
             // the branch of the range check is the only one in the guard
             m.step(at, s, t, Some(g.taken));
+            pin(&mut m);
         }
     }
     let insns = decode_all(src, block, end, decode);
@@ -507,6 +512,7 @@ fn registers(src: &dyn CodeSource, t: Target, entry: u64, block: u64, guard: Opt
             (jump, through) = (Some(at), Some(m.get(r, false)));
         }
         m.step(at, s, t, None);
+        pin(&mut m);
     }
     let (jump, bound) = (jump?, m.bound?);
     let mask = if t.wide { u64::MAX } else { 0xffff_ffff };
@@ -527,4 +533,34 @@ fn registers(src: &dyn CodeSource, t: Target, entry: u64, block: u64, guard: Opt
         })
     })?;
     Some(Switch { table, targets: list, index: Some(TableIndex { reg: bound.reg, capture: bound.at, jump, load }) })
+}
+
+#[cfg(test)]
+mod tests {
+    /// A PowerPC64 function compiled by `gcc -Os`: the twelve instructions read in front of its range check start
+    /// between `lis r2` and `addi r2`.
+    #[test]
+    fn the_toc_is_not_added_twice() {
+        let hex = concat!(
+            "0210403c007f4238782a887c38188554141aa57c0b00e038963be57c3c086a54",
+            "7407087d7823897c0b00e71c5028e77c0500072844008141feffa23c80d1a538",
+            "8817e778aa3a257d142a297da603297d2004804e180000003400000044000000",
+            "60000000940000009c00000074074a7d03004a1d14222a7d1b006838144a637c",
+            "3e0663542000804e3e0409550500291d1422297de4ffff4b7407497d144a287d",
+            "7c05295501002961964b287d0700291de0ffff4b060046897823897c01000a28",
+            "0c008140ff7f203dffff2961b4072a7d649363780050237c00002039b4ff8140",
+            "09002039acffff4b0b0024398cffff4b0b00468970f6097d07000a280c008140",
+            "0000242c1c0082400000092c14008240070026897843297d0d00291d74ffff4b",
+            "7c050a553e04095501004a61d653297de8ffff4b",
+        );
+        let bytes = (0..hex.len() / 2).map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap()).collect();
+        let base = 0x1000_502c;
+        let opts = crate::firmware::RawOptions { arch: crate::Arch::PowerPc, bits: 64, big_endian: false, base, entry: None };
+        let mut bin = crate::Binary::load_raw("f.bin", bytes, &opts).unwrap();
+        bin.make_function(base).unwrap();
+        bin.analyze();
+        let switch = bin.analysis.as_ref().unwrap().switches.get(&0x1000_507c).expect("the jump table");
+        assert_eq!(switch.table, 0x1000_5080);
+        assert_eq!(switch.targets, [0x1000_5098, 0x1000_50b4, 0x1000_50c4, 0x1000_50e0, 0x1000_5114, 0x1000_511c]);
+    }
 }
