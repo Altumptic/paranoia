@@ -67,6 +67,7 @@ pub use sigs::SigReport;
 mod strings;
 pub mod svd;
 mod switch;
+mod switch_risc;
 pub mod toolchain;
 mod tools;
 pub mod triage;

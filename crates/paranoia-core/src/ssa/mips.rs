@@ -7,6 +7,7 @@
 //! is lifted between the two. A branch-likely (`beql`) runs its delay slot only when it is taken: the slot becomes a
 //! block of its own on that way.
 
+use crate::switch::Switch;
 use std::collections::{BTreeMap, HashMap};
 
 use super::a64::{sign_extend, sx32, zx32};
@@ -460,7 +461,7 @@ fn text(i: &Insn) -> String {
 
 /// Builds the SSA form of a MIPS function from its decoded blocks. `None` when a branch and its delay slot are in
 /// different blocks (something jumps into the slot), or a jump has no form in the IR.
-pub(crate) fn build(entry: u64, blocks: &Blocks, wide: bool) -> Option<SsaFunction> {
+pub(crate) fn build(entry: u64, blocks: &Blocks, wide: bool, tables: &[Switch]) -> Option<SsaFunction> {
     let lifter = Lifter { wide };
     let mut items = Items::new();
     for (start, (insns, edges)) in blocks {
@@ -538,6 +539,7 @@ pub(crate) fn build(entry: u64, blocks: &Blocks, wide: bool) -> Option<SsaFuncti
     }
     float::float_returns(&mut items, 0, &float::rets(Isa::Mips));
     float::float_call_results(&mut items, Isa::Mips, 0);
+    super::lower::apply_tables(&mut items, &super::lower::lifted_tables(tables, var), args(wide), if wide { 64 } else { 32 });
     Some(build_lifted(entry, lower(items), if wide { 64 } else { 32 }, Isa::Mips, args(wide)))
 }
 
@@ -635,7 +637,7 @@ mod tests {
             .enumerate()
             .map(|(k, w)| (0x1000 + 4 * k as u64, crate::mips::decode_word(*w, 0x1000 + 4 * k as u64, false).expect("decodes")))
             .collect();
-        let f = build(0x1000, &Blocks::from([(0x1000, (insns, Vec::new()))]), false).expect("builds");
+        let f = build(0x1000, &Blocks::from([(0x1000, (insns, Vec::new()))]), false, &[]).expect("builds");
         let names = |_: u64| None;
         let o = super::super::COptions {
             name: "f",
@@ -672,7 +674,7 @@ mod tests {
             (0x100c, (b, vec![edge(0x1010, EdgeKind::Fall)])),
             (0x1010, (c, Vec::new())),
         ]);
-        let f = build(0x1000, &blocks, false).expect("builds");
+        let f = build(0x1000, &blocks, false, &[]).expect("builds");
         let names = |_: u64| None;
         let o = super::super::COptions {
             name: "f",

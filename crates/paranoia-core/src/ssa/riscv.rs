@@ -4,6 +4,7 @@
 //! is the constant 0. RISC-V has no flags: a branch carries its own compare. On RV64 the `w` instructions keep a
 //! 32-bit result sign-extended, and that is how they are written (`(int)(a + b)`).
 
+use crate::switch::Switch;
 use std::collections::{BTreeMap, HashMap};
 
 use super::a64::{sign_extend, sx32, zx32};
@@ -322,7 +323,7 @@ fn text(i: &Insn) -> String {
 }
 
 /// Builds the SSA form of a RISC-V function from its decoded blocks.
-pub(crate) fn build(entry: u64, blocks: &Blocks, wide: bool) -> SsaFunction {
+pub(crate) fn build(entry: u64, blocks: &Blocks, wide: bool, tables: &[Switch]) -> SsaFunction {
     let lifter = Lifter { wide };
     let mut items = Items::new();
     for (start, (insns, edges)) in blocks {
@@ -362,6 +363,7 @@ pub(crate) fn build(entry: u64, blocks: &Blocks, wide: bool) -> SsaFunction {
     }
     float::float_returns(&mut items, 0, &[float::FPBASE + 10]);
     float::float_call_results(&mut items, Isa::RiscV, 0);
+    super::lower::apply_tables(&mut items, &super::lower::lifted_tables(tables, var), &ARGS, if wide { 64 } else { 32 });
     build_lifted(entry, lower(items), if wide { 64 } else { 32 }, Isa::RiscV, &ARGS)
 }
 
@@ -383,7 +385,7 @@ mod tests {
             insns.push((0x1000 + at as u64, i));
             at += len;
         }
-        let f = build(0x1000, &Blocks::from([(0x1000, (insns, Vec::new()))]), wide);
+        let f = build(0x1000, &Blocks::from([(0x1000, (insns, Vec::new()))]), wide, &[]);
         let names = |_: u64| None;
         let o = super::super::COptions {
             name: "f",

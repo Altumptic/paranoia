@@ -556,6 +556,7 @@ impl Binary {
     fn risc_ssa(&self, index: usize) -> Option<(crate::ssa::SsaFunction, &'static [u8])> {
         let f = &self.analysis.as_ref()?.functions[index];
         let (big, wide) = (self.info.endian == crate::model::Endian::Big, self.info.bits == 64);
+        let tables = self.risc_tables(index);
         // The instructions of every block, by the architecture's own decoder; a word that does not decode ends its block.
         macro_rules! blocks {
             ($decode:expr, $len:expr) => {{
@@ -590,23 +591,31 @@ impl Binary {
                     let s = self.info.sections.iter().find(|s| a >= s.vaddr && a - s.vaddr < s.vsize)?;
                     (s.perms.x && !s.perms.w).then(|| self.bytes_at(a)?.first_chunk::<4>().map(|b| u32::from_le_bytes(*b)))?
                 };
-                (crate::ssa::arm::build(f.address, &b, thumb, &literal), &crate::ssa::arm::ARGS)
+                (crate::ssa::arm::build(f.address, &b, thumb, &literal, &tables), &crate::ssa::arm::ARGS)
             }
             Arch::RiscV => {
                 let xlen = if wide { 64 } else { 32 };
                 let b = blocks!(|c, va| crate::riscv::decode(c, va, xlen), |i: &crate::riscv::Insn| usize::from(i.len));
-                (crate::ssa::riscv::build(f.address, &b, wide), &crate::ssa::riscv::ARGS)
+                (crate::ssa::riscv::build(f.address, &b, wide, &tables), &crate::ssa::riscv::ARGS)
             }
             Arch::Mips => {
                 let b = blocks!(|c, va| crate::mips::decode(c, va, big, wide), |_: &crate::mips::Insn| 4);
-                (crate::ssa::mips::build(f.address, &b, wide)?, crate::ssa::mips::args(wide))
+                (crate::ssa::mips::build(f.address, &b, wide, &tables)?, crate::ssa::mips::args(wide))
             }
             Arch::PowerPc => {
                 let b = blocks!(|c, va| crate::ppc::decode(c, va, big, wide), |_: &crate::ppc::Insn| 4);
-                (crate::ssa::ppc::build(f.address, &b, wide), &crate::ssa::ppc::ARGS)
+                (crate::ssa::ppc::build(f.address, &b, wide, &tables), &crate::ssa::ppc::ARGS)
             }
             _ => return None,
         })
+    }
+
+    /// The jump tables of an ARM, RISC-V, MIPS or PowerPC function.
+    fn risc_tables(&self, index: usize) -> Vec<crate::switch::Switch> {
+        let Some(a) = &self.analysis else { return Vec::new() };
+        // the analysis files a table under the instruction that ends its block
+        let inside = |va: &u64| a.functions[index].blocks.iter().any(|b| (b.start..b.end).contains(va));
+        a.switches.iter().filter(|(va, s)| s.index.is_some() && inside(va)).map(|(_, s)| s.clone()).collect()
     }
 
     /// The SSA form of any function the decompiler takes, with what its C text needs to know.
@@ -630,7 +639,9 @@ impl Binary {
             }
             _ => {
                 let (f, args) = self.risc_ssa(index)?;
-                plain(f, args)
+                let tables = self.risc_tables(index);
+                let switches = tables.iter().filter_map(|t| Some((t.index?.jump, t.targets.clone()))).collect();
+                SsaForm { switches, ..plain(f, args) }
             }
         })
     }

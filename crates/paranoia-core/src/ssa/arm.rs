@@ -7,6 +7,7 @@
 //! from the `it` block in Thumb) becomes a conditional value or a block that is jumped over. Instructions the lifter
 //! does not model, floating point among them, are kept as text with the registers they read and write.
 
+use crate::switch::Switch;
 use std::collections::{BTreeMap, HashMap};
 
 use yaxpeax_arm::armv7::{ConditionCode, Instruction, Opcode, Operand, Reg, RegShift, RegShiftStyle, ShiftStyle};
@@ -968,7 +969,7 @@ fn lift_block(insns: &[(u64, Insn)], thumb: bool, mut state: Flags, literal: Lit
 }
 
 /// Builds the SSA form of an ARM or Thumb function from its decoded blocks.
-pub(crate) fn build(entry: u64, blocks: &Blocks, thumb: bool, literal: Literal<'_>) -> SsaFunction {
+pub(crate) fn build(entry: u64, blocks: &Blocks, thumb: bool, literal: Literal<'_>, tables: &[Switch]) -> SsaFunction {
     let edges: HashMap<u64, Vec<u64>> =
         blocks.iter().map(|(s, (_, e))| (*s, e.iter().map(|e| e.to).filter(|t| blocks.contains_key(t)).collect())).collect();
     let states = if blocks.contains_key(&entry) {
@@ -984,6 +985,7 @@ pub(crate) fn build(entry: u64, blocks: &Blocks, thumb: bool, literal: Literal<'
     let fp = [super::float::arm_s(0), super::float::arm_d(0)];
     super::float::float_returns(&mut items, 0, &fp);
     super::float::float_call_results(&mut items, Isa::Arm, 0);
+    lower::apply_tables(&mut items, &lower::lifted_tables(tables, var), &ARGS, 32);
     build_lifted(entry, lower::lower(items), 32, Isa::Arm, &ARGS)
 }
 
@@ -1010,14 +1012,14 @@ mod tests {
     }
 
     fn build(entry: u64, blocks: &Blocks) -> SsaFunction {
-        super::build(entry, blocks, true, &|_| None)
+        super::build(entry, blocks, true, &|_| None, &[])
     }
 
     /// The C text of one block of ARM code.
     fn arm(words: &[u32]) -> String {
         let insns = words.iter().enumerate().map(|(k, w)| (0x1000 + 4 * k as u64, crate::arm::decode(false, &w.to_le_bytes()).unwrap()));
         let b = Blocks::from([(0x1000, (insns.collect(), Vec::new()))]);
-        c_text(&super::build(0x1000, &b, false, &|a| (a == 0x1010).then_some(0x1234)), false)
+        c_text(&super::build(0x1000, &b, false, &|a| (a == 0x1010).then_some(0x1234), &[]), false)
     }
 
     fn c_text(f: &SsaFunction, returns: bool) -> String {
@@ -1219,7 +1221,7 @@ mod tests {
         let insns = [0xe3a0_1007u32, 0xe182_1f90, 0xe1a0_0001, 0xe12f_ff1e];
         let insns = insns.iter().enumerate().map(|(k, w)| (0x1000 + 4 * k as u64, crate::arm::decode(false, &w.to_le_bytes()).unwrap()));
         let b = Blocks::from([(0x1000, (insns.collect(), Vec::new()))]);
-        let c = c_text(&super::build(0x1000, &b, false, &|_| None), true);
+        let c = c_text(&super::build(0x1000, &b, false, &|_| None, &[]), true);
         assert!(c.contains("strex") && !c.contains("return 7;"), "{c}");
     }
 

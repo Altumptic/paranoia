@@ -147,6 +147,9 @@ jobs:
           for seed in 1 2 3 4 5; do
             PARANOIA_GCC_SEED=$seed cargo test --release -p paranoia-core --lib compiled_c_pseudocode_matches -- --nocapture
           done
+          for seed in 1 2 3; do
+            PARANOIA_GCC_SEED=$seed cargo test --release -p paranoia-core --lib compiled_switch_pseudocode_matches -- --nocapture
+          done
         env:
           PARANOIA_GCC_RUN: env
           PARANOIA_GCC_FUNCS: "60"
@@ -187,6 +190,16 @@ jobs:
           PARANOIA_GCC_RUN: env
           PARANOIA_GCC_TARGET: ${{ matrix.target }}
           PARANOIA_GCC_FUNCS: "60"
+      # A `switch` in every function: the jump tables have to be found and the switch written from them has to agree.
+      - name: Compare switches
+        run: |
+          for seed in 1 2 3; do
+            PARANOIA_GCC_SEED=$seed cargo test --release -p paranoia-core --lib compiled_switch_pseudocode_matches -- --nocapture
+          done
+        env:
+          PARANOIA_GCC_RUN: env
+          PARANOIA_GCC_TARGET: ${{ matrix.target }}
+          PARANOIA_GCC_FUNCS: "40"
       # Floating point: the decompiled C of random float/double functions is compiled natively and must print what the
       # program built by gcc for the target prints under QEMU (AArch64 has no floating-point pseudocode yet).
       - name: Compare floating point
