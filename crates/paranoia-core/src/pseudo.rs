@@ -641,8 +641,29 @@ impl Binary {
         let s = self.ssa_form(index)?;
         let lookup = |a: u64| self.name_at(a);
         let callee = |a: u64| self.callee_shape(a);
-        let o =
-            crate::ssa::COptions { name, entry, returns: s.returns, args: s.args, names: &lookup, callee: &callee, switches: s.switches };
+        let big = self.info.endian == crate::model::Endian::Big;
+        let constant = |a: u64, n: u8| -> Option<u64> {
+            let s = self.info.sections.iter().find(|s| a >= s.vaddr && a - s.vaddr < s.vsize)?;
+            if s.perms.w {
+                return None;
+            }
+            let bytes = self.bytes_at(a)?.get(..usize::from(n))?.to_vec();
+            let mut v = 0u64;
+            for b in if big { bytes.clone() } else { bytes.iter().rev().copied().collect() } {
+                v = v << 8 | u64::from(b);
+            }
+            Some(v)
+        };
+        let o = crate::ssa::COptions {
+            name,
+            entry,
+            returns: s.returns,
+            args: s.args,
+            names: &lookup,
+            callee: &callee,
+            switches: s.switches,
+            constant: &constant,
+        };
         Some(s.f.to_c(&o))
     }
 

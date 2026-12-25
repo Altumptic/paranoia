@@ -24,6 +24,8 @@ mod arm;
 mod asm_x86;
 #[cfg(test)]
 mod compiled_diff;
+#[cfg(test)]
+mod compiled_float_diff;
 mod cpp_view;
 mod demangle;
 pub mod disasm;

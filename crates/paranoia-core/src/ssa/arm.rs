@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use yaxpeax_arm::armv7::{ConditionCode, Instruction, Opcode, Operand, Reg, RegShift, RegShiftStyle, ShiftStyle};
 
+use super::arm_fp;
 use super::lower::{
     self, bin, byte_swap, choose, jump_if, plus, reaching, rotl, text_of, truth, un, use_of, Compared, Cond, Item, Items, CARRY, FLAG_A,
     FLAG_B, TEMP,
@@ -29,7 +30,7 @@ const LR: u8 = 14;
 const PC: u8 = 15;
 
 /// The variable of register `n`: `sp` (13) is the stack pointer slot, `r4` takes 31.
-fn var(n: u8) -> Var {
+pub(super) fn var(n: u8) -> Var {
     match n {
         4 => 31,
         13 => RSP,
@@ -256,6 +257,32 @@ impl At<'_> {
         let i = match i {
             Insn::Core(i) => i,
             Insn::Fp(f) => {
+                // Unconditional, or with nothing but plain assignments to guard.
+                if let Some((kinds, flow)) = arm_fp::lift(f, self.pc(), self.literal) {
+                    let kinds = match &under {
+                        None => Some(kinds),
+                        Some(c) => kinds
+                            .into_iter()
+                            .map(|k| match k {
+                                Kind::Assign { def, ver, expr, width } => {
+                                    Some(Kind::Assign { def, ver, expr: choose(c, expr, use_of(def)), width })
+                                }
+                                _ => None,
+                            })
+                            .collect(),
+                    };
+                    if let (Some(mut kinds), true) = (kinds, under.is_none() || !matches!(flow, arm_fp::Flow::Compare)) {
+                        match flow {
+                            arm_fp::Flow::CopiesFlags => {
+                                kinds.push(assign(FLAG_A, use_of(super::float::FPSCR_A)));
+                                kinds.push(assign(FLAG_B, use_of(super::float::FPSCR_B)));
+                                state = [Compared::Both, Compared::Both];
+                            }
+                            arm_fp::Flow::Compare | arm_fp::Flow::Plain => {}
+                        }
+                        return Lifted { kinds, under: None, state };
+                    }
+                }
                 if f.sets_flags {
                     state = [Compared::Unknown; 2];
                 }
@@ -815,7 +842,9 @@ fn sign_extend(e: Expr, bits: u8) -> Expr {
 fn call(target: String, extra: Option<Expr>) -> Kind {
     let mut args: Vec<Expr> = extra.into_iter().collect();
     args.extend(ARGS.iter().map(|v| use_of(*v)));
-    Kind::Call { target, args, ret: Some((0, 0)), clobbers: CLOBBERED.iter().map(|n| (var(*n), 0)).collect() }
+    args.extend(super::float::args(Isa::Arm).into_iter().map(use_of));
+    let clobbers = CLOBBERED.iter().map(|n| (var(*n), 0)).chain(super::float::volatile(Isa::Arm).into_iter().map(|v| (v, 0))).collect();
+    Kind::Call { target, args, ret: Some((0, 0)), clobbers }
 }
 
 fn ret() -> Kind {
@@ -952,6 +981,9 @@ pub(crate) fn build(entry: u64, blocks: &Blocks, thumb: bool, literal: Literal<'
         let state = states.get(start).copied().unwrap_or([Compared::Unknown; 2]);
         items.insert(*start, (lift_block(insns, thumb, state, literal).0, succs.clone()));
     }
+    let fp = [super::float::arm_s(0), super::float::arm_d(0)];
+    super::float::float_returns(&mut items, 0, &fp);
+    super::float::float_call_results(&mut items, Isa::Arm, 0);
     build_lifted(entry, lower::lower(items), 32, Isa::Arm, &ARGS)
 }
 
@@ -998,6 +1030,7 @@ mod tests {
             names: &names,
             callee: &|_| None,
             switches: Default::default(),
+            constant: &|_, _| None,
         };
         f.to_c(&o)
             .iter()
@@ -1021,6 +1054,47 @@ mod tests {
         assert!(c.contains("sub_") && c.contains('('), "the bl is a call: {c}");
         assert!(c.contains("return"), "pop {{pc}} returns: {c}");
         assert!(!c.contains("sp"), "stack bookkeeping disappears: {c}");
+    }
+
+    #[test]
+    fn double_arithmetic_reads_like_c() {
+        // vadd.f64 d2, d0, d1; vmul.f64 d0, d2, d1; bx lr: double f(double a, double b) { return (a + b) * b; }
+        let b = blocks(&[(0x1000, &[0xee30, 0x2b01, 0xee22, 0x0b01, 0x4770], &[])]);
+        let f = build(0x1000, &b);
+        let c = c_text(&f, true);
+        assert!(c.contains("double f(double a1, double a2)") && c.contains("return (a1 + a2) * a2;"), "{c}");
+    }
+
+    #[test]
+    fn a_double_compare_and_branch() {
+        // vcmpe.f64 d0, d1; vmrs APSR_nzcv, fpscr; ble +; vmov.f64 d0, d1; bx lr: the larger of two
+        let b = blocks(&[
+            (0x1000, &[0xeeb4, 0x0bc1, 0xeef1, 0xfa10, 0xdd01], &[(0x100c, EdgeKind::False), (0x1010, EdgeKind::True)]),
+            (0x100c, &[0xeeb0, 0x0b41], &[(0x1010, EdgeKind::Fall)]),
+            (0x1010, &[0x4770], &[]),
+        ]);
+        let c = c_text(&build(0x1000, &b), true);
+        assert!(c.contains("double f(double a1, double a2)") && c.contains("if (a1 > a2)") && c.contains("return a1;"), "{c}");
+    }
+
+    #[test]
+    fn double_loads_stores_and_conversions() {
+        // vldr d0, [r0]; vsqrt.f64 d0, d0; bx lr
+        let b = blocks(&[(0x1000, &[0xed90, 0x0b00, 0xeeb1, 0x0bc0, 0x4770], &[])]);
+        let c = c_text(&build(0x1000, &b), true);
+        assert!(c.starts_with("double f(") && c.contains("sqrt") && c.contains("*(double *)"), "{c}");
+        // vmul.f64 d0, d0, d0; vstr d0, [r0, #8]; bx lr
+        let b = blocks(&[(0x1000, &[0xee20, 0x0b00, 0xed80, 0x0b02, 0x4770], &[])]);
+        let c = c_text(&build(0x1000, &b), false);
+        assert!(c.contains("*(double *)(a1 + 8) = a2 * a2") || c.contains("(a1 + 8)"), "{c}");
+        // vmov s0, r0; vcvt.f64.s32 d0, s0; bx lr
+        let b = blocks(&[(0x1000, &[0xee00, 0x0a10, 0xeeb8, 0x0bc0, 0x4770], &[])]);
+        let c = c_text(&build(0x1000, &b), true);
+        assert!(c.starts_with("double f(int a1)") && c.contains("(double)a1"), "{c}");
+        // vcvt.s32.f64 s0, d0; vmov r0, s0; bx lr
+        let b = blocks(&[(0x1000, &[0xeebd, 0x0bc0, 0xee10, 0x0a10, 0x4770], &[])]);
+        let c = c_text(&build(0x1000, &b), true);
+        assert!(c.starts_with("int f(double a1)") && c.contains("(int)a1"), "{c}");
     }
 
     #[test]

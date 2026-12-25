@@ -300,6 +300,7 @@ pub fn decode_word(w: u32, va: u64, bits64: bool) -> Option<Insn> {
             _ => return None,
         },
         17 => decode_cop1(w, va)?,
+        19 => decode_cop1x(w)?,
         28 => match funct {
             0 => i("madd", vec![Reg(rs), Reg(rt)]),
             1 => i("maddu", vec![Reg(rs), Reg(rt)]),
@@ -390,6 +391,24 @@ pub fn decode_word(w: u32, va: u64, bits64: bool) -> Option<Insn> {
     Some(insn)
 }
 
+/// The multiply-add family of the extended coprocessor-1 opcode: `fd = fs * ft ± fr` (each product rounded first).
+fn decode_cop1x(w: u32) -> Option<Insn> {
+    use Op::*;
+    let (fr, ft, fs, fd) = (((w >> 21) & 31) as u8, ((w >> 16) & 31) as u8, ((w >> 11) & 31) as u8, ((w >> 6) & 31) as u8);
+    let m = match w & 63 {
+        0x20 => "madd.s",
+        0x21 => "madd.d",
+        0x28 => "msub.s",
+        0x29 => "msub.d",
+        0x30 => "nmadd.s",
+        0x31 => "nmadd.d",
+        0x38 => "nmsub.s",
+        0x39 => "nmsub.d",
+        _ => return None,
+    };
+    Some(i(m, vec![FReg(fd), FReg(fr), FReg(fs), FReg(ft)]))
+}
+
 fn decode_cop1(w: u32, va: u64) -> Option<Insn> {
     use Op::*;
     let fmt = (w >> 21) & 31;
@@ -398,8 +417,8 @@ fn decode_cop1(w: u32, va: u64) -> Option<Insn> {
     let fd = ((w >> 6) & 31) as u8;
     let funct = w & 63;
     match fmt {
-        0 | 1 | 2 | 4 | 5 | 6 => {
-            let m = ["mfc1", "dmfc1", "cfc1", "", "mtc1", "dmtc1", "ctc1"][fmt as usize];
+        0..=7 => {
+            let m = ["mfc1", "dmfc1", "cfc1", "mfhc1", "mtc1", "dmtc1", "ctc1", "mthc1"][fmt as usize];
             let mut x = i(m, vec![Reg(ft), FReg(fs)]);
             if fmt < 4 {
                 x.effect = Effect::Write(ft);
@@ -440,6 +459,11 @@ fn decode_cop1(w: u32, va: u64) -> Option<Insn> {
                 33 => ("cvt.d", vec![FReg(fd), FReg(fs)]),
                 36 => ("cvt.w", vec![FReg(fd), FReg(fs)]),
                 37 => ("cvt.l", vec![FReg(fd), FReg(fs)]),
+                // `movf.d fd, fs, $fccN` / `movt`: ft holds the condition code (bits 4..2) and the sense (bit 0)
+                17 => (if ft & 1 == 1 { "movt" } else { "movf" }, vec![FReg(fd), FReg(fs), Imm(i64::from(ft >> 2))]),
+                // `movz.d fd, fs, rt` / `movn`: ft is a general register
+                18 => ("movz", vec![FReg(fd), FReg(fs), Reg(ft)]),
+                19 => ("movn", vec![FReg(fd), FReg(fs), Reg(ft)]),
                 50 => ("c.eq", vec![FReg(fs), FReg(ft)]),
                 60 => ("c.lt", vec![FReg(fs), FReg(ft)]),
                 62 => ("c.le", vec![FReg(fs), FReg(ft)]),

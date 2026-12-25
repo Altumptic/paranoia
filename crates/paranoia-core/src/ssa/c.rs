@@ -20,15 +20,16 @@ use crate::pseudo::PseudoLine;
 
 /// The registers a call preserves: their saves and restores in the prologue and epilogue are bookkeeping.
 /// x86: rbx, rbp, rsi, rdi, r12–r15. AArch64: x19–x30. Thumb (AAPCS): r4–r11 and lr, where `r4` is variable 31.
-fn callee_saved(isa: Isa) -> &'static [Var] {
-    match isa {
+fn callee_saved(isa: Isa) -> Vec<Var> {
+    let ints: &[Var] = match isa {
         Isa::X86 => &[3, 5, 6, 7, 12, 13, 14, 15],
         Isa::A64 => &[19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
         Isa::Arm => &[31, 5, 6, 7, 8, 9, 10, 11, 14],
         Isa::RiscV => super::riscv::SAVED,
         Isa::Mips => super::mips::SAVED,
         Isa::Ppc => super::ppc::SAVED,
-    }
+    };
+    ints.iter().copied().chain(super::float::saved(isa)).collect()
 }
 
 /// What the caller knows about the function.
@@ -46,6 +47,9 @@ pub(crate) struct COptions<'a> {
     pub callee: &'a dyn Fn(u64) -> Option<(usize, bool)>,
     /// Jump-table jumps by address: the targets in table order. The jump's last read value is the index.
     pub switches: HashMap<u64, Vec<u64>>,
+    /// The bytes (as one number in the program's byte order) at an address of memory the program does not write, for
+    /// the constants floating-point code loads from beside the code.
+    pub constant: &'a dyn Fn(u64, u8) -> Option<u64>,
 }
 
 impl COptions<'_> {
@@ -219,6 +223,10 @@ struct Gen<'a> {
     inline: HashMap<(Var, u32), Expr>,
     params: Vec<String>,
     locals: Vec<String>,
+    /// The precision of each floating-point value (see `float`).
+    fk: HashMap<(Var, u32), super::float::Fp>,
+    /// Stack slots that hold a floating-point value.
+    fslots: BTreeMap<i64, super::float::Fp>,
     /// Variables declared `uint32_t` (x86-64: every value they hold was written as 32 bits).
     narrow: HashSet<String>,
     /// Printing inside the value of a `uint32_t` variable, under operators whose low half depends only on the
@@ -336,6 +344,8 @@ impl Gen<'_> {
             return;
         }
         match e {
+            Expr::Bin(op, a, b) if super::float::is_op(op) && self.float_expr(op, &[a, b], top, out) => {}
+            Expr::Un(op, a) if super::float::is_op(op) && self.float_expr(op, &[a], top, out) => {}
             Expr::Const(c) => out.push(self.num_tok(*c, false)),
             Expr::Use(v, n) => {
                 if let Some(x) = self.inline.get(&(*v, *n)) {
@@ -489,6 +499,7 @@ impl Gen<'_> {
                 out.push(tok(")", TokenKind::Punct));
             }
             Expr::Un(op, a) => {
+                let at = out.len();
                 out.push(tok(*op, TokenKind::Punct));
                 let mut inner = Vec::new();
                 // the lowest `int` has no negative in 32 bits, the processor negates all 64
@@ -502,6 +513,12 @@ impl Gen<'_> {
                     out.extend(inner);
                     out.push(tok(")", TokenKind::Punct));
                 } else {
+                    // a cast of a value that is already that cast (`(int)(int)x`, a float converted to `int` and extended)
+                    if matches!(*op, "(int)" | "(unsigned)")
+                        && matches!(&**a, Expr::Un(inner_op, _) if inner_op == op || (*op == "(int)" && inner_op.starts_with("f.f2i")))
+                    {
+                        out.truncate(at);
+                    }
                     out.extend(inner);
                 }
             }
@@ -863,6 +880,9 @@ impl Gen<'_> {
                 out.push(num(0));
                 return out;
             }
+            Some(Kind::Flags { test: false, a, b }) if self.float_condition(a, b, cc).is_some() => {
+                return self.float_condition(a, b, cc).unwrap_or_default();
+            }
             Some(Kind::Flags { test: false, a, b }) => {
                 if let Some((o, unsigned)) = op(cc) {
                     // `cmp w0, w1` stores sign-extended values; an unsigned condition reads them as `(unsigned)`.
@@ -989,6 +1009,339 @@ impl Gen<'_> {
     }
 }
 
+/// Floating-point values in the generated C. The IR keeps them in variables of their own and in operators
+/// that start with `f.` (see `float`); here they become `float` / `double` variables and C operators.
+impl Gen<'_> {
+    /// The precision of every floating-point value, from the operations that make them, the merges, where they are
+    /// used and, for a value on entry, the calling convention.
+    fn float_kinds(&mut self) {
+        use super::float::{self, Fp};
+        let f = self.f;
+        let isa = f.isa;
+        let mut fk: HashMap<(Var, u32), Fp> = HashMap::new();
+        fn operands(e: &Expr, out: &mut Vec<(Expr, Fp)>) {
+            match e {
+                Expr::Bin(op, a, b) => {
+                    if let Some(fp) = float::operand_of(op) {
+                        out.push(((**a).clone(), fp));
+                        out.push(((**b).clone(), fp));
+                    }
+                    operands(a, out);
+                    operands(b, out);
+                }
+                Expr::Un(op, a) => {
+                    if let Some(fp) = float::operand_of(op) {
+                        out.push(((**a).clone(), fp));
+                    }
+                    operands(a, out);
+                }
+                Expr::Load(_, a) => operands(a, out),
+                Expr::Select(s) => [&s.a, &s.b, &s.then, &s.otherwise].into_iter().for_each(|x| operands(x, out)),
+                Expr::Use(..) | Expr::Const(_) | Expr::Opaque(_) => {}
+            }
+        }
+        let mut grew = true;
+        while grew {
+            grew = false;
+            let mut set = |fk: &mut HashMap<(Var, u32), Fp>, k: (Var, u32), p: Fp| {
+                if float::is_fp(k.0) && !fk.contains_key(&k) {
+                    fk.insert(k, p);
+                    grew = true;
+                }
+            };
+            for b in &f.blocks {
+                for p in b.phis.iter().filter(|p| !p.dead && float::is_fp(p.var)) {
+                    let keys: Vec<(Var, u32)> = std::iter::once((p.var, p.ver)).chain(p.args.iter().map(|a| (p.var, a.1))).collect();
+                    if let Some(known) = keys.iter().find_map(|k| fk.get(k).copied()) {
+                        for k in keys {
+                            set(&mut fk, k, known);
+                        }
+                    }
+                }
+                for s in b.stmts.iter().filter(|s| !s.dead) {
+                    if let Kind::Assign { def, ver, expr, .. } = &s.kind {
+                        if let Some(p) = float::kind_of(expr, &|v, n| fk.get(&(v, n)).copied()) {
+                            set(&mut fk, (*def, *ver), p);
+                        }
+                    }
+                    // A value read as a float operand is one.
+                    let mut ops = Vec::new();
+                    s.kind.clone().exprs_mut(&mut |e| operands(e, &mut ops));
+                    if let Kind::Flags { a: Expr::Use(v, n), b, .. } | Kind::Flags { a: b, b: Expr::Use(v, n), .. } = &s.kind {
+                        if let Some(p) = float::kind_of(b, &|v, n| fk.get(&(v, n)).copied()) {
+                            set(&mut fk, (*v, *n), p);
+                        }
+                    }
+                    if let Kind::Store { val, .. } = &s.kind {
+                        if let Some(p) = float::kind_of(val, &|v, n| fk.get(&(v, n)).copied()) {
+                            ops.push((val.clone(), p));
+                        }
+                    }
+                    for (e, p) in ops {
+                        if let Expr::Use(v, n) = e {
+                            set(&mut fk, (v, n), p);
+                        }
+                    }
+                }
+            }
+            // Entry values: ARM's registers have the precision of their number.
+            if isa == Isa::Arm {
+                for b in &f.blocks {
+                    for s in b.stmts.iter().filter(|s| !s.dead) {
+                        for (v, n) in s.kind.uses() {
+                            if n == 0 {
+                                if let Some(p) = float::arm_kind(v) {
+                                    set(&mut fk, (v, n), p);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // What nothing says the precision of is a double.
+        let mut all: Vec<(Var, u32)> = Vec::new();
+        for b in &f.blocks {
+            for s in b.stmts.iter().filter(|s| !s.dead) {
+                let mut k = s.kind.clone();
+                k.defs_mut(&mut |v, n| all.push((*v, *n)));
+                all.extend(s.kind.uses());
+            }
+        }
+        for k in all.into_iter().filter(|k| float::is_fp(k.0)) {
+            fk.entry(k).or_insert(Fp::D);
+        }
+        // Stack slots that hold floating-point values.
+        let mut fslots: BTreeMap<i64, Fp> = BTreeMap::new();
+        fn loads(e: &Expr, out: &mut Vec<(Expr, Fp)>) {
+            match e {
+                Expr::Un(op, a) if op.starts_with("f.ld.") => {
+                    out.push(((**a).clone(), if op.ends_with('s') { Fp::S } else { Fp::D }));
+                    loads(a, out);
+                }
+                Expr::Bin(_, a, b) => {
+                    loads(a, out);
+                    loads(b, out);
+                }
+                Expr::Un(_, a) | Expr::Load(_, a) => loads(a, out),
+                _ => {}
+            }
+        }
+        for s in f.blocks.iter().flat_map(|b| &b.stmts).filter(|s| !s.dead) {
+            let mut found = Vec::new();
+            s.kind.clone().exprs_mut(&mut |e| loads(e, &mut found));
+            if let Kind::Store { addr, val, .. } = &s.kind {
+                if let Some(p) = float::kind_of(val, &|v, n| fk.get(&(v, n)).copied()) {
+                    found.push((addr.clone(), p));
+                }
+            }
+            for (a, p) in found {
+                if let Some(off) = self.stack_off(&a) {
+                    fslots.insert(off, p);
+                }
+            }
+        }
+        self.fk = fk;
+        self.fslots = fslots;
+    }
+
+    /// The precision of the value `e` stands for, when it is a floating-point one.
+    fn fp(&self, e: &Expr) -> Option<super::float::Fp> {
+        super::float::kind_of(e, &|v, n| self.fk.get(&(v, n)).copied()).or_else(|| match e {
+            Expr::Use(v, n) => self.inline.get(&(*v, *n)).and_then(|x| self.fp(x)),
+            _ => None,
+        })
+    }
+
+    /// A floating-point operation as C. `top`: no parentheses are needed around it.
+    fn float_expr(&self, op: &str, args: &[&Expr], top: bool, out: &mut Vec<Token>) -> bool {
+        use super::float::Fp;
+        let rest = op.strip_prefix("f.").unwrap_or(op);
+        let (name, p) = rest.rsplit_once('.').unwrap_or((rest, "d"));
+        let fp = if p == "s" { Fp::S } else { Fp::D };
+        let paren = |out: &mut Vec<Token>, open: bool| {
+            if !top {
+                out.push(tok(if open { "(" } else { ")" }, TokenKind::Punct));
+            }
+        };
+        let infix = match name {
+            "add" => Some(" + "),
+            "sub" => Some(" - "),
+            "mul" => Some(" * "),
+            "div" => Some(" / "),
+            _ => None,
+        };
+        if let (Some(sym), [a, b]) = (infix, args) {
+            paren(out, true);
+            self.float_operand(a, out);
+            out.push(tok(sym, TokenKind::Punct));
+            self.float_operand(b, out);
+            paren(out, false);
+            return true;
+        }
+        match (name, args) {
+            ("neg", [a]) => {
+                out.push(tok("-", TokenKind::Punct));
+                self.float_operand(a, out);
+            }
+            ("abs" | "sqrt" | "min" | "max", _) => {
+                let func = match (name, fp) {
+                    ("abs", Fp::S) => "fabsf",
+                    ("abs", Fp::D) => "fabs",
+                    ("sqrt", Fp::S) => "sqrtf",
+                    ("sqrt", Fp::D) => "sqrt",
+                    ("min", Fp::S) => "fminf",
+                    ("min", Fp::D) => "fmin",
+                    ("max", Fp::S) => "fmaxf",
+                    _ => "fmax",
+                };
+                out.push(tok(func, TokenKind::Symbol));
+                out.push(tok("(", TokenKind::Punct));
+                for (k, a) in args.iter().enumerate() {
+                    if k > 0 {
+                        out.push(tok(", ", TokenKind::Punct));
+                    }
+                    self.expr(a, true, out);
+                }
+                out.push(tok(")", TokenKind::Punct));
+            }
+            ("cvt", [a]) => {
+                out.push(tok(format!("({})", fp.c_type()), TokenKind::Keyword));
+                self.float_operand(a, out);
+            }
+            ("i2f" | "u2f", [a]) => {
+                out.push(tok(format!("({})", fp.c_type()), TokenKind::Keyword));
+                match self.bits_of(a) {
+                    Some(z) => self.expr(&z, false, out),
+                    None => {
+                        out.push(tok(if name == "i2f" { "(int)" } else { "(unsigned)" }, TokenKind::Keyword));
+                        self.float_operand(a, out);
+                    }
+                }
+            }
+            ("f2i", [a]) => {
+                out.push(tok("(int)", TokenKind::Keyword));
+                self.float_operand(a, out);
+            }
+            ("f2u", [a]) => {
+                out.push(tok("(unsigned)", TokenKind::Keyword));
+                self.float_operand(a, out);
+            }
+            ("ld", [a]) if self.constant_of(a, fp).is_some() => {
+                out.push(tok(self.constant_of(a, fp).expect("checked"), TokenKind::Number));
+            }
+            ("ld", [a]) => {
+                if let Some(off) = self.stack_off(a) {
+                    out.push(tok(Self::slot(off), TokenKind::Register));
+                } else {
+                    out.push(tok(format!("*({} *)", fp.c_type()), TokenKind::Keyword));
+                    out.push(tok("(", TokenKind::Punct));
+                    self.expr(a, true, out);
+                    out.push(tok(")", TokenKind::Punct));
+                }
+            }
+            // The bits of a value, and a value made from bits: a copy of the memory, as C writes it
+            ("to", [a]) if self.bits_of(&Expr::Un(op_static(op), Box::new((*a).clone()))).is_some() => {
+                let z = self.bits_of(&Expr::Un(op_static(op), Box::new((*a).clone()))).expect("checked");
+                self.expr(&z, top, out);
+            }
+            // A double whose low word is `a` and whose high word is 0, and a double with its high word replaced
+            ("lo2", [a]) => {
+                out.push(tok("__lo2_d(", TokenKind::Keyword));
+                self.expr(a, true, out);
+                out.push(tok(")", TokenKind::Punct));
+            }
+            ("sethi", [a, b]) => {
+                out.push(tok("__sethi_d(", TokenKind::Keyword));
+                self.expr(a, true, out);
+                out.push(tok(", ", TokenKind::Punct));
+                self.expr(b, true, out);
+                out.push(tok(")", TokenKind::Punct));
+            }
+            ("from" | "to" | "lo" | "hi", [a]) => {
+                out.push(tok(format!("__{name}_{p}"), TokenKind::Keyword));
+                out.push(tok("(", TokenKind::Punct));
+                self.expr(a, true, out);
+                out.push(tok(")", TokenKind::Punct));
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The text of a floating-point constant read from memory the program does not write.
+    fn constant_of(&self, addr: &Expr, fp: super::float::Fp) -> Option<String> {
+        use super::float::Fp;
+        let Expr::Const(a) = self.resolved(addr) else { return None };
+        let bits = (self.o.constant)(u64::try_from(a).ok()?, fp.bytes())?;
+        Some(match fp {
+            Fp::S => {
+                let v = f32::from_bits(bits as u32);
+                if !v.is_finite() {
+                    return None;
+                }
+                format!("{v:?}f")
+            }
+            Fp::D => {
+                let v = f64::from_bits(bits);
+                if !v.is_finite() {
+                    return None;
+                }
+                format!("{v:?}")
+            }
+        })
+    }
+
+    /// `e` with the variables that are printed in its place put back.
+    fn resolved(&self, e: &Expr) -> Expr {
+        match e {
+            Expr::Use(v, n) => self.inline.get(&(*v, *n)).map_or_else(|| e.clone(), |x| self.resolved(x)),
+            _ => e.clone(),
+        }
+    }
+
+    /// The integer a single register holds the bits of, when it was moved there from a core register
+    /// (`vmov s0, r0`) or is read back into one (`vmov r0, s0`, and the integer `vcvt` takes).
+    fn bits_of(&self, e: &Expr) -> Option<Expr> {
+        match self.resolved(e) {
+            Expr::Un("f.from.s", z) => Some(*z),
+            Expr::Un("f.to.s", x) => self.bits_of(&x),
+            _ => None,
+        }
+    }
+
+    /// An operand of a floating-point operation: a parenthesised sub-expression, or a variable.
+    fn float_operand(&self, e: &Expr, out: &mut Vec<Token>) {
+        self.expr(e, false, out);
+    }
+
+    /// The text of a comparison of two floating-point values, `a < b`: how the integer conditions read there.
+    fn float_condition(&self, a: &Expr, b: &Expr, cc: &str) -> Option<Vec<Token>> {
+        self.fp(a).or_else(|| self.fp(b))?;
+        let sym = match cc {
+            "e" => "==",
+            "ne" => "!=",
+            "l" | "b" | "s" => "<",
+            "ge" | "ae" | "ns" => ">=",
+            "g" | "a" => ">",
+            "le" | "be" => "<=",
+            _ => return None,
+        };
+        let mut out = Vec::new();
+        self.float_operand(a, &mut out);
+        out.push(tok(format!(" {sym} "), TokenKind::Punct));
+        self.float_operand(b, &mut out);
+        Some(out)
+    }
+}
+
+fn op_static(op: &str) -> &'static str {
+    super::float::op(
+        op.strip_prefix("f.").and_then(|r| r.rsplit_once('.')).map_or("to", |x| x.0),
+        if op.ends_with(".s") { super::float::Fp::S } else { super::float::Fp::D },
+    )
+}
+
 /// Negates a condition: flips a top-level comparison, else wraps it in `!(…)`.
 fn negate(c: &[Token]) -> Vec<Token> {
     // `a && b` becomes `!a || !b`, each part negated in turn. (Parts of the other kind are in parentheses.)
@@ -1111,6 +1464,7 @@ impl SsaFunction {
             }
             None
         };
+        let isa = self.isa;
         for b in &mut self.blocks {
             // Argument registers set since the last call. Those that merge several values here were set on the way in.
             let mut set: HashSet<Var> =
@@ -1144,7 +1498,16 @@ impl SsaFunction {
                             _ => u64::from_str_radix(target.trim_start_matches("sub_"), 16).ok(),
                         };
                         let n = o.call_arity(addr, fed);
+                        // The floating-point registers follow the integer ones: the ones set since the last call stay.
+                        let from = (o.args.len() + usize::from(indirect)).min(args.len());
+                        let kept: Vec<Expr> = super::float::args(isa)
+                            .into_iter()
+                            .zip(args.split_off(from))
+                            .filter(|(r, _)| set.contains(r))
+                            .map(|(_, e)| e)
+                            .collect();
                         args.truncate(n + usize::from(indirect));
+                        args.extend(kept);
                         set.clear();
                     }
                     Kind::Branch { cond: None, uses, target: Some(t) } => {
@@ -1248,6 +1611,8 @@ impl SsaFunction {
             params: Vec::new(),
             locals: Vec::new(),
             narrow: HashSet::new(),
+            fk: HashMap::new(),
+            fslots: BTreeMap::new(),
             in32: std::cell::Cell::new(false),
             widen: std::cell::Cell::new(true),
         };
@@ -1311,6 +1676,7 @@ impl SsaFunction {
             s.kind.clone().exprs_mut(&mut |e| visit(e, &mut note));
         }
         g.slots = slots;
+        g.float_kinds();
 
         // Single-use values written in place: same block, read after, nothing in between that could
         // change what the expression reads (a store or a call, for loads).
@@ -1418,7 +1784,20 @@ impl SsaFunction {
         let mut used_entry: Vec<Var> = Vec::new();
         for b in &f.blocks {
             for s in b.stmts.iter().filter(|s| !s.dead) {
-                for (v, n) in s.kind.uses() {
+                let mut reads = s.kind.uses();
+                // A floating-point register a conditional instruction leaves as it was (`vaddmi d0, d0, d1` on the other
+                // way) is not read there: the scratch registers of a compiler overlap the argument registers.
+                if let Kind::Assign { def, expr: Expr::Select(sel), .. } = &s.kind {
+                    if sel.otherwise == Expr::Use(*def, 0) {
+                        reads.retain(|r| *r != (*def, 0));
+                        let mut kept = Vec::new();
+                        for e in [&sel.a, &sel.b, &sel.then] {
+                            e.uses(&mut kept);
+                        }
+                        reads.extend(kept);
+                    }
+                }
+                for (v, n) in reads {
                     if n == 0 && v != RSP && !used_entry.contains(&v) {
                         used_entry.push(v);
                     }
@@ -1458,6 +1837,8 @@ impl SsaFunction {
         if let Some(last) = param_regs.last().and_then(|l| o.args.iter().position(|a| a == l)) {
             param_regs = o.args[..=last].to_vec();
         }
+        // Floating-point arguments follow the integer ones, numbered in the order of their registers.
+        param_regs.extend(super::float::args(f.isa).into_iter().filter(|a| used_entry.contains(a)));
         for (k, v) in param_regs.iter().enumerate() {
             let name = format!("a{}", k + 1);
             seen_classes.insert(dsu.find((*v, 0)), name.clone());
@@ -1733,7 +2114,10 @@ impl SsaFunction {
                         match g.stack_off(addr) {
                             Some(off) => g.slot_access(off, *size, true, &mut t),
                             None => {
-                                t.push(tok(format!("*(uint{}_t *)", *size as u32 * 8), TokenKind::Keyword));
+                                match g.fp(val) {
+                                    Some(p) => t.push(tok(format!("*({} *)", p.c_type()), TokenKind::Keyword)),
+                                    None => t.push(tok(format!("*(uint{}_t *)", *size as u32 * 8), TokenKind::Keyword)),
+                                }
                                 t.push(tok("(", TokenKind::Punct));
                                 t.extend(g.e(addr));
                                 t.push(tok(")", TokenKind::Punct));
@@ -2024,8 +2408,17 @@ impl SsaFunction {
         for n in &g.narrow {
             types.insert(renum.get(n).cloned().unwrap_or_else(|| n.clone()), "uint32_t".into());
         }
+        // floating-point values are `float` and `double`, in variables and in stack slots
+        for (k, p) in &g.fk {
+            if let Some(n) = g.names.get(k) {
+                types.insert(renum.get(n).cloned().unwrap_or_else(|| n.clone()), p.c_type().into());
+            }
+        }
+        for (off, p) in &g.fslots {
+            types.insert(Gen::slot(*off), p.c_type().into());
+        }
         // a stack slot has the width it is accessed with: a byte stored there keeps its low 8 bits
-        for (off, size) in &g.slots {
+        for (off, size) in g.slots.iter().filter(|(off, _)| !g.fslots.contains_key(off)) {
             match size {
                 1 | 2 => types.insert(Gen::slot(*off), format!("uint{}_t", u32::from(*size) * 8)),
                 4 if f.bits == 64 => types.insert(Gen::slot(*off), "uint32_t".into()),
@@ -2043,10 +2436,16 @@ impl SsaFunction {
         };
 
         // Signature and declarations.
+        let ret_fp = f.blocks.iter().flat_map(|b| &b.stmts).filter(|s| !s.dead).find_map(|s| match &s.kind {
+            Kind::Return { val: Some(v) } => g.fp(v),
+            _ => None,
+        });
         let mut sig = vec![
             tok(
                 if !returns {
                     "void"
+                } else if let Some(p) = ret_fp {
+                    p.c_type()
                 } else if f.bits == 32 {
                     "int"
                 } else {
@@ -2676,6 +3075,7 @@ mod tests {
             names: &names,
             callee: &|_| None,
             switches: Default::default(),
+            constant: &|_, _| None,
         };
         s.to_c(&o)
             .iter()
@@ -2881,7 +3281,16 @@ mod tests {
         let s = super::super::build_switches(0x100, &b, 64, &[R::RAX, R::RCX, R::RDX], &[R::RCX, R::RDX], &index);
         let names = |_: u64| None;
         let switches = std::collections::HashMap::from([(jmp, vec![0x200, 0x240, 0x200])]);
-        let o = COptions { name: "f", entry: 0x100, returns: true, args: vec![1, 2], names: &names, callee: &|_| None, switches };
+        let o = COptions {
+            name: "f",
+            entry: 0x100,
+            returns: true,
+            args: vec![1, 2],
+            names: &names,
+            callee: &|_| None,
+            switches,
+            constant: &|_, _| None,
+        };
         let text = s
             .to_c(&o)
             .iter()
@@ -2922,7 +3331,16 @@ mod tests {
         let s = super::super::build_switches(0x100, &b, 64, &[R::RAX, R::RCX, R::RDX], &[R::RCX, R::RDX], &index);
         let names = |_: u64| None;
         let switches = std::collections::HashMap::from([(jmp, vec![0x200, 0x240])]);
-        let o = COptions { name: "f", entry: 0x100, returns: true, args: vec![1, 2], names: &names, callee: &|_| None, switches };
+        let o = COptions {
+            name: "f",
+            entry: 0x100,
+            returns: true,
+            args: vec![1, 2],
+            names: &names,
+            callee: &|_| None,
+            switches,
+            constant: &|_, _| None,
+        };
         let text = s
             .to_c(&o)
             .iter()

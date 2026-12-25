@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use super::a64::{sign_extend, sx32, zx32};
+use super::float::{self, Fp};
 use super::lower::{
     assign, bin, choose, jump_if, lower, plus, reaching, rotl, text_of, truth, un, use_of, Compared, Cond, Item, Items, CARRY, TEMP,
 };
@@ -185,8 +186,14 @@ impl Lifter {
     }
 
     fn call(&self, target: String, through: Option<Expr>) -> Kind {
-        let args = through.into_iter().chain(ARGS.iter().map(|v| use_of(*v))).collect();
-        let clobbers = CLOBBERED.iter().map(|r| (var(*r), 0)).chain([(LR, 0), (CTR, 0), (CARRY, 0)]).collect();
+        let args =
+            through.into_iter().chain(ARGS.iter().map(|v| use_of(*v))).chain(float::args(Isa::Ppc).into_iter().map(use_of)).collect();
+        let clobbers = CLOBBERED
+            .iter()
+            .map(|r| (var(*r), 0))
+            .chain([(LR, 0), (CTR, 0), (CARRY, 0)])
+            .chain(float::volatile(Isa::Ppc).into_iter().map(|v| (v, 0)))
+            .collect();
         Kind::Call { target, args, ret: Some((0, 0)), clobbers }
     }
 
@@ -260,10 +267,61 @@ impl Lifter {
         })
     }
 
+    /// Scalar floating point. Every register holds a double; `fadds` and the like round their result to single, so
+    /// their results are typed `float` and the loads `lfs` too.
+    fn fp(&self, i: &Insn, fields: &mut Fields) -> Option<Vec<Kind>> {
+        use Op::{Cr, FReg, Mem, Reg};
+        let f = |n: u8| float::FPBASE + n;
+        let u = |n: u8| use_of(f(n));
+        let set = |n: u8, e: Expr| vec![assign(f(n), 64, e)];
+        let m = i.mnemonic.strip_suffix('.').unwrap_or(&i.mnemonic);
+        let (name, p) = match m.strip_suffix('s') {
+            Some(n) if matches!(n, "fadd" | "fsub" | "fmul" | "fdiv" | "fsqrt" | "fmadd" | "fmsub" | "fnmadd" | "fnmsub") => (n, Fp::S),
+            _ => (m, Fp::D),
+        };
+        let bin_op = |n: &str, a: Expr, b: Expr| Expr::Bin(float::op(n, p), Box::new(a), Box::new(b));
+        match (name, i.ops.as_slice()) {
+            ("lfs" | "lfd", [FReg(rd), Mem(off, b)]) => {
+                Some(set(*rd, un(float::op("ld", if name == "lfs" { Fp::S } else { Fp::D }), plus(base(*b), *off))))
+            }
+            ("lfsx" | "lfdx", [FReg(rd), Reg(a), Reg(b)]) => {
+                Some(set(*rd, un(float::op("ld", if name == "lfsx" { Fp::S } else { Fp::D }), bin("+", base(*a), reg(*b)))))
+            }
+            ("stfs" | "stfd", [FReg(rs), Mem(off, b)]) => {
+                Some(vec![Kind::Store { size: if name == "stfs" { 4 } else { 8 }, addr: plus(base(*b), *off), val: u(*rs) }])
+            }
+            ("stfsx" | "stfdx", [FReg(rs), Reg(a), Reg(b)]) => {
+                Some(vec![Kind::Store { size: if name == "stfsx" { 4 } else { 8 }, addr: bin("+", base(*a), reg(*b)), val: u(*rs) }])
+            }
+            ("fadd" | "fsub" | "fmul" | "fdiv", [FReg(d), FReg(a), FReg(b)]) => Some(set(*d, bin_op(&name[1..], u(*a), u(*b)))),
+            ("fsqrt", [FReg(d), FReg(b)]) => Some(set(*d, un(float::op("sqrt", p), u(*b)))),
+            // a * c ± b, as `fmadd d, a, c, b`
+            ("fmadd" | "fmsub" | "fnmadd" | "fnmsub", [FReg(d), FReg(a), FReg(c), FReg(b)]) => {
+                let product = bin_op("mul", u(*a), u(*c));
+                let sum = match name {
+                    "fmadd" | "fnmadd" => bin_op("add", product, u(*b)),
+                    _ => bin_op("sub", product, u(*b)),
+                };
+                Some(set(*d, if name.starts_with("fn") { un(float::op("neg", p), sum) } else { sum }))
+            }
+            ("fmr", [FReg(d), FReg(b)]) => Some(set(*d, u(*b))),
+            ("fneg" | "fabs", [FReg(d), FReg(b)]) => Some(set(*d, un(float::op(&name[1..], Fp::D), u(*b)))),
+            ("frsp", [FReg(d), FReg(b)]) => Some(set(*d, un(float::op("cvt", Fp::S), u(*b)))),
+            ("fcmpu" | "fcmpo", [Cr(n), FReg(a), FReg(b)]) => {
+                fields[usize::from(*n)] = Compared::Signed;
+                Some(self.set_field(*n, u(*a), u(*b)))
+            }
+            _ => None,
+        }
+    }
+
     /// Lifts an instruction that is not a jump. `fields` is updated by compares and record forms (`add.`).
     fn lift(&self, i: &Insn, fields: &mut Fields) -> Vec<Kind> {
         use Op::{Cr, Imm, Reg};
         let m = i.mnemonic.as_str();
+        if let Some(k) = self.fp(i, fields) {
+            return k;
+        }
         // compares
         if let Some(kind) = m.strip_prefix("cmp") {
             let (n, ops) = match i.ops.as_slice() {
@@ -690,5 +748,75 @@ pub(crate) fn build(entry: u64, blocks: &Blocks, wide: bool) -> SsaFunction {
         walk(*start, states.get(start).copied().unwrap_or([Compared::Unknown; 8]), Some(&mut list));
         items.insert(*start, (list, e.clone()));
     }
+    float::float_returns(&mut items, 0, &float::rets(Isa::Ppc));
+    float::float_call_results(&mut items, Isa::Ppc, 0);
     build_lifted(entry, lower(items), if wide { 64 } else { 32 }, Isa::Ppc, &ARGS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn c_of(words: &[u32]) -> String {
+        let insns: Vec<(u64, Insn)> = words
+            .iter()
+            .enumerate()
+            .map(|(k, w)| (0x1000 + 4 * k as u64, crate::ppc::decode_word(*w, 0x1000 + 4 * k as u64, false).expect("decodes")))
+            .collect();
+        let f = build(0x1000, &Blocks::from([(0x1000, (insns, Vec::new()))]), false);
+        let names = |_: u64| None;
+        let o = super::super::COptions {
+            name: "f",
+            entry: 0x1000,
+            returns: false,
+            args: ARGS.to_vec(),
+            names: &names,
+            callee: &|_| None,
+            switches: Default::default(),
+            constant: &|_, _| None,
+        };
+        f.to_c(&o).iter().map(|l| l.tokens.iter().map(|t| t.t.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n")
+    }
+
+    const BLR: u32 = 0x4e80_0020;
+
+    #[test]
+    fn double_arithmetic_and_return() {
+        // fadd f1, f1, f2; fmul f1, f1, f2; blr
+        let c = c_of(&[0xfc21_102a, 0xfc21_00b2, BLR]);
+        assert!(c.contains("double f(double a1, double a2)") && c.contains("return (a1 + a2) * a2;"), "{c}");
+    }
+
+    #[test]
+    fn a_double_compare_and_branch() {
+        use crate::model::EdgeKind;
+        // fcmpu cr0, f1, f2; ble +8; fmr f1, f2; blr
+        let word = |w: u32, at: u64| (at, crate::ppc::decode_word(w, at, false).expect("decodes"));
+        let edge = |to, kind| Edge { to, kind };
+        let blocks = Blocks::from([
+            (
+                0x1000,
+                (
+                    vec![word(0xfc01_1000, 0x1000), word(0x4081_0008, 0x1004)],
+                    vec![edge(0x100c, EdgeKind::True), edge(0x1008, EdgeKind::False)],
+                ),
+            ),
+            (0x1008, (vec![word(0xfc20_1090, 0x1008)], vec![edge(0x100c, EdgeKind::Fall)])),
+            (0x100c, (vec![word(BLR, 0x100c)], Vec::new())),
+        ]);
+        let f = build(0x1000, &blocks, false);
+        let names = |_: u64| None;
+        let o = super::super::COptions {
+            name: "f",
+            entry: 0x1000,
+            returns: false,
+            args: ARGS.to_vec(),
+            names: &names,
+            callee: &|_| None,
+            switches: Default::default(),
+            constant: &|_, _| None,
+        };
+        let c = f.to_c(&o).iter().map(|l| l.tokens.iter().map(|t| t.t.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n");
+        assert!(c.contains("if (a1 > a2)") && c.contains("a1 = a2;") && c.contains("return a1;"), "{c}");
+    }
 }

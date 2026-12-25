@@ -25,13 +25,13 @@ use std::fmt::Write as _;
 const BUF: u64 = 0x60_0000;
 
 /// A CPU the comparison runs for.
-struct Target {
-    name: &'static str,
-    gcc: &'static str,
+pub(super) struct Target {
+    pub(super) name: &'static str,
+    pub(super) gcc: &'static str,
     /// Options that pick the CPU and keep the code within what is compared (no floating point needed).
-    flags: &'static [&'static str],
+    pub(super) flags: &'static [&'static str],
     /// The command that runs its programs, with the option for its C library.
-    qemu: &'static [&'static str],
+    pub(super) qemu: &'static [&'static str],
     /// Register width. On a 32-bit CPU the functions use no 64-bit types: such a value takes two registers.
     bits: u32,
     big: bool,
@@ -128,7 +128,7 @@ const TARGETS: [Target; 9] = [
     ),
 ];
 
-fn chosen_target() -> &'static Target {
+pub(super) fn chosen_target() -> &'static Target {
     let name = std::env::var("PARANOIA_GCC_TARGET").unwrap_or_else(|_| "x86-64".into());
     TARGETS.iter().find(|t| t.name == name).unwrap_or_else(|| panic!("PARANOIA_GCC_TARGET: no target {name}"))
 }
@@ -394,7 +394,7 @@ fn program(seed: u64, n: usize, bits: u32) -> Program {
 }
 
 /// A path as the Linux side sees it (`D:/x` is `/mnt/d/x` under WSL).
-fn linux_path(p: &std::path::Path) -> String {
+pub(super) fn linux_path(p: &std::path::Path) -> String {
     let s = p.to_string_lossy().replace('\\', "/");
     if cfg!(windows) {
         let (drive, rest) = s.split_at(1);
@@ -404,7 +404,7 @@ fn linux_path(p: &std::path::Path) -> String {
     }
 }
 
-fn tool(prefix: &str, args: &[&str]) -> Result<std::process::Output, String> {
+pub(super) fn tool(prefix: &str, args: &[&str]) -> Result<std::process::Output, String> {
     let mut parts = prefix.split_whitespace();
     let program = parts.next().ok_or("empty PARANOIA_GCC_RUN")?;
     std::process::Command::new(program)
