@@ -110,6 +110,8 @@ Moved to the next releases: redaction of symbol and function names on request. S
 - [ ] Accessibility, still open: a screen-reader audit (the lint is static; it is not a screen-reader test)
 - [x] Make C·SSA the default on x86/x64: (1) 32-bit variables are `uint32_t` (signedness still open); (2) it applies the prototype and variable types you set and struct member access; (3) API constants; (4) `case` bodies inside the `switch` instead of `goto`s; (5) the app opens it first, and the line-based C view stays one click away
 
+What is left, who can do it and how to tell it is done: [OPEN-WORK.md](OPEN-WORK.md).
+
 ### 0.11: Linux and macOS packaging
 
 - [x] AppImage and `.deb` built by CI for x64 and ARM64 (since 0.9.0); Sigstore-signed checksums and attestations cover them
