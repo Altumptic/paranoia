@@ -8,20 +8,13 @@ Rules for all of them:
 - Pseudocode work is checked by running the generated C against the processor (QEMU), never by reading it. See [VERIFICATION.md](VERIFICATION.md).
 - Anything public (a Flathub submission, a post) is done by the owner or with the owner's explicit yes.
 
-## 1. Floating point in the decompiler (ARM32, RISC-V, MIPS, PowerPC)
+## 1. Floating point in the decompiler: what is still text
 
-**Now.** Pseudocode for the four exists (PR #112) without floating point: those instructions stay as text, and a function that returns or takes a `double` shows the wrong signature.
+Scalar `float` and `double` are lifted on AArch64, ARM32, Thumb-2, RISC-V, MIPS and PowerPC and compared with QEMU ([VERIFICATION.md](VERIFICATION.md#floating-point)).
 
-**Plan.** One architecture per change, in this order: ARM32 (VFP), RISC-V (F and D), PowerPC, MIPS.
+**Open.** Vector instructions, half precision, fused multiply-add on AArch64 and RISC-V, AArch64 `fccmp`, PowerPC conversions between integers and floats, and NaN ordering (compares are written as C writes them).
 
-1. The IR needs values that have a precision: float variables (`float` / `double`), operators `f.add.d` and the like, loads and stores, conversions, comparisons.
-2. The C generator types the variables, prints operators, passes floats as arguments and returns them by the ABI (hard-float registers; soft-float code passes them in integer registers).
-3. Each lifter maps its instructions: loads, stores, add/sub/mul/div, `sqrt`, `abs`, `neg`, conversions, compares and the move of the result into the flags.
-4. The comparison with QEMU gets functions that take and return floats.
-
-**Who.** An agent; verification only through CI (the QEMU job), because it needs the cross compilers.
-
-**Done when.** The QEMU comparison runs float functions of that architecture with no mismatch, and the roadmap row loses "no floating point" for it. Known limits to write down: NaN ordering, `s` and `d` registers on ARM that overlap, calls to functions whose prototype is unknown.
+**Done when.** The form is a value in the pseudocode and the comparison generates it with no mismatch.
 
 ## 2. Jump tables for `switch`: the hoisted and `$gp` forms
 
@@ -64,15 +57,9 @@ Write findings as issues with the screen reader, its version and the steps; an a
 
 **Done when.** The checklist passes on two screen readers and the result is recorded in [PRIVACY.md](PRIVACY.md#accessibility) with the date and versions.
 
-## 6. Flatpak: the window inside the sandbox
+## 6. Flatpak: the window inside the sandbox (done)
 
-**Now.** CI builds the Flatpak and runs the engine in the sandbox, not the window.
-
-**Plan.** A CI job starts the built Flatpak under a virtual display (Xvfb), opens the sample file with the same smoke test the packaged app uses, and takes a screenshot. It fails if the window does not open or the engine does not answer.
-
-**Who.** An agent.
-
-**Done when.** The job is green on a release tag and keeps the screenshot as an artifact.
+CI opens the window of the built Flatpak under a virtual display (`.github/workflows/flatpak.yml`, #126).
 
 ## 7. Flathub submission
 
