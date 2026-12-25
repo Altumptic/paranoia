@@ -600,12 +600,10 @@ fn compiled_c_pseudocode_matches_the_processor() {
     compare_random(false);
 }
 
-/// The same with a `switch` in every function, on the targets whose jump tables are recovered.
+/// The same with a `switch` in every function.
 #[test]
 fn compiled_switch_pseudocode_matches_the_processor() {
-    if chosen_target().name != "aarch64" {
-        compare_random(true);
-    }
+    compare_random(true);
 }
 
 fn compare_random(switches: bool) {

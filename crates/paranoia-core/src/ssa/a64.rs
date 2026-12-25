@@ -4,6 +4,7 @@
 //! downstream needs to know the ISA (`x4` moves to 31). Conditions use the x86 names the C
 //! generator knows (`eq` is `e`, `hs` is `ae`). Instructions we don't model are kept as text.
 
+use crate::switch::Switch;
 use std::collections::{BTreeMap, HashMap};
 
 use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand, ShiftStyle, SizeCode};
@@ -712,7 +713,7 @@ fn after(i: &Instruction, state: Compared) -> Compared {
 }
 
 /// Builds the SSA form of an AArch64 function from its decoded blocks.
-pub(crate) fn build(entry: u64, blocks: &Blocks) -> SsaFunction {
+pub(crate) fn build(entry: u64, blocks: &Blocks, tables: &[Switch]) -> SsaFunction {
     let edges: HashMap<u64, Vec<u64>> =
         blocks.iter().map(|(s, (_, e))| (*s, e.iter().map(|e| e.to).filter(|t| blocks.contains_key(t)).collect())).collect();
     let states = if blocks.contains_key(&entry) {
@@ -731,6 +732,8 @@ pub(crate) fn build(entry: u64, blocks: &Blocks) -> SsaFunction {
         }
         items.insert(*start, (list, succs.clone()));
     }
+    // the range check is on a `w` register more often than not: the index is its low half
+    lower::apply_tables(&mut items, &lower::lifted_tables(tables, |r| var(u16::from(r))), &ARGS, 32);
     build_lifted(entry, lower::lower(items), 64, Isa::A64, &ARGS)
 }
 
@@ -786,7 +789,7 @@ mod tests {
             (0x100c, &[0xd280_0200], &[(0x1010, EdgeKind::Fall)]),
             (0x1010, &[0xd65f_03c0], &[]),
         ]);
-        let f = build(0x1000, &b);
+        let f = build(0x1000, &b, &[]);
         let ssa: String = f.lines().iter().map(|l| l.1.clone()).collect::<Vec<_>>().join("\n");
         assert!(ssa.contains("x0_1 = x0 + x1") || ssa.contains("x0_1 = x0_0 + x1_0"), "{ssa}");
         assert!(ssa.contains("phi"), "the join at 0x1010 merges two values of x0:\n{ssa}");
@@ -801,7 +804,7 @@ mod tests {
         // stp x29, x30, [sp, #-16]! ; mov x29, sp ; str x0, [sp, #8]... (as sub sp form) ;
         // bl +0x100 ; ldp x29, x30, [sp], #16 ; ret
         let b = blocks(&[(0x1000, &[0xa9bf_7bfd, 0x9100_03fd, 0x9400_0040, 0xa8c1_7bfd, 0xd65f_03c0], &[])]);
-        let f = build(0x1000, &b);
+        let f = build(0x1000, &b, &[]);
         let ssa: String = f.lines().iter().map(|l| l.1.clone()).collect::<Vec<_>>().join("\n");
         assert!(ssa.contains("sp_1 = sp - 0x10") || ssa.contains("sp_1 = sp_0 - 0x10"), "{ssa}");
         assert!(ssa.contains("call sub_1108("), "{ssa}");
@@ -816,7 +819,7 @@ mod tests {
         // stxr, stlxr, stxrb, stlxrh, stxp, stlxp
         for store in [0x8803_7c20u32, 0x8803_fc20, 0x0803_7c20, 0x4803_fc20, 0x8823_0820, 0x8823_8820] {
             let b = blocks(&[(0x1000, &[0x5280_00e3, store, 0x2a03_03e0, 0xd65f_03c0], &[])]);
-            let c = c_text(&build(0x1000, &b), true);
+            let c = c_text(&build(0x1000, &b, &[]), true);
             assert!(c.contains("xr") || c.contains("xp"), "{c}");
             assert!(!c.contains("return 7;"), "{store:08x}: {c}");
         }
@@ -826,7 +829,7 @@ mod tests {
     fn a_zero_extended_operand_keeps_its_low_half() {
         // add x0, x0, w1, uxtw ; ret
         let b = blocks(&[(0x1000, &[0x8b21_4000, 0xd65f_03c0], &[])]);
-        let c = c_text(&build(0x1000, &b), true);
+        let c = c_text(&build(0x1000, &b, &[]), true);
         assert!(c.contains("uint32_t a2") && c.contains("a1 + "), "the 32-bit operand is zero-extended:\n{c}");
     }
 
@@ -839,7 +842,7 @@ mod tests {
             (0x2008, &[0x9a82_0020], &[(0x200c, EdgeKind::Fall)]),
             (0x200c, &[0xd65f_03c0], &[]),
         ]);
-        let f = build(0x2000, &b);
+        let f = build(0x2000, &b, &[]);
         let c = c_text(&f, true);
         assert!(c.contains("== 0") || c.contains("!= 0"), "{c}");
         assert!(c.contains("& 8"), "tbnz tests bit 3:\n{c}");
