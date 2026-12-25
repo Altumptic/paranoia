@@ -446,8 +446,13 @@ impl Machine {
 }
 
 /// PowerPC64 (ELFv2): a function reached from outside first sets `r2`, from its own address (position-independent code)
-/// or as a constant, and tables are found from it.
+/// or as a constant, and tables are found from it. A caller that shares `r2` enters 8 bytes further on (the local entry),
+/// so the two instructions can also sit just in front of `entry`.
 fn toc(src: &dyn CodeSource, big: bool, entry: u64) -> Option<u64> {
+    toc_at(src, big, entry).or_else(|| toc_at(src, big, entry.checked_sub(8)?))
+}
+
+fn toc_at(src: &dyn CodeSource, big: bool, entry: u64) -> Option<u64> {
     let high = word(src, entry, 4, big)?;
     let low = word(src, entry + 4, 4, big)?;
     // `addis r2, r12, high` or `lis r2, high`, then `addi r2, r2, low`
