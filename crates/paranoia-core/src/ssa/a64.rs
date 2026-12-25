@@ -665,7 +665,10 @@ fn with_writeback(m: Mem, access: impl FnOnce(Expr) -> Lifted) -> Lifted {
 fn generic(i: &Instruction) -> Lifted {
     let name = format!("{:?}", i.opcode);
     // Stores, compares and prefetches read their first operand; everything else writes it.
-    let writes_first = !(name.starts_with("ST") || name.starts_with("PRF") || name.starts_with("CC") || name.starts_with("CM"));
+    // An exclusive store (`stxr w3, x0, [x1]`) writes its status to the first operand.
+    let exclusive_store = name.starts_with("STX") || name.starts_with("STLX");
+    let writes_first =
+        exclusive_store || !(name.starts_with("ST") || name.starts_with("PRF") || name.starts_with("CC") || name.starts_with("CM"));
     let mut uses = Vec::new();
     let mut defs = Vec::new();
     for (k, op) in i.operands.iter().enumerate() {
@@ -804,6 +807,18 @@ mod tests {
         let c = c_text(&f, true);
         assert!(c.contains("sub_1108("), "{c}");
         assert!(!c.contains("sp"), "stack bookkeeping disappears in C:\n{c}");
+    }
+
+    #[test]
+    fn an_exclusive_store_writes_its_status_register() {
+        // movz w3, #7 ; <store> w3, ..., [x1] ; mov w0, w3 ; ret: what is returned is the status, not the 7
+        // stxr, stlxr, stxrb, stlxrh, stxp, stlxp
+        for store in [0x8803_7c20u32, 0x8803_fc20, 0x0803_7c20, 0x4803_fc20, 0x8823_0820, 0x8823_8820] {
+            let b = blocks(&[(0x1000, &[0x5280_00e3, store, 0x2a03_03e0, 0xd65f_03c0], &[])]);
+            let c = c_text(&build(0x1000, &b), true);
+            assert!(c.contains("xr") || c.contains("xp"), "{c}");
+            assert!(!c.contains("return 7;"), "{store:08x}: {c}");
+        }
     }
 
     #[test]

@@ -289,13 +289,13 @@ export function AssistantDialog() {
                 void st().askFollowUp(q);
               }}
             >
-              <input className="input" aria-label={t("dlg.ai.followLabel")} value={question} placeholder={t("dlg.ai.followPh")} maxLength={2000} onChange={(e) => setQuestion(e.target.value)} disabled={a.asking} />
+              <input className="input" aria-label={t(a.va == null ? "dlg.ai.followFileLabel" : "dlg.ai.followLabel")} value={question} placeholder={t(a.va == null ? "dlg.ai.followFilePh" : "dlg.ai.followPh")} maxLength={2000} onChange={(e) => setQuestion(e.target.value)} disabled={a.asking} />
               <button className="btn sm" type="submit" disabled={a.asking || !question.trim()}>
                 {t("dlg.ai.ask")}
               </button>
             </form>
             <div className="muted small ai-foot">
-              {t("dlg.ai.foot", { who: a.local ? t("dlg.ai.thisComputer") : a.host })}
+              {t(a.va == null ? "dlg.ai.footFile" : "dlg.ai.foot", { who: a.local ? t("dlg.ai.thisComputer") : a.host })}
             </div>
           </>
         )}

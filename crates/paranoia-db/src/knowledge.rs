@@ -13,7 +13,7 @@
 //!
 //! The file holds names and comments, never code or strings from the binaries.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use paranoia_core::memory::{band_keys, resolve, FunctionPrint, KnownFunction, Recall, MIN_INSTRUCTIONS};
@@ -31,6 +31,8 @@ const BY_NAME: MultimapTableDefinition<'_, u64, u64> = MultimapTableDefinition::
 const BY_IDENTITY: TableDefinition<'_, u64, u64> = TableDefinition::new("by_identity");
 const SOURCES: TableDefinition<'_, &str, &str> = TableDefinition::new("sources");
 const META: TableDefinition<'_, &str, u64> = TableDefinition::new("meta");
+/// Sync export directory → JSON list of the files written there.
+const SYNC_FILES: TableDefinition<'_, &str, &str> = TableDefinition::new("sync_files");
 
 /// Bands shared by more functions than this are skipped when recalling: they hold
 /// generic code (prologues, small wrappers) and would only add noise and time.
@@ -96,9 +98,28 @@ impl Knowledge {
         tx.open_multimap_table(BY_NAME)?;
         tx.open_table(BY_IDENTITY)?;
         tx.open_table(SOURCES)?;
+        tx.open_table(SYNC_FILES)?;
         crate::check_format(&mut tx.open_table(META)?, "function knowledge base")?;
         tx.commit()?;
         Ok(Knowledge { db })
+    }
+
+    /// The files a sync export wrote into `dir` the last time.
+    pub(crate) fn written_to(&self, dir: &str) -> Result<BTreeSet<String>> {
+        let tx = self.db.begin_read()?;
+        let table = tx.open_table(SYNC_FILES)?;
+        let list = match table.get(dir)? {
+            Some(v) => serde_json::from_str(v.value())?,
+            None => BTreeSet::new(),
+        };
+        Ok(list)
+    }
+
+    pub(crate) fn record_written(&self, dir: &str, files: &BTreeSet<String>) -> Result<()> {
+        let tx = self.db.begin_write()?;
+        tx.open_table(SYNC_FILES)?.insert(dir, serde_json::to_string(files)?.as_str())?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// Stores functions. A function already known under the same name with the same

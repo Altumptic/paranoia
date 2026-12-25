@@ -31,6 +31,8 @@ paranoia workspace export sample.exe notes.json  # export one binary's annotatio
 paranoia workspace import sample.exe notes.json  # merge annotations back into workspace.redb
 ```
 
+`sync-export` writes only into an empty place or an earlier export, and removes only files that this database wrote there itself: a colleague's files you pulled but have not imported stay. `workspace import` adds every kind of annotation the file holds (names, comments, functions, data items, patches, types, prototypes and the rest); where both sides say something about the same address, yours is kept.
+
 `recall --apply` writes the names, comments, variable names and types into the app's workspace. It also adds the struct and enum declarations the typed variables need to the open file's Local Types, so a variable typed `PKT *` renders as `PKT *` and keeps its `p->field` accesses. A type the file already defines is kept as it is: the file's own definition wins, even when its layout differs from the remembered one.
 
 The database is `memory.redb` next to the app's workspace (`%APPDATA%\Paranoia` on Windows, `~/.config/Paranoia` on Linux, `~/Library/Application Support/Paranoia` on macOS). `--db FILE` uses another one, for example one per case.
@@ -82,7 +84,7 @@ Where it is weak:
 - Functions shorter than 4 instructions aren't remembered or matched on their own.
 - Heavy changes in inlining or optimisation level change most of the code.
 - Obfuscated or packed code has to be unpacked first.
-- Names, comments and renamed variables carry over on every architecture. Variable *types* and the struct declarations behind them show up in the pseudocode on x86, x64 and AArch64 (the signature, the declaration and `->field` access). Types flow from caller to callee on AArch64 as on x86 and x64.
+- Names, comments and renamed variables carry over on every architecture. Variable *types* and the struct declarations behind them show up in the pseudocode on every architecture that has pseudocode (the signature, the declaration and `->field` access). Types flow from caller to callee there as on x86 and x64.
 
 The numbers come from our own runs on the machine that wrote this page; run the same commands on your files to see how it does on them.
 

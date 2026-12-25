@@ -26,7 +26,7 @@ When `WINDOWS_CERTIFICATE` and `WINDOWS_CERTIFICATE_PASSWORD` are configured, CI
 
 ### Azure Trusted Signing
 
-For paid low-cost Authenticode signing with immediate identity validation by Microsoft:
+Paid Authenticode signing through Microsoft's service. Microsoft validates the publisher's identity first; check its current eligibility requirements and how long validation takes before planning a release around it. To set it up:
 1. Provision an Azure Trusted Signing account and certificate profile.
 2. Add `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, endpoint URL and profile name as GitHub secrets.
 3. Configure `win.azureSignOptions` in `apps/desktop/package.json` (supported by electron-builder 26+).

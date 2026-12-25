@@ -453,6 +453,24 @@ fn build_and_run(prefix: &str, target: &Target, p: &Program, opt: &str) -> Resul
     result
 }
 
+/// The least share of the compiled functions that must be compared and agree, in percent. A lifter that stops
+/// producing pseudocode, or C the interpreter cannot read, makes functions "not comparable" rather than different:
+/// without a floor such a run would pass having checked nothing. The measured shares are in docs/VERIFICATION.md
+/// ("Compiler output"): the lowest, x86-64, is above 90 %.
+const MIN_AGREE_PERCENT: usize = 75;
+
+fn enough_compared(agree: usize, compiled: usize) -> bool {
+    compiled > 0 && agree * 100 >= compiled * MIN_AGREE_PERCENT
+}
+
+#[test]
+fn a_run_that_compared_too_little_fails() {
+    assert!(!enough_compared(0, 0), "no functions at all");
+    assert!(!enough_compared(0, 180), "every function not comparable");
+    assert!(!enough_compared(134, 180));
+    assert!(enough_compared(135, 180));
+}
+
 enum Outcome {
     Agree,
     Differ { detail: String, lines: Vec<String> },
@@ -603,5 +621,7 @@ fn compiled_c_pseudocode_matches_the_processor() {
     }
     eprintln!("total: {agree} agree, {wrong} differ, {skipped} not comparable");
     assert_eq!(wrong, 0, "pseudocode and compiled code disagree");
+    let compiled = agree + wrong + skipped;
+    assert!(enough_compared(agree, compiled), "only {agree} of {compiled} functions were compared and agree");
     assert!(!strict || skipped == 0, "{skipped} functions could not be compared");
 }

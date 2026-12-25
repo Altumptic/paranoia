@@ -701,11 +701,11 @@ the pseudocode alone.
 These studies were chosen to be *good* cases for Terrako. The honest summary of
 the gaps that remain, quoting the project's own measured results where they exist:
 
-- **Types and language semantics.** The C view is not C++ and not Go. Classes,
-  templates, Rust monomorphisations and Go interfaces are not reconstructed; the
-  typed-variable work shown for x86/x64 covers scalars, locals and pointer fields,
-  not class hierarchies. [ROADMAP.md](ROADMAP.md) lists C++ decompilation as out
-  of scope; AArch64 pseudocode is experimental.
+- **Types and language semantics.** The C view is not C++ and not Go. C++
+  classes are recovered from type information ([CPP.md](CPP.md)); templates,
+  Rust monomorphisations and Go interfaces are not reconstructed, and the
+  typed-variable work shown for x86/x64 covers scalars, locals and pointer
+  fields. Pseudocode outside x86 is experimental.
 - **Symbol recovery.** The benchmark measured two gaps against Ghidra and they are
   closed: GNU COFF symbols in Rust PE binaries are read (84.2 % named, Ghidra
   83.7 %), and 32-bit PE function discovery finds 1 913 functions in `comctl32`
@@ -714,8 +714,8 @@ the gaps that remain, quoting the project's own measured results where they exis
   resolve. See [BENCHMARK.md](BENCHMARK.md).
 - **Hard targets.** Packed/obfuscated binaries, JIT code, cross-architecture
   firmware and raw images are on the roadmap as future work; the decompiler
-  covers x86/x64, with AArch64 experimental, and other architectures have
-  disassembly and graphs only.
+  covers x86/x64, and experimentally AArch64, ARM, Thumb-2, RISC-V, MIPS and
+  PowerPC.
 - **Correctness.** Nothing here proves the C is semantically right. The benchmark
   is explicit that coverage means "non-empty C", not "correct C" (threat 6 in
   [BENCHMARK.md](BENCHMARK.md)). A security conclusion needs differential

@@ -33,6 +33,8 @@ pub mod firmware;
 mod flirt_sig;
 mod frame;
 mod items;
+#[cfg(test)]
+mod lifter_tests;
 mod loader;
 pub mod memory;
 mod metrics;

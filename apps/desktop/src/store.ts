@@ -6,7 +6,9 @@ import type { DebugSnapshot } from "./debug";
 import { desktop, getBackend, Session, type OpenSource, type PluginInfo, type RecentFile } from "./engine/client";
 import { memory, type DiffReport } from "./engine/memory";
 import { pickFile } from "./files";
-import { t } from "./i18n";
+import { withAnswer } from "./annotate";
+import { getLang, t } from "./i18n";
+import { triageText } from "./triageReport";
 import { runScript } from "./scripting";
 import type { AnalysisStats, Annotations, BinaryInfo, FunctionSummary, InsnPatch, Instruction, SearchKind, TriageReport } from "./engine/types";
 
@@ -77,6 +79,8 @@ interface State {
     chat?: { role: "user" | "assistant"; content: string }[];
     /** A follow-up is waiting for its answer. */
     asking?: boolean;
+    /** File triage only: the report that was sent, for follow-up questions. */
+    report?: string;
   };
   /** Assistant → Name many functions…: suggestions for functions that still have automatic names. */
   batchName: null | BatchName;
@@ -265,6 +269,8 @@ export const useStore = create<State>((set, get) => ({
         path,
         loading: null,
         cursor: start,
+        // An answer and its follow-ups belong to the file that was open when it was asked for.
+        assistant: null,
         history: start != null ? [start] : [],
         historyIndex: start != null ? 0 : -1,
         centerTab: prefs.defaultTab,
@@ -332,7 +338,7 @@ export const useStore = create<State>((set, get) => ({
   async close() {
     await get().closeCompare();
     const s = get().session;
-    set({ session: null, info: null, stats: null, triage: null, functions: [], cursor: null, history: [], historyIndex: -1, path: null, debug: null, debugOpen: false, breakpoints: new Set() });
+    set({ session: null, info: null, stats: null, triage: null, assistant: null, functions: [], cursor: null, history: [], historyIndex: -1, path: null, debug: null, debugOpen: false, breakpoints: new Set() });
     await s?.close().catch(() => {});
     get().loadRecent();
   },
@@ -468,7 +474,8 @@ export const useStore = create<State>((set, get) => ({
   async askFollowUp(question) {
     const { session, info, assistant: a } = get();
     const q = question.trim();
-    if (!desktop || !session || !a || a.va == null || a.state !== "done" || !q || a.asking) return;
+    // A file triage has no function (`va` is null): its follow-ups are about the report that was sent.
+    if (!desktop || !session || !a || (a.va == null && !a.report) || a.state !== "done" || !q || a.asking) return;
     const clean = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
     // The conversation so far: the first answer stands for the question that produced it.
     const seed = a.chat ?? [
@@ -477,22 +484,26 @@ export const useStore = create<State>((set, get) => ({
     ];
     const show = (chat: NonNullable<NonNullable<State["assistant"]>["chat"]>, asking: boolean) => {
       const cur = get().assistant;
-      if (cur && cur.va === a.va) set({ assistant: { ...cur, chat, asking } });
+      if (cur && cur.va === a.va && cur.report === a.report) set({ assistant: { ...cur, chat, asking } });
     };
     show([...seed, { role: "user", content: q }], true);
     try {
       const s = await desktop.ai.get();
-      const pc = await session.pseudocode(a.va);
-      if (!pc || pc.lines.length === 0) throw new Error(t("dlg.ai.noPseudo"));
-      const code = pc.lines.map((l) => "  ".repeat(l.indent) + l.tokens.map((t) => t.t).join("")).join("\n");
+      let code = a.report;
+      if (a.va != null) {
+        const pc = await session.pseudocode(a.va);
+        if (!pc || pc.lines.length === 0) throw new Error(t("dlg.ai.noPseudo"));
+        code = pc.lines.map((l) => "  ".repeat(l.indent) + l.tokens.map((t) => t.t).join("")).join("\n");
+      }
       const strings = s.redactStrings || s.redactIps ? (await session.strings()).map((x) => x.value) : undefined;
       const r = await desktop.ai.ask({
-        task: "chat",
+        task: a.va == null ? "triageChat" : "chat",
+        lang: getLang(),
         name: a.fn,
-        address: `0x${a.va.toString(16)}`,
+        address: `0x${(a.va ?? info?.entry ?? 0).toString(16)}`,
         arch: info?.arch ?? "unknown",
         format: info?.format ?? "unknown",
-        code,
+        code: code!,
         question: q,
         history: seed,
         ...(strings ? { strings } : {}),
@@ -569,6 +580,7 @@ export const useStore = create<State>((set, get) => ({
             format: info?.format ?? "unknown",
             code,
             batch: { id, total },
+            lang: getLang(),
             ...(strings ? { strings } : {}),
             redactStrings: s.redactStrings,
             redactIps: s.redactIps,
@@ -660,36 +672,7 @@ export const useStore = create<State>((set, get) => ({
         }
         const rep = triage ?? (await session.triage());
         set({ assistant: { title, asked, fn: info?.file_name ?? "binary", va: null, state: "busy", text: "", name: null, host: s.host, local: s.local } });
-        const tc = rep.toolchain;
-        // Text that comes from the file is quoted and escaped: that is how the redactor finds it.
-        const lines: string[] = [
-          `File: ${info?.file_name ?? "?"} (${info?.format ?? "?"}, ${info?.arch ?? "?"}, ${info?.bits ?? 0}-bit)`,
-          `Toolchain: ${tc.language} (${tc.compiler ?? "unknown"}${tc.version ? " " + tc.version : ""}, confidence ${tc.confidence})`,
-          ...(tc.module ? [`Module: ${JSON.stringify(tc.module)}`] : []),
-          `Packer verdict: ${rep.packer.level} — ${rep.packer.summary} (max exec entropy ${rep.packer.max_exec_entropy.toFixed(2)})`,
-          ...rep.packer.reasons.map((r) => `  - ${r}`),
-          `Functions: ${rep.functions.total} total (${rep.functions.user} user, ${rep.functions.library} library, ${rep.functions.thunks} thunks, ${rep.functions.named} named)`,
-        ];
-        if (rep.capabilities.length > 0) {
-          lines.push("", "Capabilities:");
-          for (const c of rep.capabilities) {
-            lines.push(`  [${c.severity}] ${c.category}: ${c.matches.map((m) => `${m.name} (${m.callers}x)`).join(", ")}`);
-          }
-        }
-        if (rep.top_strings.length > 0) {
-          lines.push("", "Top strings:");
-          for (const st of rep.top_strings.slice(0, 15)) {
-            const tags = st.tags.length ? ` [${st.tags.join(",")}]` : "";
-            lines.push(`  ${st.xrefs}x${tags} ${JSON.stringify(st.value)}`);
-          }
-        }
-        if (rep.top_functions.length > 0) {
-          lines.push("", "Top user functions:");
-          for (const fn of rep.top_functions.slice(0, 15)) {
-            const caps = fn.capabilities.length ? ` | ${fn.capabilities.join(", ")}` : "";
-            lines.push(`  0x${fn.address.toString(16)} ${fn.name} (${fn.instructions} insn, ${fn.xrefs} xrefs)${caps}`);
-          }
-        }
+        const report = triageText({ name: info?.file_name ?? "?", format: info?.format ?? "?", arch: info?.arch ?? "?", bits: info?.bits ?? 0 }, rep);
         const strings = s.redactStrings || s.redactIps ? (await session.strings()).map((x) => x.value) : undefined;
         const r = await desktop.ai.ask({
           task: "triage",
@@ -697,13 +680,14 @@ export const useStore = create<State>((set, get) => ({
           address: info?.entry ? `0x${info.entry.toString(16)}` : "0x0",
           arch: info?.arch ?? "unknown",
           format: info?.format ?? "unknown",
-          code: lines.join("\n"),
+          code: report,
+          lang: getLang(),
           ...(strings ? { strings } : {}),
           redactStrings: s.redactStrings,
           redactIps: s.redactIps,
         });
         if (get().assistant?.title !== title) return;
-        set({ assistant: { title, asked, fn: info?.file_name ?? "binary", va: null, state: "done", text: r.text, name: null, host: r.host, local: r.local } });
+        set({ assistant: { title, asked, fn: info?.file_name ?? "binary", va: null, state: "done", text: r.text, name: null, host: r.host, local: r.local, report } });
       } catch (e) {
         const msg = (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
         if (/^Cancelled$/i.test(msg)) return set({ assistant: null });
@@ -730,6 +714,7 @@ export const useStore = create<State>((set, get) => ({
       const strings = s.redactStrings || s.redactIps ? (await session.strings()).map((x) => x.value) : undefined;
       const r = await desktop.ai.ask({
         task,
+        lang: getLang(),
         name: f.name,
         address: `0x${f.address.toString(16)}`,
         arch: info?.arch ?? "unknown",
@@ -749,10 +734,11 @@ export const useStore = create<State>((set, get) => ({
   },
 
   async applyAssistantComment(va, text) {
-    const clean = text.replace(/\s+/g, " ").trim().slice(0, 300);
-    if (!clean) return;
-    await get().comment(va, clean);
-    get().toast(t("toast.aiComment"), "success");
+    const old = get().annotations.comments?.[String(va)];
+    const next = withAnswer(old, text);
+    if (next == null) return;
+    await get().comment(va, next);
+    get().toast(t(old ? "toast.aiCommentAdded" : "toast.aiComment"), "success");
   },
 
   async loadPlugins() {

@@ -85,6 +85,20 @@ fn cond_suffix(c: ConditionCode) -> String {
     }
 }
 
+/// The registers of Thumb `ldaex*` and `stlex*`, which yaxpeax names without operands.
+fn acquire_release_operands(i: &mut Instruction, word: u32) {
+    let reg = |at: u32| Operand::Reg(Reg::from_u8((word >> at) as u8 & 15));
+    let base = Operand::RegDeref(Reg::from_u8((word >> 16) as u8 & 15));
+    let (status, rt, rt2) = (reg(0), reg(12), reg(8));
+    i.operands = match i.opcode {
+        Opcode::LDAEX | Opcode::LDAEXB | Opcode::LDAEXH => [rt, base, Operand::Nothing, Operand::Nothing],
+        Opcode::LDAEXD => [rt, rt2, base, Operand::Nothing],
+        Opcode::STLEX | Opcode::STLEXB | Opcode::STLEXH => [status, rt, base, Operand::Nothing],
+        Opcode::STLEXD => [status, rt, rt2, base],
+        _ => return,
+    };
+}
+
 /// Decodes one instruction; `bytes` holds all of it (little-endian).
 pub fn decode(thumb: bool, bytes: &[u8]) -> Option<Insn> {
     let mut decoder = if thumb { InstDecoder::default_thumb() } else { InstDecoder::default() };
@@ -110,6 +124,9 @@ pub fn decode(thumb: bool, bytes: &[u8]) -> Option<Insn> {
             let lsb = ((word >> 10) & 0b11100) | ((word >> 6) & 0b11);
             i.operands[2] = Operand::Imm12(lsb as u16);
             i.operands[3] = Operand::Imm12(((word & 31) + 1).checked_sub(lsb)? as u16);
+        }
+        if wide {
+            acquire_release_operands(&mut i, word);
         }
         return Some(Insn::Core(i));
     }

@@ -56,6 +56,23 @@ write('raw', 'thumb.hex', pick(3, ihex));
 write('raw', 'arm64.srec', pick(4, srec));
 write('raw', 'x86-64.bin', pick(1, [0x55, 0x48, 0x89, 0xe5, 0xe8, 0, 0, 0, 0, 0x5d, 0xc3]));
 
+// Two functions, the first calling the second, for the other lifters. The byte modulo 11 picks the CPU, and 128 or more flips the byte order.
+const code = (words, big) => {
+    const b = Buffer.alloc(words.length * 4);
+    words.forEach((w, i) => (big ? b.writeUInt32BE(w, i * 4) : b.writeUInt32LE(w, i * 4)));
+    return b;
+};
+const mips = [0x27bdffe0, 0xafbf001c, 0x0e000008, 0x2404004d, 0x8fbf001c, 0x03e00008, 0x27bd0020, 0, 0xac850004, 0x03e00008, 0x24820001];
+const ppc = [0x9421fff0, 0x7c0802a6, 0x90010014, 0x3860004d, 0x48000015, 0x80010014, 0x7c0803a6, 0x38210010, 0x4e800020, 0x94830008, 0x4e800020];
+const riscv = [0xff010113, 0x00112423, 0x04d00513, 0x010000ef, 0x00812083, 0x01010113, 0x00008067, 0x00b52223, 0x00150513, 0x00008067];
+write('raw', 'mipsel.bin', pick(5, code(mips, false)));
+write('raw', 'mips.bin', pick(137, code(mips, true)));
+write('raw', 'mips64.bin', pick(138, code(mips, true)));
+write('raw', 'ppc.bin', pick(7, code(ppc, true)));
+write('raw', 'ppc64le.bin', pick(140, code(ppc, false)));
+write('raw', 'riscv32.bin', pick(9, code(riscv, false)));
+write('raw', 'riscv64.bin', pick(10, code(riscv, false)));
+
 // sidecar: 0 PDB (only its magic: no PDB is made here), 1 FLIRT .sig, 2 .pat, 3 SVD, 4 C types.
 write('sidecar', 'pdb', pick(0, 'Microsoft C/C++ MSF 7.00\r\n\x1aDS\0\0\0'));
 write('sidecar', 'sig', pick(1, 'IDASGN\x0a'));

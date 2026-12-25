@@ -289,6 +289,8 @@ enum MemoryCmd {
     /// Add the functions from a file written by `export`.
     Import { input: PathBuf },
     /// Export the knowledge base into a git-friendly directory (one JSON file per function).
+    /// The directory must be empty of such files or be a previous export; only files that
+    /// this knowledge base wrote there earlier are removed.
     SyncExport { dir: PathBuf },
     /// Merge a git-friendly directory exported by `sync-export` into the knowledge base.
     SyncImport { dir: PathBuf },
@@ -627,7 +629,8 @@ fn main() -> Result<()> {
             }
             let tc = &rep.toolchain;
             let tc_comp = tc.compiler.as_deref().unwrap_or("unknown");
-            let tc_ver = tc.version.as_deref().map(|v| format!(" {v}")).unwrap_or_default();
+            // Quoted: the version is text from the analysed file.
+            let tc_ver = tc.version.as_deref().map(|v| format!(" \"{}\"", v.escape_debug())).unwrap_or_default();
             println!("{} ({} {})", bin.info().file_name, bin.info().format.label(), bin.info().arch.label());
             println!("  toolchain : {} ({tc_comp}{tc_ver}, {})", tc.language, tc.confidence);
             if let Some(m) = &tc.module {

@@ -417,34 +417,181 @@ pub fn workspace_import(file: &Path, input: &Path, workspace: Option<std::path::
         Some(v) => serde_json::from_value(v)?,
         None => paranoia_core::Annotations::default(),
     };
-    for (k, v) in incoming.names {
-        merged.names.entry(k).or_insert(v);
-    }
-    for (k, v) in incoming.comments {
-        merged.comments.entry(k).or_insert(v);
-    }
-    for (k, v) in incoming.bookmarks {
-        merged.bookmarks.entry(k).or_insert(v);
-    }
-    for (k, v) in incoming.protos {
-        merged.protos.entry(k).or_insert(v);
-    }
-    for va in incoming.noreturn_functions {
-        merged.noreturn_functions.insert(va);
-    }
-    for (va, vars) in incoming.var_names {
-        let entry = merged.var_names.entry(va).or_default();
-        for (k, v) in vars {
-            entry.entry(k).or_insert(v);
-        }
-    }
-    for (va, vars) in incoming.var_types {
-        let entry = merged.var_types.entry(va).or_default();
-        for (k, v) in vars {
-            entry.entry(k).or_insert(v);
-        }
-    }
+    merge_annotations(&mut merged, incoming);
     store.set_annotations(&sha, &serde_json::to_value(&merged)?)?;
     println!("merged annotations for {} ({}) from {}", bin.info().file_name, &sha[..12], input.display());
     Ok(())
+}
+
+/// Adds everything `incoming` has that `local` does not. Where both say something about
+/// the same thing, `local` wins.
+fn merge_annotations(local: &mut paranoia_core::Annotations, incoming: paranoia_core::Annotations) {
+    // Every field is named, so a new kind of annotation cannot be left out unnoticed.
+    let paranoia_core::Annotations {
+        names,
+        comments,
+        functions,
+        bookmarks,
+        patches,
+        items,
+        undefined,
+        types,
+        operands,
+        library,
+        var_types,
+        var_names,
+        protos,
+        regions,
+        noreturn_functions,
+    } = incoming;
+
+    fn add_missing<K: Ord, V>(into: &mut std::collections::BTreeMap<K, V>, from: std::collections::BTreeMap<K, V>) {
+        for (k, v) in from {
+            into.entry(k).or_insert(v);
+        }
+    }
+    add_missing(&mut local.names, names);
+    add_missing(&mut local.comments, comments);
+    add_missing(&mut local.bookmarks, bookmarks);
+    add_missing(&mut local.patches, patches);
+    add_missing(&mut local.items, items);
+    add_missing(&mut local.library, library);
+    add_missing(&mut local.protos, protos);
+    for (va, vars) in var_names {
+        add_missing(local.var_names.entry(va).or_default(), vars);
+    }
+    for (va, vars) in var_types {
+        add_missing(local.var_types.entry(va).or_default(), vars);
+    }
+    local.noreturn_functions.extend(noreturn_functions);
+    // An address cannot be both defined and undefined: what was decided here stays.
+    for va in functions {
+        if !local.undefined.contains(&va) {
+            local.functions.insert(va);
+        }
+    }
+    for va in undefined {
+        if !local.functions.contains(&va) {
+            local.undefined.insert(va);
+        }
+    }
+    // Operand formats are per number of an instruction; `n: None` covers all of them.
+    for (va, formats) in operands {
+        let list = local.operands.entry(va).or_default();
+        let mine = list.clone();
+        list.extend(formats.into_iter().filter(|f| !mine.iter().any(|m| m.n.is_none() || f.n.is_none() || m.n == f.n)));
+    }
+    for r in regions {
+        if !local.regions.iter().any(|m| m.name == r.name || m.start == r.start) {
+            local.regions.push(r);
+        }
+    }
+    merge_types(&mut local.types, types);
+}
+
+/// Adds the types `local` lacks, with their declarations: saving the Local Types editor
+/// parses `source` again, so it has to hold them too.
+fn merge_types(local: &mut paranoia_core::TypeLibrary, incoming: paranoia_core::TypeLibrary) {
+    if *local == paranoia_core::TypeLibrary::default() {
+        *local = incoming;
+        return;
+    }
+    let has = |name: &&String| local.structs.contains_key(*name) || local.enums.contains_key(*name);
+    let wanted: Vec<&str> = incoming.structs.keys().chain(incoming.enums.keys()).filter(|n| !has(n)).map(String::as_str).collect();
+    if wanted.is_empty() {
+        return;
+    }
+    // Ahead of the local source: the declarations may repeat a type the local ones also
+    // define, and when the source is parsed again the later definition wins.
+    local.source = format!("{}{}", incoming.declarations_for(wanted), local.source);
+    local.structs.extend(
+        incoming.structs.into_iter().filter(|(n, _)| !local.structs.contains_key(n) && !local.enums.contains_key(n)).collect::<Vec<_>>(),
+    );
+    local.enums.extend(
+        incoming.enums.into_iter().filter(|(n, _)| !local.structs.contains_key(n) && !local.enums.contains_key(n)).collect::<Vec<_>>(),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use paranoia_core::Annotations;
+    use serde_json::{json, Value};
+
+    /// One entry of every kind.
+    fn everything() -> Value {
+        json!({
+            "names": { "4096": "parse" }, "comments": { "4096": "note" }, "functions": [4100],
+            "bookmarks": { "4096": "here" }, "patches": { "16": 144 },
+            "items": { "8192": { "kind": serde_json::to_value(paranoia_core::ItemKind::Struct).unwrap(), "count": 2, "ty": "PKT" } },
+            "undefined": [4200],
+            "types": {
+                "source": "enum Mode { OFF, ON };\nstruct PKT { DWORD len; Mode mode; };\n",
+                "structs": { "PKT": { "name": "PKT", "size": 8, "align": 4, "fields": [] } },
+                "enums": { "Mode": { "name": "Mode", "members": [["OFF", 0], ["ON", 1]] } }
+            },
+            "operands": { "4096": [{ "n": 0, "kind": "dec" }] },
+            "library": { "4300": "memcpy" },
+            "var_types": { "4096": { "v1": "PKT *" } }, "var_names": { "4096": { "v1": "pkt" } },
+            "protos": { "4096": "int parse(PKT *p)" },
+            "regions": [{ "name": "ram", "start": 536870912, "size": 4096, "kind": "ram" }],
+            "noreturn_functions": [4400]
+        })
+    }
+
+    #[test]
+    fn workspace_export_and_import_carry_every_annotation() {
+        let dir = std::env::temp_dir().join(format!("paranoia-ws-roundtrip-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // A header-only ELF: the round trip needs a file the engine opens, not one worth analysing.
+        let exe = dir.join("tiny.elf");
+        let mut elf = [0u8; 64];
+        elf[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+        elf[16] = 2; // executable
+        elf[18] = 62; // x86-64
+        elf[20] = 1; // version
+        elf[52] = 64; // header size
+        std::fs::write(&exe, elf).unwrap();
+        let sha = crate::open(&exe).unwrap().info().hashes.sha256.clone();
+        let full: Annotations = serde_json::from_value(everything()).unwrap();
+        let full = serde_json::to_value(&full).unwrap();
+        for (kind, v) in full.as_object().unwrap() {
+            let empty = serde_json::to_value(Annotations::default()).unwrap();
+            assert_ne!(v, &empty[kind], "the sample has no {kind}");
+        }
+
+        let (a, b, notes) = (dir.join("a.redb"), dir.join("b.redb"), dir.join("notes.json"));
+        paranoia_db::Store::open(&a).unwrap().set_annotations(&sha, &full).unwrap();
+        workspace_export(&exe, &notes, Some(a)).unwrap();
+        workspace_import(&exe, &notes, Some(b.clone())).unwrap();
+        let got = paranoia_db::Store::open(&b).unwrap().annotations(&sha).unwrap().unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(got, full);
+    }
+
+    #[test]
+    fn import_keeps_what_was_decided_locally() {
+        let mut local: Annotations = serde_json::from_value(json!({
+            "names": { "4096": "mine" }, "undefined": [4100], "functions": [4200],
+            "operands": { "4096": [{ "kind": "hex" }] }
+        }))
+        .unwrap();
+        local.types = serde_json::from_value(json!({
+            "source": "struct Mine { DWORD a; };\n",
+            "structs": { "Mine": { "name": "Mine", "size": 4, "align": 4, "fields": [] } }
+        }))
+        .unwrap();
+        merge_annotations(&mut local, serde_json::from_value(everything()).unwrap());
+        assert_eq!(local.names[&4096], "mine");
+        assert!(local.undefined.contains(&4100) && !local.functions.contains(&4100));
+        assert!(local.functions.contains(&4200) && !local.undefined.contains(&4200));
+        assert_eq!(local.operands[&4096].len(), 1);
+        assert_eq!(local.operands[&4096][0].kind, "hex");
+        // Both sets of types, in the library and in the text the editor parses again.
+        for name in ["Mine", "PKT", "Mode"] {
+            assert!(local.types.structs.contains_key(name) || local.types.enums.contains_key(name), "{name}");
+            assert!(local.types.source.contains(name), "{name}: {}", local.types.source);
+        }
+    }
 }

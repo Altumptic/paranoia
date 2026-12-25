@@ -49,6 +49,54 @@ fn access(toks: &[Token], p: usize) -> Option<(&str, u64, u64, usize)> {
     None
 }
 
+/// Whether the first thing the body does with `a1` is to read memory it has not written there itself. A buffer for a
+/// returned object starts uninitialised, so it is never read like that.
+fn reads_a1_first(lines: &[PseudoLine]) -> bool {
+    let mut written: Vec<(u64, u64)> = Vec::new();
+    for l in lines.iter().skip(1) {
+        let mut store = None;
+        let mut p = 0;
+        while p < l.tokens.len() {
+            match access(&l.tokens, p) {
+                Some(("a1", off, size, next)) => {
+                    if p == 0 && is(l.tokens.get(next), " = ") {
+                        store = Some((off, size));
+                    } else if written.iter().all(|&(o, n)| off + size <= o || o + n <= off) {
+                        return true;
+                    }
+                    p = next;
+                }
+                // Passed to a call, copied, returned: from here on others may have initialised it.
+                _ if l.tokens[p].k == TokenKind::Register && l.tokens[p].t == "a1" => return false,
+                _ => p += 1,
+            }
+        }
+        written.extend(store);
+    }
+    false
+}
+
+/// Whether the body neither returns a computed value nor lets `a1` go anywhere but a memory access. On x86 and x86-64 a
+/// function that fills a buffer for a returned object returns the buffer's address, so such a body does not.
+fn never_hands_a1_back(lines: &[PseudoLine]) -> bool {
+    lines.iter().skip(1).all(|l| {
+        let constant = |t: &Token| matches!(t.k, TokenKind::Number | TokenKind::Address);
+        let returns_value = l.tokens.iter().position(|t| t.t.trim() == "return").is_some_and(|r| {
+            !matches!(&l.tokens[r + 1..], [end] if end.t == ";")
+                && !matches!(&l.tokens[r + 1..], [v, end] | [_, v, end] if constant(v) && end.t == ";")
+        });
+        let mut p = 0;
+        while p < l.tokens.len() {
+            match access(&l.tokens, p) {
+                Some(("a1", _, _, next)) => p = next,
+                _ if l.tokens[p].t == "a1" => return false,
+                _ => p += 1,
+            }
+        }
+        !returns_value
+    })
+}
+
 /// The method's own name in `ns::Class<T>::name(args)`; `None` for a name that has no class in it.
 fn method_name(full: &str) -> Option<String> {
     let mut depth = 0i32;
@@ -77,6 +125,18 @@ impl Binary {
         self.classes.iter().find(|c| c.name == name)
     }
 
+    /// Whether `a1` of a virtual function of `class` is its object. A method that returns a class by value gets the
+    /// address of the result as one more argument, and type names in the binary do not say what a method returns. In the
+    /// Microsoft ABI that address comes after `this`, and AArch64 passes it in `x8`; elsewhere it comes first, so the
+    /// code itself has to show that `a1` is not such a buffer.
+    fn a1_is_this(&self, class: &CppClass, lines: &[PseudoLine]) -> bool {
+        // Only Microsoft's RTTI gives a class a decorated name.
+        !class.decorated.is_empty()
+            || self.info.arch == Arch::Arm64
+            || reads_a1_first(lines)
+            || (matches!(self.info.arch, Arch::X86 | Arch::X86_64) && never_hands_a1_back(lines))
+    }
+
     /// Variables of a function that hold a pointer to an object of a known class: `a1` of a virtual function, and
     /// whatever gets the address of a class's table stored at its start (constructors, inlined ones too).
     fn class_vars(&self, f_addr: u64, lines: &[PseudoLine]) -> BTreeMap<String, String> {
@@ -101,7 +161,7 @@ impl Binary {
         };
         let has_a1 = lines.first().is_some_and(|l| l.tokens.iter().any(|t| t.k == TokenKind::Register && t.t == "a1"));
         if let Some((class, 0)) = self.class_methods.get(&f_addr) {
-            if has_a1 && steady("a1") {
+            if has_a1 && steady("a1") && self.a1_is_this(&self.classes[*class], lines) {
                 note("a1", *class);
             }
         }
@@ -155,7 +215,9 @@ impl Binary {
             let Some(mut lines) = self.ssa_c(index, "") else { continue };
             crate::pseudo_structs::split_for_types(&mut lines);
             let vars = self.class_vars(f, &lines);
-            let mine = |v: &str| vars.get(v).is_some_and(|t| *t == want || (k < methods && v == "a1"));
+            // A virtual function inherited from a base has `a1` typed as the base: it is this class's object too.
+            let inherited = k < methods && self.a1_is_this(c, &lines);
+            let mine = |v: &str| vars.get(v).is_some_and(|t| *t == want) || (inherited && v == "a1");
             for l in &lines {
                 for p in 0..l.tokens.len() {
                     if let Some((v, off, size, _)) = access(&l.tokens, p) {
@@ -330,6 +392,48 @@ fn virtual_call(toks: &[Token], ptr: u64, types: &HashMap<String, String>) -> Op
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `sig { body }` as tokens: words that start with `a` or `v` are variables, digits numbers.
+    fn lines(body: &[&str]) -> Vec<PseudoLine> {
+        std::iter::once("f ( a1 )")
+            .chain(body.iter().copied())
+            .map(|text| {
+                let tokens = text
+                    .split(' ')
+                    .map(|w| {
+                        let k = match w {
+                            "*(uint64_t_*)" => TokenKind::Keyword,
+                            "return" => TokenKind::Keyword,
+                            "a1" | "a2" | "v1" => TokenKind::Register,
+                            _ if w.starts_with(|c: char| c.is_ascii_digit()) => TokenKind::Number,
+                            _ => TokenKind::Punct,
+                        };
+                        let t = match w {
+                            "=" => " = ".into(),
+                            "+" => " + ".into(),
+                            _ => w.replace("_*", " *"),
+                        };
+                        Token { t, k }
+                    })
+                    .collect();
+                PseudoLine { address: None, indent: 0, tokens }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_returned_object_is_not_taken_for_this() {
+        // `std::string Book::name()`: fills the buffer `a1` from `this` in `a2`, hands the buffer back.
+        let sret = lines(&["*(uint64_t_*) ( a1 ) = *(uint64_t_*) ( a2 + 8 ) ;", "v1 = *(uint64_t_*) ( a1 ) ;", "return a1 ;"]);
+        assert!(!reads_a1_first(&sret) && !never_hands_a1_back(&sret));
+        // Built by a constructor that gets the buffer: what is read later was written there.
+        let built = lines(&["ctor ( a1 , a2 ) ;", "v1 = *(uint64_t_*) ( a1 + 8 ) ;", "return v1 ;"]);
+        assert!(!reads_a1_first(&built) && !never_hands_a1_back(&built));
+        // A getter and a setter.
+        assert!(reads_a1_first(&lines(&["return *(uint64_t_*) ( a1 + 8 ) ;"])));
+        assert!(never_hands_a1_back(&lines(&["*(uint64_t_*) ( a1 + 8 ) = a2 ;", "return ;"])));
+        assert!(never_hands_a1_back(&lines(&["return 0 ;"])));
+    }
 
     #[test]
     fn method_names() {

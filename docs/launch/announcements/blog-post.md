@@ -45,7 +45,7 @@ For x86-64 no emulator is needed: random functions are assembled into a small st
 | Line-based C view | 19 % | 27 % | 54 % |
 | C-SSA view | 99.6 % | 0.3 % (9 functions) | 0.07 % |
 
-The line-based view agrees on about a fifth. It ignores operand width in places (a 32-bit move between registers keeps all 64 bits), does not model partial registers or flags that survive a branch, and writes shifts by a register without the CPU's mask. The C-SSA view follows the same width rules as the AArch64 output.
+With the wider mix of instructions the comparison uses now, the line-based view agrees on only 2 % of 3 000 functions, and 96 % could not be compared. It ignores operand width in places (a 32-bit move between registers keeps all 64 bits), does not model partial registers or flags that survive a branch, and writes shifts by a register without the CPU's mask. The C-SSA view follows the same width rules as the AArch64 output.
 
 The nine differences were real mistakes, for example an unsigned comparison with `0x80000000` that came out signed. After fixing them, and after teaching both the generator and the C-SSA view rotates, carries, 8- and 16-bit arithmetic and bit instructions, 20 000 random functions of 20 seeds agree.
 

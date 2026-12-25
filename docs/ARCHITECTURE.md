@@ -27,7 +27,7 @@ The engine. No I/O, threads or C dependencies, so the same code builds natively 
 | `analysis.rs`, `switch.rs` | Recursive-descent function discovery, basic blocks, jump tables, the cross-reference index. |
 | `pseudo.rs`, `pseudo_opt.rs`, `pseudo_types.rs`, `pseudo_ssa.rs` | The x86/x64 decompiler: lifting to C-like lines, expression propagation, loops and `switch`, variables and their types. |
 | `pseudo_structs.rs` | Struct member access for variables typed with `Y`, and types passed along calls. |
-| `ssa.rs`, `ssa/a64.rs`, `ssa/c.rs` | An SSA form (phi nodes, constant and copy propagation, dead code) for x86/x64 and AArch64, and C generated from it. AArch64 pseudocode comes from here. |
+| `ssa.rs`, `ssa/c.rs`, `ssa/a64.rs`, `ssa/arm.rs`, `ssa/riscv.rs`, `ssa/mips.rs`, `ssa/ppc.rs` | An SSA form (phi nodes, constant and copy propagation, dead code) and C generated from it, with one lifter per architecture besides x86/x64 (in `ssa.rs`). Pseudocode for AArch64, ARM, Thumb-2, RISC-V, MIPS and PowerPC comes from here; big-endian ARM has none. |
 | `items.rs`, `types.rs`, `operands.rs`, `protos.rs` | Data items and auto names, local C types, operand display, 366 API prototypes. |
 | `pdbsym.rs`, `pdbtypes.rs`, `dwarf.rs` | PDB and DWARF symbols, source lines and types. |
 | `sigs.rs`, `flirt_sig.rs` | FLIRT signatures: `.pat` files, IDA `.sig` files, a built-in MSVC x64 library. |

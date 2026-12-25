@@ -2,6 +2,7 @@ import { AlertTriangle, Check, Copy, Plug, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { desktop, type AgentStatus } from "../engine/client";
+import { claudeCodeCommand, nextCliPath, reaCommands, type Shell } from "../agentSnippets";
 import { useT } from "../i18n";
 import { useStore } from "../store";
 import { useModal } from "./useModal";
@@ -21,11 +22,6 @@ function parentDir(filePath: string | null): string {
   return idx > 0 ? filePath.slice(0, idx) : filePath;
 }
 
-function quoteShell(arg: string): string {
-  if (!/[\s"'$`]/.test(arg)) return arg;
-  return `"${arg.replace(/"/g, '\\"')}"`;
-}
-
 function tomlString(s: string): string {
   return JSON.stringify(s);
 }
@@ -41,6 +37,8 @@ export function AgentConnectDialog() {
   const [tab, setTab] = useState<ClientTab>("rea");
   const [status, setStatus] = useState<AgentStatus | null>(null);
   const [cliPath, setCliPath] = useState("paranoia");
+  // A path typed by the person is kept when the dialog is reopened or refreshed.
+  const typed = useRef(false);
   const [rootDir, setRootDir] = useState("<path/to/samples>");
   const [redactStrings, setRedactStrings] = useState(true);
   const [redactIps, setRedactIps] = useState(true);
@@ -58,7 +56,7 @@ export function AgentConnectDialog() {
     try {
       const s = await desktop.agent.status();
       setStatus(s);
-      if (s.paranoiaPath) setCliPath(s.paranoiaPath);
+      setCliPath((c) => nextCliPath(c, typed.current, s.paranoiaPath));
     } catch {
       /* leave manual path */
     }
@@ -80,6 +78,8 @@ export function AgentConnectDialog() {
   const isWin = desktop?.platform === "win32";
   const sep = isWin ? "\\" : "/";
   const ledgerFile = status?.ledgerPath ?? `${rootDir}${sep}agent-ledger.jsonl`;
+  const shell: Shell = isWin ? "powershell" : "bash";
+  const shellName = isWin ? "PowerShell" : "bash";
 
   const mcpArgs: string[] = ["mcp", "--root", rootDir];
   if (redactStrings) mcpArgs.push("--redact-strings");
@@ -89,35 +89,9 @@ export function AgentConnectDialog() {
   if (useWorkspace) mcpArgs.push("--workspace");
   if (allowWrites) mcpArgs.push("--allow-writes");
 
-  const reaSnippet = isWin
-    ? [
-        `$env:REA_PARANOIA_COMMAND = ${JSON.stringify(cliPath)}`,
-        `$env:REA_ANALYSIS_PROVIDER = "paranoia"`,
-        `rea doctor --provider paranoia`,
-        ``,
-        `# Quick queries (paranoia-query/1)`,
-        `${quoteShell(cliPath)} query ${quoteShell(currentPath ?? `${rootDir}\\sample.exe`)} info`,
-        `${quoteShell(cliPath)} query ${quoteShell(currentPath ?? `${rootDir}\\sample.exe`)} triage`,
-        `${quoteShell(cliPath)} query ${quoteShell(currentPath ?? `${rootDir}\\sample.exe`)} inventory`,
-        `${quoteShell(cliPath)} query ${quoteShell(currentPath ?? `${rootDir}\\sample.exe`)} cfg 0x401000`,
-        `${quoteShell(cliPath)} query ${quoteShell(currentPath ?? `${rootDir}\\sample.exe`)} bytes 0x401000 64`,
-        `${quoteShell(cliPath)} query ${quoteShell(currentPath ?? `${rootDir}\\sample.exe`)} types`,
-      ].join("\n")
-    : [
-        `export REA_PARANOIA_COMMAND=${quoteShell(cliPath)}`,
-        `export REA_ANALYSIS_PROVIDER=paranoia`,
-        `rea doctor --provider paranoia`,
-        ``,
-        `# Quick queries (paranoia-query/1)`,
-        `${quoteShell(cliPath)} query ${quoteShell(currentPath ?? `${rootDir}/sample`)} info`,
-        `${quoteShell(cliPath)} query ${quoteShell(currentPath ?? `${rootDir}/sample`)} triage`,
-        `${quoteShell(cliPath)} query ${quoteShell(currentPath ?? `${rootDir}/sample`)} inventory`,
-        `${quoteShell(cliPath)} query ${quoteShell(currentPath ?? `${rootDir}/sample`)} cfg 0x401000`,
-        `${quoteShell(cliPath)} query ${quoteShell(currentPath ?? `${rootDir}/sample`)} bytes 0x401000 64`,
-        `${quoteShell(cliPath)} query ${quoteShell(currentPath ?? `${rootDir}/sample`)} types`,
-      ].join("\n");
+  const reaSnippet = reaCommands(shell, cliPath, currentPath ?? `${rootDir}${sep}${isWin ? "sample.exe" : "sample"}`);
 
-  const claudeCodeSnippet = `claude mcp add paranoia -- ${[quoteShell(cliPath), ...mcpArgs.map(quoteShell)].join(" ")}`;
+  const claudeCodeSnippet = claudeCodeCommand(shell, cliPath, mcpArgs);
 
   const jsonSnippet = JSON.stringify(
     {
@@ -191,7 +165,11 @@ export function AgentConnectDialog() {
 
         {status && (
           <div className="agent-status-row">
-            <span className={`agent-state ${status.paranoiaFound ? "ok" : "warn"}`}>{t(status.paranoiaFound ? "dlg.agent.cliFound" : "dlg.agent.cliMissing")}</span>
+            {typed.current && cliPath !== status.paranoiaPath ? (
+              <span className="agent-state">{t("dlg.agent.cliTyped")}</span>
+            ) : (
+              <span className={`agent-state ${status.paranoiaFound ? "ok" : "warn"}`}>{t(status.paranoiaFound ? "dlg.agent.cliFound" : "dlg.agent.cliMissing")}</span>
+            )}
             <span className={`agent-state${status.reaFound ? " ok" : ""}`}>{t(status.reaFound ? "dlg.agent.reaFound" : "dlg.agent.reaMissing")}</span>
           </div>
         )}
@@ -199,7 +177,10 @@ export function AgentConnectDialog() {
         <div className="agent-fields">
           <label className="agent-field">
             <span className="small muted">{t("dlg.agent.exe")}</span>
-            <input className="input mono" value={cliPath} onChange={(e) => setCliPath(e.target.value)} spellCheck={false} />
+            <input className="input mono" value={cliPath} onChange={(e) => {
+              typed.current = e.target.value.trim() !== "";
+              setCliPath(e.target.value);
+            }} spellCheck={false} />
           </label>
           <label className="agent-field">
             <span className="small muted">{t("dlg.agent.root")} (<code>--root</code>)</span>
@@ -234,6 +215,8 @@ export function AgentConnectDialog() {
           </label>
         </div>
 
+        {useLedger && <p className="muted small">{t("dlg.agent.ledgerNote", { file: ledgerFile })}</p>}
+
         {allowWrites && (
           <div className="ai-warn" role="alert">
             <AlertTriangle size={14} aria-hidden="true" />
@@ -259,14 +242,14 @@ export function AgentConnectDialog() {
         {tab === "rea" && (
           <SnippetBlock
             id="rea"
-            title={t("dlg.agent.reaTitle")}
+            title={t("dlg.agent.reaTitle", { shell: shellName })}
             code={reaSnippet}
             copied={copied}
             onCopy={copyText}
           />
         )}
         {tab === "claude-code" && (
-          <SnippetBlock id="claude-code" title={t("dlg.agent.ccTitle")} code={claudeCodeSnippet} copied={copied} onCopy={copyText} />
+          <SnippetBlock id="claude-code" title={t("dlg.agent.ccTitle", { shell: shellName })} code={claudeCodeSnippet} copied={copied} onCopy={copyText} />
         )}
         {tab === "json" && (
           <SnippetBlock
