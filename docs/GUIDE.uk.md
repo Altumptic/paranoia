@@ -86,4 +86,4 @@ Terrako нічого не надсилає сам. Мережа використ
 ## 9. Якщо щось не так
 
 - Помилка або неправильний псевдокод: [GitHub Issues](https://github.com/Altumptic/Terrako/issues) (є окрема форма для псевдокоду, що розходиться з процесором).
-- Вразливість: лише приватно, на altumptic@gmail.com ([SECURITY.md](../SECURITY.md)).
+- Вразливість: лише приватно, на security@altumptic.com ([SECURITY.md](../SECURITY.md)).

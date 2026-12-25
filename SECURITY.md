@@ -8,12 +8,12 @@ Please report privately, not in a public issue.
 
 | | |
 | --- | --- |
-| Email | altumptic@gmail.com |
+| Email | security@altumptic.com |
 | PGP key | <https://altumptic.com/.well-known/pgp-key.txt> |
 | Fingerprint | `117B A978 F332 80B5 12EE 84B5 D278 3C4F DE43 0CA6` (Ed25519 / Cv25519) |
 | Machine-readable | <https://altumptic.com/.well-known/security.txt> |
 
-The key is issued to `security@altumptic.com`, which does not receive mail yet: send reports to altumptic@gmail.com and encrypt them to this key. Check the fingerprint above before you trust a copy of the key from anywhere else.
+Reports about a vulnerability go to `security@altumptic.com`; the key above is issued to that address. Everything else (a correction, a question, a fake site, account or app that uses the name) goes to `contact@altumptic.com`. Check the fingerprint above before you trust a copy of the key from anywhere else.
 
 Include the Terrako version, the steps or the file that triggers the problem, the impact you see and how to reach you. Encrypt with the key above when the report contains exploit details.
 
@@ -34,8 +34,8 @@ Out of scope: denial of service by load, social engineering, third-party service
 
 | What | Where |
 | --- | --- |
-| A vulnerability, with details | altumptic@gmail.com, encrypted to the key above |
-| A correction, a question about a release, a fake site, account or app that uses the name | altumptic@gmail.com |
+| A vulnerability, with details | security@altumptic.com, encrypted to the key above |
+| A correction, a question about a release, a fake site, account or app that uses the name | contact@altumptic.com |
 | A bug or a feature request that is not a vulnerability | [GitHub issues](https://github.com/Altumptic/Terrako/issues) |
 | Usage statistics or crash reports | Nothing to send: Terrako collects none and sends none |
 

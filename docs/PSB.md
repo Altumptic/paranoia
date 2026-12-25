@@ -32,7 +32,7 @@ Claim: **Built to Strata 1.1, class C, self-assessed on 2026-12-18**, with the e
 | Data at rest | ➖ | Only the user's own annotations and recent-file list, stored locally ([data stored](SECURITY-DESIGN.md#data-stored)) |
 | Data in transit | ➖ | No network traffic unless the user connects the debugger to a GDB server (confirmed in a native dialog, [§ Remote debugging](SECURITY-DESIGN.md#remote-debugging)), presses Check for updates (one request to the GitHub release list, [§ Update check](SECURITY-DESIGN.md#update-check)) or configures the optional AI assistant: loopback by default, `https://` otherwise, with native consent ([SECURITY-DESIGN.md § AI assistant](SECURITY-DESIGN.md#ai-assistant)). The MCP server (`paranoia mcp`) uses stdio only ([SECURITY-DESIGN.md § MCP server](SECURITY-DESIGN.md#mcp-server)) |
 
-Where reports go: vulnerabilities, corrections and fake sites or apps to **altumptic@gmail.com** (PGP for exploit details; see [SECURITY.md](../SECURITY.md)), bugs and feature requests to GitHub issues. Terrako collects no usage data, so there are no analytics to send anywhere.
+Where reports go: vulnerabilities, corrections and fake sites or apps to **security@altumptic.com** (PGP for exploit details; see [SECURITY.md](../SECURITY.md)), bugs and feature requests to GitHub issues. Terrako collects no usage data, so there are no analytics to send anywhere.
 
 MD5 and SHA-1 appear in the program only to identify files (the hashes and the import hash that other tools and databases use, such as VirusTotal); nothing is signed, authenticated or protected with them. Everything the project signs or verifies uses SHA-256 and Sigstore.
 
