@@ -20,6 +20,89 @@ fn is_half(op: &Operand) -> bool {
     matches!(op, Operand::SIMDRegister(SIMDSizeCode::H, _))
 }
 
+/// A vector register used whole, with its lanes (`4s`).
+fn lanes(op: &Operand) -> Option<(u16, &'static str)> {
+    let Operand::SIMDRegisterElements(SIMDSizeCode::Q, n, element) = *op else { return None };
+    let lanes = match element {
+        SIMDSizeCode::B => "16b",
+        SIMDSizeCode::H => "8h",
+        SIMDSizeCode::S => "4s",
+        SIMDSizeCode::D => "2d",
+        SIMDSizeCode::Q => return None,
+    };
+    Some((n, lanes))
+}
+
+/// The registers (bit `n` for `vN`) the function uses both whole and as a scalar. The IR keeps one value for a
+/// register and cannot say what a scalar read of a vector yields, so their vector instructions stay text.
+pub(super) fn mixed<'a>(instructions: impl Iterator<Item = &'a Instruction>) -> u32 {
+    let (mut whole, mut scalar) = (0u32, 0u32);
+    for i in instructions {
+        for op in &i.operands {
+            match *op {
+                Operand::SIMDRegister(SIMDSizeCode::Q, n) | Operand::SIMDRegisterElements(SIMDSizeCode::Q, n, _) => whole |= 1 << (n & 31),
+                Operand::SIMDRegister(_, n) | Operand::SIMDRegisterElements(_, n, _) | Operand::SIMDRegisterElementsLane(_, n, _, _) => {
+                    scalar |= 1 << (n & 31)
+                }
+                _ => {}
+            }
+        }
+    }
+    whole & scalar
+}
+
+/// Whether the instruction uses one of those registers whole.
+pub(super) fn whole_mixed(i: &Instruction, mask: u32) -> bool {
+    i.operands.iter().any(|op| {
+        matches!(*op, Operand::SIMDRegister(SIMDSizeCode::Q, n) | Operand::SIMDRegisterElements(SIMDSizeCode::Q, n, _) if mask & (1 << (n & 31)) != 0)
+    })
+}
+
+/// The lane-wise instructions on whole registers, and the constants that fill them.
+fn vector(i: &Instruction) -> Option<Kind> {
+    use Opcode as O;
+    let ops = &i.operands;
+    let (d, arr) = lanes(&ops[0])?;
+    let d = FPBASE + d as u8;
+    let op = |name: String| Some(float::op(&name, Fp::V)).filter(|o| *o != "f.?");
+    let source = |k: usize| lanes(&ops[k]).map(|(n, _)| use_of(FPBASE + n as u8));
+    let dup = |x: Expr| Some(assign(d, un(op(format!("vdup{arr}"))?, x)));
+    match i.opcode {
+        O::MOVI => match ops[1] {
+            Operand::Immediate(n) => dup(Expr::Const(i64::from(n))),
+            Operand::Imm64(n) => dup(Expr::Const(n as i64)),
+            Operand::ImmShift(n, 0) => dup(Expr::Const(i64::from(n))),
+            _ => None,
+        },
+        O::DUP => dup(reg(&ops[1])?),
+        O::ORR if ops[1] == ops[2] => Some(assign(d, source(1)?)),
+        O::ADD | O::SUB | O::MUL | O::AND | O::ORR | O::EOR | O::FADD | O::FSUB | O::FMUL | O::FDIV => {
+            let name = match i.opcode {
+                O::ADD => "vadd",
+                O::SUB => "vsub",
+                O::MUL => "vmul",
+                O::AND => "vand",
+                O::ORR => "vorr",
+                O::EOR => "veor",
+                O::FADD => "vfadd",
+                O::FSUB => "vfsub",
+                O::FMUL => "vfmul",
+                _ => "vfdiv",
+            };
+            Some(assign(d, bin(op(format!("{name}{arr}"))?, source(1)?, source(2)?)))
+        }
+        _ => None,
+    }
+}
+
+/// A register loaded or stored: a scalar, or a whole vector.
+fn mreg(op: &Operand) -> Option<(Var, Fp)> {
+    match *op {
+        Operand::SIMDRegister(SIMDSizeCode::Q, n) => Some((FPBASE + n as u8, Fp::V)),
+        _ => freg(op),
+    }
+}
+
 /// `value`, rounded to half precision when `dest` is a half register. The sum, product, quotient or root of
 /// two halves computed as `float` and then rounded is the half-precision result.
 fn rounded(dest: &Operand, value: Expr) -> Expr {
@@ -42,7 +125,7 @@ fn bin(op: &'static str, a: Expr, b: Expr) -> Expr {
 fn constant(value: f64, fp: Fp) -> Expr {
     let bits = match fp {
         Fp::S => i64::from((value as f32).to_bits()),
-        Fp::D => value.to_bits() as i64,
+        Fp::D | Fp::V => value.to_bits() as i64,
     };
     un(float::op("from", fp), Expr::Const(bits))
 }
@@ -118,6 +201,9 @@ pub(super) fn lift(i: &Instruction, rest: &[(u64, Instruction)], ip: u64, state:
     use Opcode as O;
     let ops = &i.operands;
     let plain = |k: Kind| Some(vec![(k, false)]);
+    if let Some(kind) = vector(i) {
+        return plain(kind);
+    }
     match i.opcode {
         O::FADD | O::FSUB | O::FMUL | O::FDIV | O::FMAXNM | O::FMINNM | O::FNMUL => {
             let (d, fp) = freg(&ops[0])?;
@@ -186,7 +272,7 @@ pub(super) fn lift(i: &Instruction, rest: &[(u64, Instruction)], ip: u64, state:
                     (Fp::S, true) => "i2f",
                     (Fp::S, false) => "u2f",
                     (Fp::D, true) => "l2f",
-                    (Fp::D, false) => "ul2f",
+                    _ => "ul2f",
                 };
                 return plain(assign(d, un(float::op(name, fp), un(float::op("to", fp), use_of(s)))));
             }
@@ -209,7 +295,7 @@ pub(super) fn lift(i: &Instruction, rest: &[(u64, Instruction)], ip: u64, state:
                     (Fp::S, O::FCVTZS) => "f2i",
                     (Fp::S, _) => "f2u",
                     (Fp::D, O::FCVTZS) => "f2l",
-                    (Fp::D, _) => "f2ul",
+                    _ => "f2ul",
                 };
                 return plain(assign(d, un(float::op("from", fp), un(float::op(name, fp), use_of(s)))));
             }
@@ -266,17 +352,17 @@ pub(super) fn lift(i: &Instruction, rest: &[(u64, Instruction)], ip: u64, state:
             plain(assign(d, choose(&c, source(&ops[1], fp)?, source(&ops[2], fp)?)))
         }
         O::LDR | O::LDUR => {
-            let (d, fp) = freg(&ops[0])?;
+            let (d, fp) = mreg(&ops[0])?;
             let name = if is_half(&ops[0]) { "ldh" } else { "ld" };
             Some(with_writeback(mem(&ops[1], ip)?, |addr| vec![(assign(d, un(float::op(name, fp), addr)), false)]))
         }
         O::STR | O::STUR => {
-            let (s, fp) = freg(&ops[0])?;
+            let (s, fp) = mreg(&ops[0])?;
             let (size, val) = if is_half(&ops[0]) { (2, un(float::op("toh", fp), use_of(s))) } else { (fp.bytes(), use_of(s)) };
             Some(with_writeback(mem(&ops[1], ip)?, |addr| vec![(Kind::Store { size, addr, val }, false)]))
         }
         O::LDP | O::STP => {
-            let ((a, fp), (b, _)) = (freg(&ops[0])?, freg(&ops[1])?);
+            let ((a, fp), (b, _)) = (mreg(&ops[0])?, mreg(&ops[1])?);
             let load = i.opcode == O::LDP;
             Some(with_writeback(mem(&ops[2], ip)?, |addr| {
                 let second = super::a64::offset(&addr, i64::from(fp.bytes()));
@@ -363,6 +449,19 @@ mod tests {
         // ldr h0, [x0]; fadd h0, h0, h0; str h0, [x0]
         let c = c_of(&[0x7d40_0000, 0x1ee0_2800, 0x7d00_0000, RET]);
         assert!(c.contains("*(_Float16 *)") && c.contains("__to_h(") && !c.contains("__asm"), "{c}");
+    }
+
+    #[test]
+    fn vectors() {
+        // movi v0.2d, #0; stp q0, q0, [x0]; ret — zeroing memory: nothing is returned
+        let c = c_of(&[0x6f00_e400, 0xad00_0000, RET]);
+        assert!(c.contains("__dup_2d(0)") && c.contains("*(vec128 *)") && c.starts_with("void "), "{c}");
+        // ldr q1, [x1]; ldr q2, [x2]; add v0.4s, v1.4s, v2.4s; str q0, [x0]
+        let c = c_of(&[0x3dc0_0021, 0x3dc0_0042, 0x4ea2_8420, 0x3d80_0000, RET]);
+        assert!(c.contains("__add_4s(") && !c.contains("__asm"), "{c}");
+        // the same register used as a scalar too: the vector instruction stays text
+        let c = c_of(&[0x6f00_e400, 0x1e26_0000, RET]);
+        assert!(c.contains("movi v0.2d") && c.contains("__asm"), "{c}");
     }
 
     #[test]

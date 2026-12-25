@@ -283,9 +283,9 @@ pub(super) fn flags_as_values(nzcv: u32) -> Option<(i64, i64, Compared)> {
 }
 
 /// Lifts one instruction at `ip`; `state` is the compare that is in force before it, `rest` what follows in the block.
-fn lift(i: &Instruction, rest: &[(u64, Instruction)], ip: u64, state: Compared) -> Lifted {
+fn lift(i: &Instruction, rest: &[(u64, Instruction)], mixed: u32, ip: u64, state: Compared) -> Lifted {
     use Opcode as O;
-    if let Some(lifted) = a64_fp::lift(i, rest, ip, state) {
+    if let Some(lifted) = (!a64_fp::whole_mixed(i, mixed)).then(|| a64_fp::lift(i, rest, ip, state)).flatten() {
         return lifted;
     }
     let ops = &i.operands;
@@ -684,8 +684,10 @@ fn generic(i: &Instruction) -> Lifted {
             Operand::Register(_, 31) => Vec::new(),
             Operand::Register(_, n) | Operand::RegisterOrSP(_, n) | Operand::RegShift(_, _, _, n) => vec![(var(n), k == 0 && writes_first)],
             Operand::RegPreIndex(n, _, _) | Operand::RegPostIndex(n, _) => vec![(var(n), false)],
-            // a scalar in an instruction that stays text (a `q` register or a vector is not followed)
-            _ if a64_fp::freg(op).is_some() => a64_fp::freg(op).map(|(v, _)| (v, k == 0 && writes_first)).into_iter().collect(),
+            // a floating-point or vector register in an instruction that stays text
+            Operand::SIMDRegister(_, n) | Operand::SIMDRegisterElements(_, n, _) | Operand::SIMDRegisterElementsLane(_, n, _, _) => {
+                vec![(float::FPBASE + n as u8, k == 0 && writes_first)]
+            }
             Operand::RegRegOffset(n, m, ..) => vec![(var(n), false), (var(m), false)],
             _ => Vec::new(),
         };
@@ -711,7 +713,7 @@ fn after(i: &Instruction, rest: &[(u64, Instruction)], state: Compared) -> Compa
         O::ADDS => Compared::Zero,
         O::ANDS | O::BICS => Compared::Signed,
         O::CCMP | O::CCMN => match i.operands[2] {
-            _ if matches!(lift(i, rest, 0, state).as_slice(), [(Kind::Other { .. }, _)]) => Compared::Unknown,
+            _ if matches!(lift(i, rest, 0, 0, state).as_slice(), [(Kind::Other { .. }, _)]) => Compared::Unknown,
             Operand::Immediate(n) => flags_as_values(n).map_or(Compared::Unknown, |f| f.2),
             _ => Compared::Unknown,
         },
@@ -763,13 +765,14 @@ pub(crate) fn build(entry: u64, blocks: &Blocks, tables: &[Switch]) -> SsaFuncti
         blocks.iter().map(|(s, (_, e))| (*s, e.iter().map(|e| e.to).filter(|t| blocks.contains_key(t)).collect())).collect();
     let states =
         if blocks.contains_key(&entry) { reaching::<1>(entry, &edges, |b, s| [after_block(&blocks[&b].0, s[0])]) } else { HashMap::new() };
+    let mixed = a64_fp::mixed(blocks.values().flat_map(|(insns, _)| insns.iter().map(|(_, i)| i)));
     let mut items = Items::new();
     for (start, (insns, succs)) in blocks {
         let mut state = states.get(start).map_or(Compared::Unknown, |s| s[0]);
         let mut list = Vec::new();
         for (k, (ip, i)) in insns.iter().enumerate() {
             let rest = &insns[k + 1..];
-            let kinds = lift(i, rest, *ip, state).into_iter().map(|(k, _)| k).collect();
+            let kinds = lift(i, rest, mixed, *ip, state).into_iter().map(|(k, _)| k).collect();
             list.push(Item { address: *ip, next: ip + 4, kinds, under: None });
             state = after(i, rest, state);
         }
@@ -896,7 +899,7 @@ mod tests {
         for _ in 0..20_000 {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             if let Ok(i) = InstDecoder::default().decode(&mut U8Reader::new(&seed.to_le_bytes())) {
-                let _ = lift(&i, &[], 0x4000, Compared::Both);
+                let _ = lift(&i, &[], 0, 0x4000, Compared::Both);
             }
         }
     }

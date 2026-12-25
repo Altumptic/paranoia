@@ -100,7 +100,7 @@ fn list(t: &str) -> Option<Vec<(Var, Fp)>> {
 fn bits(value: f64, fp: Fp) -> i64 {
     match fp {
         Fp::S => i64::from((value as f32).to_bits()),
-        Fp::D => value.to_bits() as i64,
+        Fp::D | Fp::V => value.to_bits() as i64,
     }
 }
 

@@ -1072,6 +1072,10 @@ impl Gen<'_> {
                             set(&mut fk, (*v, *n), p);
                         }
                     }
+                    // sixteen bytes stored from a register are a vector
+                    if let Kind::Store { size: 16, val: Expr::Use(v, n), .. } = &s.kind {
+                        set(&mut fk, (*v, *n), Fp::V);
+                    }
                     if let Kind::Store { val, .. } = &s.kind {
                         if let Some(p) = float::kind_of(val, &|v, n| fk.get(&(v, n)).copied()) {
                             ops.push((val.clone(), p));
@@ -1259,6 +1263,18 @@ impl Gen<'_> {
                     self.expr(a, true, out);
                     out.push(tok(")", TokenKind::Punct));
                 }
+            }
+            // Lane-wise vector operations, named as `__add_4s`
+            _ if super::float::is_vector(name) => {
+                let at = name.find(|c: char| c.is_ascii_digit()).unwrap_or(name.len());
+                out.push(tok(format!("__{}_{}(", &name[1..at], &name[at..]), TokenKind::Keyword));
+                for (k, a) in args.iter().enumerate() {
+                    if k > 0 {
+                        out.push(tok(", ", TokenKind::Punct));
+                    }
+                    self.expr(a, true, out);
+                }
+                out.push(tok(")", TokenKind::Punct));
             }
             // Half precision: a `float` holds the value, the memory and the bits are `_Float16`'s
             ("ldh", [a]) => {
@@ -1496,7 +1512,8 @@ impl SsaFunction {
             for s in &mut b.stmts {
                 let fed = o.args.iter().rposition(|a| set.contains(a)).map_or(0, |p| p + 1);
                 match &mut s.kind {
-                    Kind::Assign { def, .. } => {
+                    // (a vector register is mostly a copy buffer, not an argument)
+                    Kind::Assign { def, expr, .. } if !super::float::is_wide(expr) => {
                         set.insert(*def);
                     }
                     Kind::Call { target, args, .. } => {
@@ -3051,6 +3068,7 @@ fn drop_unused_labels(lines: &mut Vec<PseudoLine>) {
 /// A finite floating-point number as C writes it.
 fn literal(bits: u64, fp: super::float::Fp) -> Option<String> {
     match fp {
+        super::float::Fp::V => None,
         super::float::Fp::S => Some(f32::from_bits(bits as u32)).filter(|v| v.is_finite()).map(|v| format!("{v:?}f")),
         super::float::Fp::D => Some(f64::from_bits(bits)).filter(|v| v.is_finite()).map(|v| format!("{v:?}")),
     }
