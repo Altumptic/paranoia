@@ -11,7 +11,6 @@ contextBridge.exposeInMainWorld("paranoia", {
   checkForUpdates: () => ipcRenderer.invoke("update:check"),
   // Known before the first paint, so the title bar can reserve room for the traffic lights.
   platform: process.platform,
-  reveal: (p) => ipcRenderer.invoke("app:reveal", p),
   saveDialog: (name, filters) => ipcRenderer.invoke("dialog:save", name, filters),
   writeText: (p, text) => ipcRenderer.invoke("file:write-text", p, text),
   setTitleBar: (color, symbolColor) => ipcRenderer.send("app:titlebar", { color, symbolColor }),

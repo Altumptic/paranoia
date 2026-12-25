@@ -44,4 +44,4 @@ for n, (shot, head, line) in enumerate(SHOTS, 1):
     im.paste(GRAPHITE, (x - 1, y - 1, x + w + 1, y + h + 1))
     im.paste(Image.open(ROOT / f"docs/screenshots/{shot}.png").convert("RGB").resize((w, h), Image.LANCZOS), (x, y))
     save(im, f"{n}-{shot}.png")
-Image.open(ROOT / "assets/brand/app-icon-512.png").resize((240, 240), Image.LANCZOS).save(OUT / "thumbnail-240.png", optimize=True)
+Image.open(ROOT / "apps/desktop/build/icon.png").resize((240, 240), Image.LANCZOS).save(OUT / "thumbnail-240.png", optimize=True)

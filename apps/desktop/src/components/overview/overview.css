@@ -343,31 +343,6 @@
   font-size: var(--fs-sm);
 }
 
-/* "Відбиток файлу" (rendered by the shell's inspector) */
-.ab-fp-h {
-  margin: 0 0 var(--sp-3);
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--text);
-}
-.ab-fp-list {
-  margin: 0 0 var(--sp-3);
-  font-size: var(--fs-sm);
-}
-.ab-fp-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 4px 0;
-}
-.ab-fp-row dt {
-  color: var(--text-2);
-}
-.ab-fp-row dd {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--fs-xs);
-}
 @media (prefers-reduced-motion: no-preference) {
   .ab-ent-bars i {
     transition: height 0.2s;

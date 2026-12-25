@@ -2,7 +2,7 @@
  * The keyboard shortcuts, grouped as the settings menu groups the commands. Keep in step with
  * components/MenuBar.tsx. The texts are dictionary keys: read them with shortcutGroups(t).
  */
-import { translate, type Key, type Lang, type TFunction } from "./i18n";
+import { type Key, type TFunction } from "./i18n";
 
 /** A tooltip with its shortcut: "Назад (Alt+←)". */
 export const withKeys = (label: string, keys: string): string => `${label} (${keys})`;
@@ -91,9 +91,4 @@ const GROUPS: { title: Key; items: [string, Key][] }[] = [
 /** The shortcut groups in the language of `t` (use with useT()). */
 export function shortcutGroups(t: TFunction): ShortcutGroup[] {
   return GROUPS.map((g) => ({ title: t(g.title), items: g.items.map(([keys, what]) => ({ keys, what: t(what) })) }));
-}
-
-/** The groups in a fixed language, for code outside React. */
-export function shortcutGroupsIn(lang: Lang): ShortcutGroup[] {
-  return shortcutGroups((key, params) => translate(lang, key, params));
 }

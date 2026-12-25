@@ -260,35 +260,6 @@
 }
 
 
-/* Format chips */
-.fmt {
-  display: inline-grid;
-  place-items: center;
-  min-width: 46px;
-  height: 22px;
-  padding: 0 7px;
-  border-radius: var(--radius-sm);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  font-family: var(--font-mono);
-}
-.fmt-pe {
-  color: var(--fmt-pe);
-  background: color-mix(in srgb, var(--fmt-pe) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--fmt-pe) 22%, transparent);
-}
-.fmt-elf {
-  color: var(--fmt-elf);
-  background: color-mix(in srgb, var(--fmt-elf) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--fmt-elf) 22%, transparent);
-}
-.fmt-macho {
-  color: var(--fmt-macho);
-  background: color-mix(in srgb, var(--fmt-macho) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--fmt-macho) 22%, transparent);
-}
-
 /* ================= Veils ================= */
 
 .loading-veil,
@@ -1970,7 +1941,6 @@ html[data-motion="reduce"] *::after {
     .row,
     .recent-item,
     .section-card,
-    .xref,
     .link,
     .seg-btn,
     .pref-seg-btn,

@@ -10,9 +10,9 @@ SVG and re-running this script updates the icons. The wordmark "Terrako" is Sour
 and turned into outlines: the lockups carry no font reference and nothing is fetched.
 
 Writes:
-  apps/desktop/build/{icon.ico,icon.icns,icon.png,32x32.png,128x128.png,128x128@2x.png,icons/<N>x<N>.png}
+  apps/desktop/build/{icon.ico,icon.png}
   packaging/flatpak/app.paranoia.Paranoia.png
-  assets/brand/{app-icon-128.png,app-icon-512.png,lockup-light.{svg,png},lockup-dark.{svg,png},social-preview.png}
+  assets/brand/{lockup-light.{svg,png},lockup-dark.{svg,png},social-preview.png}
   site/og.png
 The icon tile is the one place the brand uses a gradient (see docs/BRAND.md); the lockup
 wordmark and everything else is flat.
@@ -245,17 +245,6 @@ def write_ico(path, frames):
     path.write_bytes(out + b"".join(blobs))
 
 
-def write_icns(path, renders):
-    """macOS icon: ICNS container with PNG payloads (no iconutil needed)."""
-    types = [("icp4", 16), ("icp5", 32), ("icp6", 64), ("ic07", 128), ("ic08", 256), ("ic09", 512), ("ic10", 1024),
-             ("ic11", 32), ("ic12", 64), ("ic13", 256), ("ic14", 512)]
-    body = b""
-    for tag, sz in types:
-        data = png_bytes(renders[sz])
-        body += tag.encode() + struct.pack(">I", 8 + len(data)) + data
-    path.write_bytes(b"icns" + struct.pack(">I", 8 + len(body)) + body)
-
-
 # ---------------------------------------------------------------- lockups
 
 def lockup(dark, w=991, h=300):
@@ -314,20 +303,11 @@ def og_image():
 def main():
     if not FONT.exists():
         sys.exit(f"missing {FONT}: run npm ci in apps/desktop first")
-    sizes = [16, 24, 32, 48, 64, 128, 256, 512, 1024]
+    sizes = [16, 24, 32, 48, 64, 128, 256, 512]
     renders = {s: render_mark(s) for s in sizes}
-    (BUILD / "icons").mkdir(parents=True, exist_ok=True)
-    for s in [16, 24, 32, 48, 64, 128, 256, 512]:
-        renders[s].save(BUILD / "icons" / f"{s}x{s}.png", optimize=True)
     renders[512].save(BUILD / "icon.png", optimize=True)
-    renders[32].save(BUILD / "32x32.png", optimize=True)
-    renders[128].save(BUILD / "128x128.png", optimize=True)
-    renders[256].save(BUILD / "128x128@2x.png", optimize=True)
     write_ico(BUILD / "icon.ico", [(s, renders[s]) for s in (16, 24, 32, 48, 64, 128, 256)])
-    write_icns(BUILD / "icon.icns", renders)
     renders[512].save(ROOT / "packaging/flatpak/app.paranoia.Paranoia.png", optimize=True)
-    renders[128].save(BRAND / "app-icon-128.png", optimize=True)
-    renders[512].save(BRAND / "app-icon-512.png", optimize=True)
     for dark in (False, True):
         name = "dark" if dark else "light"
         svg, im = lockup(dark)

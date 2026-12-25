@@ -249,24 +249,10 @@ export const ENTROPY_HIGH = 4;
 /** What the engine's summary calls "looks compressed or encrypted". */
 export const ENTROPY_PACKED = 7.2;
 
-/* ---------------------------------------------------------------- fingerprint and start hints */
+/* ---------------------------------------------------------------- short hash and start hints */
 
 export function shortHash(h: string): string {
   return h.length > 16 ? `${h.slice(0, 8)}…${h.slice(-5)}` : h;
-}
-
-export interface FingerprintRow {
-  id: "sha256" | "md5";
-  value: string;
-  short: string;
-}
-
-/** SHA-256 and MD5 are computed by the engine while loading the file; nothing is computed here. */
-export function fingerprint(h: { sha256: string; md5: string }): FingerprintRow[] {
-  const rows: FingerprintRow[] = [];
-  if (h.sha256) rows.push({ id: "sha256", value: h.sha256, short: shortHash(h.sha256) });
-  if (h.md5) rows.push({ id: "md5", value: h.md5, short: shortHash(h.md5) });
-  return rows;
 }
 
 export interface StartFacts {

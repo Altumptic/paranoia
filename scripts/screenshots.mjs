@@ -148,13 +148,8 @@ await session("dark", "en", async (ui) => {
   await ui.shot("graph-dark");
   await ui.tab("pseudo");
   await ui.shot("pseudocode-dark");
-  await ui.tab("hex");
-  await ui.shot("bytes-dark");
   await ui.click(".settings-btn");
   await ui.shot("settings-menu-dark");
-  await ui.key("Escape");
-  await ui.command("settings", "Preferences");
-  await ui.shot("preferences-dark");
 });
 // The interface as it starts: Ukrainian.
 await session("light", "uk", async (ui) => {
