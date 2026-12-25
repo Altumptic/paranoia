@@ -452,6 +452,12 @@ fn toc(src: &dyn CodeSource, big: bool, entry: u64) -> Option<u64> {
     toc_at(src, big, entry).or_else(|| toc_at(src, big, entry.checked_sub(8)?))
 }
 
+/// Whether `next` is the local entry of the PowerPC64 function at `start`, which a call makes look like a function of
+/// its own: it belongs to the one at `start`.
+pub(crate) fn is_local_entry(src: &dyn CodeSource, t: Target, start: u64, next: u64) -> bool {
+    t.arch == Arch::PowerPc && t.wide && start.checked_add(8) == Some(next) && toc_at(src, t.big, start).is_some()
+}
+
 fn toc_at(src: &dyn CodeSource, big: bool, entry: u64) -> Option<u64> {
     let high = word(src, entry, 4, big)?;
     let low = word(src, entry + 4, 4, big)?;

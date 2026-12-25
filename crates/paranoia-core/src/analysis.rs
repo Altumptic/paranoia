@@ -438,8 +438,12 @@ fn explore(
                     break;
                 }
             }
-            // On ARM, a known function start right after us means we ran into the next function.
-            if arm && next != start && other_functions.contains(&next) {
+            // With fixed-width instructions, a known function start right after us means we ran into the next function.
+            if arm
+                && next != start
+                && other_functions.contains(&next)
+                && !crate::switch_risc::is_local_entry(src, dis.switch_target(start), start, next)
+            {
                 break;
             }
             va = next;
