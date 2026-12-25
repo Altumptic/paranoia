@@ -823,7 +823,7 @@ jobs:
           sbom-path: release/paranoia-${{ github.ref_name }}-npm.cdx.json
       # A tag with a suffix (v0.10.0-rc.1) is a release candidate: marked pre-release and never
       # "latest", so the in-app update check and the Releases page keep pointing at the last release.
-      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           name: Terrako ${{ github.ref_name }}
           body_path: ${{ runner.temp }}/NOTES.md
