@@ -1359,8 +1359,8 @@ impl Gen<'_> {
     /// (`vmov s0, r0`) or is read back into one (`vmov r0, s0`, and the integer `vcvt` takes).
     fn bits_of(&self, e: &Expr) -> Option<Expr> {
         match self.resolved(e) {
-            Expr::Un("f.from.s", z) => Some(*z),
-            Expr::Un("f.to.s", x) => self.bits_of(&x),
+            Expr::Un("f.from.s" | "f.from.d", z) => Some(*z),
+            Expr::Un("f.to.s" | "f.to.d", x) => self.bits_of(&x),
             _ => None,
         }
     }

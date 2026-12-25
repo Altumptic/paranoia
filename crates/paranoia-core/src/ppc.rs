@@ -570,6 +570,11 @@ fn decode_31(x: u32) -> Option<Insn> {
         599 => ins("lfdx", vec![Op::FReg(rd), Reg(ra), Reg(rb)]),
         663 => ins("stfsx", vec![Op::FReg(rd), Reg(ra), Reg(rb)]),
         727 => ins("stfdx", vec![Op::FReg(rd), Reg(ra), Reg(rb)]),
+        // an integer word straight into or out of a floating-point register, for the conversions
+        855 => ins("lfiwax", vec![Op::FReg(rd), Reg(ra), Reg(rb)]),
+        887 => ins("lfiwzx", vec![Op::FReg(rd), Reg(ra), Reg(rb)]),
+        983 => ins("stfiwx", vec![Op::FReg(rd), Reg(ra), Reg(rb)]),
+        211 => ins("mtvsrwa", vec![Op::Vs(rd | (((x & 1) as u8) << 5)), Reg(ra)]),
         _ => return None,
     };
     Some(i)
@@ -648,7 +653,11 @@ fn decode_fp(x: u32, single: bool) -> Option<Insn> {
         return Some(ins(format!("{m}{s}{rc}"), ops));
     }
     if single {
-        return None;
+        return match (x >> 1) & 0x3ff {
+            846 => Some(ins(format!("fcfids{rc}"), vec![FReg(d), FReg(b)])),
+            974 => Some(ins(format!("fcfidus{rc}"), vec![FReg(d), FReg(b)])),
+            _ => None,
+        };
     }
     let crf = d >> 2;
     let i = match (x >> 1) & 0x3ff {
@@ -663,6 +672,9 @@ fn decode_fp(x: u32, single: bool) -> Option<Insn> {
         814 => ins(format!("fctid{rc}"), vec![FReg(d), FReg(b)]),
         815 => ins(format!("fctidz{rc}"), vec![FReg(d), FReg(b)]),
         846 => ins(format!("fcfid{rc}"), vec![FReg(d), FReg(b)]),
+        974 => ins(format!("fcfidu{rc}"), vec![FReg(d), FReg(b)]),
+        143 => ins(format!("fctiwuz{rc}"), vec![FReg(d), FReg(b)]),
+        943 => ins(format!("fctiduz{rc}"), vec![FReg(d), FReg(b)]),
         583 => ins("mffs", vec![FReg(d)]),
         711 => ins("mtfsf", vec![Op::Imm(((x >> 17) & 0xff) as i64), FReg(b)]),
         _ => return None,

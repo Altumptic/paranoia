@@ -12,7 +12,7 @@ Rules for all of them:
 
 Scalar `float` and `double` are lifted on AArch64, ARM32, Thumb-2, RISC-V, MIPS and PowerPC and compared with QEMU ([VERIFICATION.md](VERIFICATION.md#floating-point)).
 
-**Open.** Vector instructions, half precision, fused multiply-add on AArch64 and RISC-V, AArch64 `fccmp`, PowerPC conversions between integers and floats, and NaN ordering (compares are written as C writes them).
+**Open.** Vector instructions outside AArch64, and on AArch64 those on parts of a register (`v0.8b`, one lane), shuffles, widening and reductions; a register used both whole and as a scalar; vector operations are not compared with a compiler; NaN ordering (compares are written as C writes them); PowerPC 32 and big-endian conversions through the halves of a stack `double`.
 
 **Done when.** The form is a value in the pseudocode and the comparison generates it with no mismatch.
 
@@ -26,13 +26,11 @@ x86, ARM32, Thumb-2, AArch64, RISC-V, MIPS and PowerPC recover the tables gcc wr
 
 ## 3. Checks on clang, Rust, MSVC and Mach-O binaries
 
-**Now.** The comparison and the benchmark use gcc output and a few real files. Signature and name accuracy on other toolchains is a target (90 %), not a measurement.
+**Now.** CI builds a corpus with gcc, clang, rustc and MSVC (ELF, Mach-O, PE) and measures function discovery and names (`bench/toolchains.mjs`). The pseudocode comparison still uses gcc only.
 
-**Plan.** A corpus built on CI (nothing downloaded by hand): the same C and Rust sources compiled with clang, rustc, MSVC (Windows runner) and, on macOS runners, to Mach-O. A job measures function discovery, names and the pseudocode comparison on each, and writes the numbers to `bench/results`.
+**Open.** The pseudocode comparison on clang output; the numbers in [BENCHMARK.md](BENCHMARK.md) on each release tag.
 
 **Who.** An agent.
-
-**Done when.** The job runs on every release tag, the numbers are in [BENCHMARK.md](BENCHMARK.md) with the raw files, and failures are listed, not hidden.
 
 ## 4. Checks on real firmware
 
