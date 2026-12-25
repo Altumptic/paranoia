@@ -448,6 +448,8 @@ fn build_and_run(prefix: &str, target: &Target, p: &Program, opt: &str) -> Resul
         let (out_path, in_path) = (linux_path(&elf), linux_path(&c));
         let mut args = vec![target.gcc, "-std=gnu11", opt, "-fwrapv", "-fno-tree-vectorize", "-fno-unroll-loops"];
         args.extend(target.flags);
+        // gcc builds a table only from some number of cases on (11 on AArch64), more than the program's switches have.
+        args.push("--param=case-values-threshold=5");
         args.extend(["-w", "-o", &out_path, &in_path]);
         let cc = tool(prefix, &args)?;
         if !cc.status.success() {
@@ -600,12 +602,10 @@ fn compiled_c_pseudocode_matches_the_processor() {
     compare_random(false);
 }
 
-/// The same with a `switch` in every function, on the targets whose jump tables are recovered.
+/// The same with a `switch` in every function.
 #[test]
 fn compiled_switch_pseudocode_matches_the_processor() {
-    if chosen_target().name != "aarch64" {
-        compare_random(true);
-    }
+    compare_random(true);
 }
 
 fn compare_random(switches: bool) {

@@ -36,7 +36,7 @@ When two things compete, they're done in this order:
 | Function discovery | ✅ | Entry, exports, symbols, `.pdata`, ELF `.eh_frame_hdr`, Mach-O `LC_FUNCTION_STARTS`, Go's function table. A stripped GNU `ls` goes from 18 functions to 446 with the unwind table (recorded in the CHANGELOG entry for function discovery from `.eh_frame_hdr`); a stripped Go program keeps all its functions and names |
 | Analysis options | ✅ | Unreferenced-function search, built-in signatures, shortest string, SSA passes, and user-marked non-returning functions (plus built-in Rust/Go/Rattle panic/abort recognition) |
 | Function memory | ✅ | Binary diff and a local knowledge base of named functions, with measured accuracy. Remembers the struct types its typed variables need. See [FUNCTION-MEMORY.md](FUNCTION-MEMORY.md) |
-| Switch tables | 🟡 | x86: absolute, MSVC RVA and PIC relative tables. ARM32, Thumb-2, RISC-V, MIPS, PowerPC: the shapes gcc writes. Not yet: AArch64, MIPS `$gp`-relative tables |
+| Switch tables | 🟡 | x86: absolute, MSVC RVA and PIC relative tables. ARM32, Thumb-2, AArch64, RISC-V, MIPS, PowerPC: the shapes gcc writes. Not yet: MIPS `$gp`-relative tables |
 | C++ classes | 🟡 | MSVC RTTI in PE (x86, x64): class names, bases, virtual tables, virtual functions named by class, also when stripped. Itanium (GCC, Clang) from symbols or, when stripped, from `type_info` objects through relative relocations (x86-64, AArch64). In pseudocode `this` has its class, members are named by offset and virtual calls on known objects name the slot. See [CPP.md](CPP.md) |
 | Listing, graph, cross references | ✅ | |
 | Rename, comments, bookmarks | ✅ | Also pseudocode variables (`N` on a selected variable) |

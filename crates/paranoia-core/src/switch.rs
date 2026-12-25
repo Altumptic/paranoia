@@ -35,6 +35,8 @@ pub struct TableIndex {
     pub jump: u64,
     /// The instruction that loads the entry, when it is not the jump itself.
     pub load: Option<u64>,
+    /// The instruction that adds the entry to its base, on AArch64.
+    pub sum: Option<u64>,
 }
 
 fn decode_block(src: &dyn CodeSource, bits: u32, start: u64, end: u64) -> Vec<Instruction> {

@@ -610,7 +610,7 @@ impl Binary {
         })
     }
 
-    /// The jump tables of an ARM, RISC-V, MIPS or PowerPC function.
+    /// The jump tables of an ARM, AArch64, RISC-V, MIPS or PowerPC function.
     fn risc_tables(&self, index: usize) -> Vec<crate::switch::Switch> {
         let Some(a) = &self.analysis else { return Vec::new() };
         // the analysis files a table under the instruction that ends its block
@@ -623,7 +623,12 @@ impl Binary {
         let f = &self.analysis.as_ref()?.functions[index];
         let plain = |f, args: &[u8]| SsaForm { f, args: args.to_vec(), returns: false, switches: HashMap::new() };
         Some(match self.info.arch {
-            Arch::Arm64 => plain(crate::ssa::a64::build(f.address, &self.a64_blocks(index)?), &crate::ssa::a64::ARGS),
+            Arch::Arm64 => {
+                let tables = self.risc_tables(index);
+                let switches = tables.iter().filter_map(|t| Some((t.index?.jump, t.targets.clone()))).collect();
+                let f = crate::ssa::a64::build(f.address, &self.a64_blocks(index)?, &tables);
+                SsaForm { f, args: crate::ssa::a64::ARGS.to_vec(), returns: false, switches }
+            }
             Arch::X86 | Arch::X86_64 => {
                 let bits = if self.info.arch == Arch::X86 { 32 } else { 64 };
                 let blocks = self.x86_blocks(f, bits)?;
@@ -729,7 +734,7 @@ impl Binary {
         let name = self.function_name(f);
         if self.info.arch == Arch::Arm64 {
             let blocks = self.a64_blocks(index)?;
-            let s = crate::ssa::a64::build(f.address, &blocks);
+            let s = crate::ssa::a64::build(f.address, &blocks, &self.risc_tables(index));
             return Some(ssa_page(f.address, name, &s));
         }
         if matches!(self.info.arch, Arch::Arm | Arch::Thumb | Arch::RiscV | Arch::Mips | Arch::PowerPc) {
