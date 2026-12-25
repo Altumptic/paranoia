@@ -1184,9 +1184,17 @@ impl Gen<'_> {
         };
         if let (Some(sym), [a, b]) = (infix, args) {
             paren(out, true);
-            self.float_operand(a, out);
+            // a single-precision operation on a `double` (PowerPC keeps a `float` as one) has to say so, or C
+            // computes it in double and rounds only at the end
+            let operand = |e: &Expr, out: &mut Vec<Token>| {
+                if fp == Fp::S && self.fp(e) == Some(Fp::D) {
+                    out.push(tok("(float)", TokenKind::Keyword));
+                }
+                self.float_operand(e, out);
+            };
+            operand(a, out);
             out.push(tok(sym, TokenKind::Punct));
-            self.float_operand(b, out);
+            operand(b, out);
             paren(out, false);
             return true;
         }
