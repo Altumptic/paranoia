@@ -167,7 +167,7 @@ pub(super) fn mem(op: &Operand, ip: u64) -> Option<Mem> {
 }
 
 /// The x86 name of an AArch64 condition (after `cmp a, b`), or `None` for "always".
-fn cond(c: u8) -> Option<&'static str> {
+pub(super) fn cond(c: u8) -> Option<&'static str> {
     Some(match c {
         0 => "e",
         1 => "ne",
@@ -270,7 +270,7 @@ pub(super) fn condition(op: &Operand, state: Compared) -> Option<Cond> {
 }
 
 /// Two values that compare the way the flags `nzcv` say, and what they do not say.
-fn flags_as_values(nzcv: u32) -> Option<(i64, i64, Compared)> {
+pub(super) fn flags_as_values(nzcv: u32) -> Option<(i64, i64, Compared)> {
     Some(match nzcv {
         0 => (0, -1, Compared::Both),
         2 => (1, 0, Compared::Both),
@@ -282,10 +282,10 @@ fn flags_as_values(nzcv: u32) -> Option<(i64, i64, Compared)> {
     })
 }
 
-/// Lifts one instruction at `ip`; `state` is the compare that is in force before it.
-fn lift(i: &Instruction, ip: u64, state: Compared) -> Lifted {
+/// Lifts one instruction at `ip`; `state` is the compare that is in force before it, `rest` what follows in the block.
+fn lift(i: &Instruction, rest: &[(u64, Instruction)], ip: u64, state: Compared) -> Lifted {
     use Opcode as O;
-    if let Some(lifted) = a64_fp::lift(i, ip, state) {
+    if let Some(lifted) = a64_fp::lift(i, rest, ip, state) {
         return lifted;
     }
     let ops = &i.operands;
@@ -702,7 +702,7 @@ fn generic(i: &Instruction) -> Lifted {
 }
 
 /// What an instruction does to the compare that is in force.
-fn after(i: &Instruction, state: Compared) -> Compared {
+fn after(i: &Instruction, rest: &[(u64, Instruction)], state: Compared) -> Compared {
     use Opcode as O;
     let compares = matches!(i.operands[0], Operand::Register(_, 31));
     match i.opcode {
@@ -711,14 +711,49 @@ fn after(i: &Instruction, state: Compared) -> Compared {
         O::ADDS => Compared::Zero,
         O::ANDS | O::BICS => Compared::Signed,
         O::CCMP | O::CCMN => match i.operands[2] {
-            _ if matches!(lift(i, 0, state).as_slice(), [(Kind::Other { .. }, _)]) => Compared::Unknown,
+            _ if matches!(lift(i, rest, 0, state).as_slice(), [(Kind::Other { .. }, _)]) => Compared::Unknown,
             Operand::Immediate(n) => flags_as_values(n).map_or(Compared::Unknown, |f| f.2),
             _ => Compared::Unknown,
         },
         O::BL | O::BLR | O::BLRAA | O::BLRAAZ | O::BLRAB | O::BLRABZ => Compared::Unknown,
         O::FCMP | O::FCMPE => Compared::Float,
+        O::FCCMP | O::FCCMPE if a64_fp::lift(i, rest, 0, state).is_some() => Compared::Float,
         O::ADCS | O::SBCS | O::FCCMP | O::FCCMPE | O::MSR | O::SVC => Compared::Unknown,
         _ => state,
+    }
+}
+
+/// Whether the instruction writes the flags.
+pub(super) fn sets_flags(i: &Instruction) -> bool {
+    use Opcode as O;
+    matches!(
+        i.opcode,
+        O::SUBS
+            | O::ADDS
+            | O::ANDS
+            | O::BICS
+            | O::CCMP
+            | O::CCMN
+            | O::ADCS
+            | O::SBCS
+            | O::MSR
+            | O::SVC
+            | O::BL
+            | O::BLR
+            | O::FCMP
+            | O::FCMPE
+            | O::FCCMP
+            | O::FCCMPE
+    )
+}
+
+/// What the flags are after a whole block.
+fn after_block(insns: &[(u64, Instruction)], state: Compared) -> Compared {
+    let out = insns.iter().enumerate().fold(state, |s, (k, (_, i))| after(i, &insns[k + 1..], s));
+    // the values a conditional compare of floats leaves are made for the conditions read in its own block
+    match insns.iter().rev().find(|(_, i)| sets_flags(i)) {
+        Some((_, i)) if matches!(i.opcode, Opcode::FCCMP | Opcode::FCCMPE) => Compared::Unknown,
+        _ => out,
     }
 }
 
@@ -726,19 +761,17 @@ fn after(i: &Instruction, state: Compared) -> Compared {
 pub(crate) fn build(entry: u64, blocks: &Blocks, tables: &[Switch]) -> SsaFunction {
     let edges: HashMap<u64, Vec<u64>> =
         blocks.iter().map(|(s, (_, e))| (*s, e.iter().map(|e| e.to).filter(|t| blocks.contains_key(t)).collect())).collect();
-    let states = if blocks.contains_key(&entry) {
-        reaching::<1>(entry, &edges, |b, s| [blocks[&b].0.iter().fold(s[0], |s, (_, i)| after(i, s))])
-    } else {
-        HashMap::new()
-    };
+    let states =
+        if blocks.contains_key(&entry) { reaching::<1>(entry, &edges, |b, s| [after_block(&blocks[&b].0, s[0])]) } else { HashMap::new() };
     let mut items = Items::new();
     for (start, (insns, succs)) in blocks {
         let mut state = states.get(start).map_or(Compared::Unknown, |s| s[0]);
         let mut list = Vec::new();
-        for (ip, i) in insns {
-            let kinds = lift(i, *ip, state).into_iter().map(|(k, _)| k).collect();
+        for (k, (ip, i)) in insns.iter().enumerate() {
+            let rest = &insns[k + 1..];
+            let kinds = lift(i, rest, *ip, state).into_iter().map(|(k, _)| k).collect();
             list.push(Item { address: *ip, next: ip + 4, kinds, under: None });
-            state = after(i, state);
+            state = after(i, rest, state);
         }
         items.insert(*start, (list, succs.clone()));
     }
@@ -863,7 +896,7 @@ mod tests {
         for _ in 0..20_000 {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             if let Ok(i) = InstDecoder::default().decode(&mut U8Reader::new(&seed.to_le_bytes())) {
-                let _ = lift(&i, 0x4000, Compared::Both);
+                let _ = lift(&i, &[], 0x4000, Compared::Both);
             }
         }
     }

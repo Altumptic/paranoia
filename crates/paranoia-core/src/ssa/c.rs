@@ -1180,6 +1180,17 @@ impl Gen<'_> {
             return true;
         }
         match (name, args) {
+            ("fma", [a, Expr::Bin(_, b, c)]) => {
+                out.push(tok(if fp == Fp::S { "fmaf" } else { "fma" }, TokenKind::Symbol));
+                out.push(tok("(", TokenKind::Punct));
+                for (k, x) in [a, &**b, &**c].into_iter().enumerate() {
+                    if k > 0 {
+                        out.push(tok(", ", TokenKind::Punct));
+                    }
+                    self.expr(x, true, out);
+                }
+                out.push(tok(")", TokenKind::Punct));
+            }
             ("neg", [a]) => {
                 out.push(tok("-", TokenKind::Punct));
                 self.float_operand(a, out);
@@ -1267,6 +1278,10 @@ impl Gen<'_> {
                 self.expr(b, true, out);
                 out.push(tok(")", TokenKind::Punct));
             }
+            // the bits of a constant the code made: the number
+            ("from", [Expr::Const(bits)]) if literal(*bits as u64, fp).is_some() => {
+                out.push(tok(literal(*bits as u64, fp).unwrap_or_default(), TokenKind::Number));
+            }
             ("from" | "to" | "lo" | "hi", [a]) => {
                 out.push(tok(format!("__{name}_{p}"), TokenKind::Keyword));
                 out.push(tok("(", TokenKind::Punct));
@@ -1280,25 +1295,8 @@ impl Gen<'_> {
 
     /// The text of a floating-point constant read from memory the program does not write.
     fn constant_of(&self, addr: &Expr, fp: super::float::Fp) -> Option<String> {
-        use super::float::Fp;
         let Expr::Const(a) = self.resolved(addr) else { return None };
-        let bits = (self.o.constant)(u64::try_from(a).ok()?, fp.bytes())?;
-        Some(match fp {
-            Fp::S => {
-                let v = f32::from_bits(bits as u32);
-                if !v.is_finite() {
-                    return None;
-                }
-                format!("{v:?}f")
-            }
-            Fp::D => {
-                let v = f64::from_bits(bits);
-                if !v.is_finite() {
-                    return None;
-                }
-                format!("{v:?}")
-            }
-        })
+        literal((self.o.constant)(u64::try_from(a).ok()?, fp.bytes())?, fp)
     }
 
     /// `e` with the variables that are printed in its place put back.
@@ -3031,6 +3029,14 @@ fn drop_unreachable(lines: &mut Vec<PseudoLine>) {
 fn drop_unused_labels(lines: &mut Vec<PseudoLine>) {
     let targets: HashSet<String> = lines.iter().filter_map(|l| goto_target(l).map(str::to_string)).collect();
     lines.retain(|l| !is_label(l) || targets.contains(&l.tokens[0].t));
+}
+
+/// A finite floating-point number as C writes it.
+fn literal(bits: u64, fp: super::float::Fp) -> Option<String> {
+    match fp {
+        super::float::Fp::S => Some(f32::from_bits(bits as u32)).filter(|v| v.is_finite()).map(|v| format!("{v:?}f")),
+        super::float::Fp::D => Some(f64::from_bits(bits)).filter(|v| v.is_finite()).map(|v| format!("{v:?}")),
+    }
 }
 
 #[cfg(test)]

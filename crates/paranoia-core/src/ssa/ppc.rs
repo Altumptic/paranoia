@@ -298,11 +298,8 @@ impl Lifter {
             ("fsqrt", [FReg(d), FReg(b)]) => Some(set(*d, un(float::op("sqrt", p), u(*b)))),
             // a * c ± b, as `fmadd d, a, c, b`
             ("fmadd" | "fmsub" | "fnmadd" | "fnmsub", [FReg(d), FReg(a), FReg(c), FReg(b)]) => {
-                let product = bin_op("mul", u(*a), u(*c));
-                let sum = match name {
-                    "fmadd" | "fnmadd" => bin_op("add", product, u(*b)),
-                    _ => bin_op("sub", product, u(*b)),
-                };
+                let addend = if matches!(name, "fmadd" | "fnmadd") { u(*b) } else { un(float::op("neg", p), u(*b)) };
+                let sum = float::fma(p, u(*a), u(*c), addend);
                 Some(set(*d, if name.starts_with("fn") { un(float::op("neg", p), sum) } else { sum }))
             }
             ("fmr", [FReg(d), FReg(b)]) => Some(set(*d, u(*b))),

@@ -136,6 +136,15 @@ pub(super) fn lift(f: &Insn, pc: u64, literal: &dyn Fn(u64) -> Option<u32>) -> O
             };
             plain(vec![assign(d, value)])
         }
+        // fused: `d + n * m`; `vfms` negates `n`, `vfnma` both, `vfnms` the addend
+        "vfma" | "vfms" | "vfnma" | "vfnms" => {
+            let [d, n, m] = ops[..] else { return None };
+            let ((d, fp), (n, _), (m, _)) = (freg(d)?, freg(n)?, freg(m)?);
+            let neg = |e: Expr| un(float::op("neg", fp), e);
+            let n = if matches!(name, "vfms" | "vfnma") { neg(use_of(n)) } else { use_of(n) };
+            let a = if matches!(name, "vfnma" | "vfnms") { neg(use_of(d)) } else { use_of(d) };
+            plain(vec![assign(d, float::fma(fp, n, use_of(m), a))])
+        }
         "vabs" | "vneg" | "vsqrt" => {
             let [d, m] = ops[..] else { return None };
             let ((d, fp), (m, _)) = (freg(d)?, freg(m)?);

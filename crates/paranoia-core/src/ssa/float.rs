@@ -77,8 +77,13 @@ pub(crate) fn op(name: &str, fp: Fp) -> &'static str {
     }
     table!(
         "add", "sub", "mul", "div", "min", "max", "neg", "abs", "sqrt", "ld", "i2f", "u2f", "f2i", "f2u", "from", "to", "lo", "hi", "cvt",
-        "lo2", "sethi", "l2f", "ul2f", "f2l", "f2ul"
+        "lo2", "sethi", "l2f", "ul2f", "f2l", "f2ul", "fma", "pair"
     )
+}
+
+/// `a * b + c` rounded once. The IR's operators take two operands: the last two are a pair.
+pub(super) fn fma(fp: Fp, a: Expr, b: Expr, c: Expr) -> Expr {
+    Expr::Bin(op("fma", fp), Box::new(a), Box::new(Expr::Bin(op("pair", fp), Box::new(b), Box::new(c))))
 }
 
 /// Whether the operator is a floating-point one at all.
@@ -122,6 +127,7 @@ pub(crate) fn result_of(op: &str) -> Option<Fp> {
             | "cvt"
             | "lo2"
             | "sethi"
+            | "fma"
     )
     .then_some(fp)
 }
@@ -131,7 +137,7 @@ pub(crate) fn operand_of(op: &str) -> Option<Fp> {
     let (name, fp) = split(op)?;
     match name {
         "add" | "sub" | "mul" | "div" | "min" | "max" | "neg" | "abs" | "sqrt" | "f2i" | "f2u" | "f2l" | "f2ul" | "to" | "lo" | "hi"
-        | "sethi" => Some(fp),
+        | "sethi" | "fma" | "pair" => Some(fp),
         // `cvt.s`: a double converted to a float; `cvt.d`: a float converted to a double
         "cvt" => Some(if fp == Fp::S { Fp::D } else { Fp::S }),
         _ => None,

@@ -1,7 +1,7 @@
 //! AArch64 scalar floating point (`s` and `d` registers). `sN` and `dN` are one variable, `f<N>`: a write of either
 //! replaces the register.
 
-use super::a64::{assign as int_assign, condition, mem, reg, sx32, with_writeback, zx32};
+use super::a64::{assign as int_assign, cond, condition, mem, reg, sets_flags, sx32, with_writeback, zx32};
 use super::float::{self, Fp, FPBASE, FPSCR_A, FPSCR_B};
 use super::lower::{choose, un, use_of, Compared, FLAG_A, FLAG_B};
 use super::{Expr, Kind, Var};
@@ -49,9 +49,58 @@ fn width(s: SizeCode) -> u8 {
     }
 }
 
+/// Two numbers that answer every condition read from these flags as `nzcv` does.
+fn stand_in(nzcv: u32, rest: &[(u64, Instruction)]) -> Option<(f64, f64)> {
+    let (n, z, c, v) = (nzcv & 8 != 0, nzcv & 4 != 0, nzcv & 2 != 0, nzcv & 1 != 0);
+    let mut wanted = Vec::new();
+    for (_, i) in rest {
+        let read = match (i.opcode, &i.operands[3]) {
+            (Opcode::Bcc(code), _) => cond(code),
+            (_, &Operand::ConditionCode(code)) => cond(code),
+            _ => None,
+        };
+        if let Some(cc) = read {
+            let holds = match cc {
+                "e" => z,
+                "ne" => !z,
+                "ae" => c,
+                "b" => !c,
+                "s" => n,
+                "ns" => !n,
+                "a" => c && !z,
+                "be" => !c || z,
+                "ge" => n == v,
+                "l" => n != v,
+                "g" => !z && n == v,
+                "le" => z || n != v,
+                _ => return None,
+            };
+            wanted.push((cc, holds));
+        }
+        if sets_flags(i) {
+            break;
+        }
+    }
+    // no reader in sight: nothing says which pair would do
+    (!wanted.is_empty()).then_some(())?;
+    [(0.0, 1.0), (0.0, 0.0), (1.0, 0.0)].into_iter().find(|(x, y): &(f64, f64)| {
+        wanted.iter().all(|(cc, holds)| {
+            let value = match *cc {
+                "e" => x == y,
+                "ne" => x != y,
+                "b" | "l" | "s" => x < y,
+                "ae" | "ge" | "ns" => x >= y,
+                "g" | "a" => x > y,
+                _ => x <= y,
+            };
+            value == *holds
+        })
+    })
+}
+
 /// What a floating-point instruction does: statements, each with whether it sets the flags. `None` for every other
 /// instruction and for the forms that are not modelled (vectors, half precision, fused multiply-add).
-pub(super) fn lift(i: &Instruction, ip: u64, state: Compared) -> Option<Vec<(Kind, bool)>> {
+pub(super) fn lift(i: &Instruction, rest: &[(u64, Instruction)], ip: u64, state: Compared) -> Option<Vec<(Kind, bool)>> {
     use Opcode as O;
     let ops = &i.operands;
     let plain = |k: Kind| Some(vec![(k, false)]);
@@ -159,6 +208,30 @@ pub(super) fn lift(i: &Instruction, ip: u64, state: Compared) -> Option<Vec<(Kin
                 (assign(FLAG_B, use_of(FPSCR_B)), true),
             ])
         }
+        // `fccmp a, b, #nzcv, cond`: the compare when the condition holds, else two values for which the conditions
+        // read afterwards come out as they would on the flags `nzcv`
+        O::FCCMP | O::FCCMPE => {
+            let (a, fp) = freg(&ops[0])?;
+            let b = source(&ops[1], fp)?;
+            let &Operand::Immediate(nzcv) = &ops[2] else { return None };
+            let (x, y) = stand_in(nzcv, rest)?;
+            let c = condition(&ops[3], state)?;
+            Some(vec![
+                (assign(FPSCR_A, choose(&c, use_of(a), constant(x, fp))), false),
+                (assign(FPSCR_B, choose(&c, b, constant(y, fp))), false),
+                (assign(FLAG_A, use_of(FPSCR_A)), false),
+                (assign(FLAG_B, use_of(FPSCR_B)), true),
+            ])
+        }
+        // `fmadd d, n, m, a` is `a + n * m`; `msub` negates the product, `fnm…` the addend too
+        O::FMADD | O::FMSUB | O::FNMADD | O::FNMSUB => {
+            let (d, fp) = freg(&ops[0])?;
+            let (n, m, a) = (source(&ops[1], fp)?, source(&ops[2], fp)?, source(&ops[3], fp)?);
+            let neg = |e: Expr| un(float::op("neg", fp), e);
+            let n = if matches!(i.opcode, O::FMSUB | O::FNMADD) { neg(n) } else { n };
+            let a = if matches!(i.opcode, O::FNMADD | O::FNMSUB) { neg(a) } else { a };
+            plain(assign(d, float::fma(fp, n, m, a)))
+        }
         O::FCSEL => {
             let (d, fp) = freg(&ops[0])?;
             let c = condition(&ops[3], state)?;
@@ -234,6 +307,22 @@ mod tests {
         // fadd s0, s0, s1; fcvt d0, s0
         let c = c_of(&[0x1e21_2800, 0x1e22_c000, RET]);
         assert!(c.contains("double f(float a1, float a2)") && c.contains("(double)(a1 + a2)"), "{c}");
+    }
+
+    #[test]
+    fn fused_multiply_add_and_conditional_compare() {
+        // fmadd d0, d0, d1, d2; fmsub the same
+        let c = c_of(&[0x1f41_0800, RET]);
+        assert!(c.contains("return fma(a1, a2, a3);"), "{c}");
+        let c = c_of(&[0x1f41_8800, RET]);
+        assert!(c.contains("return fma(-a1, a2, a3);"), "{c}");
+        // fcmp d0, d1; fccmp d0, d2, #0, mi; fcsel d0, d0, d1, mi: a1 < a2 && a1 < a3
+        let c = c_of(&[0x1e61_2000, 0x1e62_4400, 0x1e61_4c00, RET]);
+        assert!(!c.contains("__asm") && c.contains("a1 < a2 ?"), "{c}");
+        // fccmp … #8, mi: a1 >= a2 || a1 < a3 (the flags given say "less")
+        let c = c_of(&[0x1e61_2000, 0x1e62_4408, 0x1e61_4c00, RET]);
+        assert!(!c.contains("__asm"), "{c}");
+        eprintln!("{c}");
     }
 
     #[test]
