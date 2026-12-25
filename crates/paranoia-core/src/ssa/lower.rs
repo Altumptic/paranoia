@@ -192,14 +192,14 @@ pub(super) fn apply_tables(blocks: &mut Items, tables: &[Table], args: &[Var], w
         }
         let Some(i) = blocks.values_mut().flat_map(|(items, _)| items).find(|i| i.address == t.capture) else { continue };
         i.kinds.insert(0, assign(SWITCH, width, use_of(t.var)));
-        for i in blocks.values_mut().flat_map(|(items, _)| items).filter(|i| i.address == t.jump) {
-            let uses = args.iter().copied().chain([0, SWITCH]).map(use_of).collect();
-            let jump = Kind::Branch { cond: None, uses, target: None };
-            match i.kinds.iter_mut().rfind(|k| matches!(k, Kind::Branch { .. } | Kind::Other { .. } | Kind::Return { .. })) {
-                Some(k) => *k = jump,
-                None => i.kinds.push(jump),
-            }
-        }
+        // Everything the jump instruction does is the jump: what it computed the address with is no longer read. (On
+        // MIPS the instruction is two items around its delay slot.) The return register is not passed on either: it
+        // often holds the loaded entry.
+        let mut at: Vec<&mut Item> = blocks.values_mut().flat_map(|(items, _)| items).filter(|i| i.address == t.jump).collect();
+        let Some(last) = at.pop() else { continue };
+        at.into_iter().for_each(|i| i.kinds.clear());
+        let uses = args.iter().copied().chain([SWITCH]).map(use_of).collect();
+        last.kinds = vec![Kind::Branch { cond: None, uses, target: None }];
     }
 }
 

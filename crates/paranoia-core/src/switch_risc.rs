@@ -241,8 +241,8 @@ fn ppc(i: &crate::ppc::Insn) -> Step {
         ("add", [Op::Reg(d), Op::Reg(a), Op::Reg(b)]) => Step::Add(*d, *a, *b),
         ("slwi" | "sldi", [Op::Reg(d), Op::Reg(s), Op::Imm(k)]) => Step::Shl(*d, *s, *k as u32),
         ("mr" | "clrldi" | "clrlwi" | "extsw", [Op::Reg(d), Op::Reg(s), ..]) => Step::Copy(*d, *s),
-        // `rldic ra, rs, 2, n`: clear the high bits and shift, in one
-        ("rldic", [Op::Reg(d), Op::Reg(s), Op::Imm(k), ..]) => Step::Shl(*d, *s, *k as u32),
+        // `rldic` / `rldicr ra, rs, 2, n`: a shift that also clears bits (`sldi` is one of them)
+        ("rldic" | "rldicr", [Op::Reg(d), Op::Reg(s), Op::Imm(k), ..]) => Step::Shl(*d, *s, *k as u32),
         ("lwzx" | "lwax", [Op::Reg(d), Op::Reg(a), Op::Reg(b)]) => Step::LoadSum(*d, *a, *b),
         ("cmplwi" | "cmpldi", [.., Op::Reg(a), Op::Imm(n)]) => Step::Compare(*a, *n),
         ("bgt", _) => Step::Branch(Condition::Gt, NONE, NONE),
