@@ -48,6 +48,8 @@ struct Maker<'a> {
     divides: bool,
     /// Both precisions in one function (not on ARM, where `s` and `d` registers overlap).
     mixed: bool,
+    /// Values rounded to half precision on the way (AArch64, which converts them in one instruction).
+    halves: bool,
 }
 
 impl Maker<'_> {
@@ -62,6 +64,9 @@ impl Maker<'_> {
     }
 
     fn expr(&mut self, want: T, depth: usize) -> String {
+        if self.halves && want != T::I && depth > 0 && self.rng.chance(8) {
+            return format!("(({})(_Float16)({}))", want.c(), self.expr(want, depth - 1));
+        }
         if depth == 0 || self.rng.chance(15) {
             return self.leaf(want);
         }
@@ -100,7 +105,7 @@ impl Maker<'_> {
     }
 }
 
-fn functions(rng: &mut Rng, n: usize, mixed: bool, most: usize) -> Vec<Function> {
+fn functions(rng: &mut Rng, n: usize, mixed: bool, most: usize, halves: bool) -> Vec<Function> {
     (0..n)
         .map(|_| {
             let count = (2 + rng.below(2)).min(most);
@@ -118,7 +123,7 @@ fn functions(rng: &mut Rng, n: usize, mixed: bool, most: usize) -> Vec<Function>
                 .collect();
             let ret = if mixed { [T::F, T::D, T::D, T::I][rng.below(4)] } else { [base, base, T::I][rng.below(3)] };
             let divides = ret != T::I && rng.chance(30);
-            let mut m = Maker { rng, params: params.clone(), divides, mixed };
+            let mut m = Maker { rng, params: params.clone(), divides, mixed, halves };
             // every parameter is read: the decompiler drops one nothing reads
             let mut body = m.expr(if ret == T::I { T::D } else { ret }, 3);
             for (k, p) in params.iter().enumerate() {
@@ -171,6 +176,10 @@ static inline uint64_t __to_d(double f) { uint64_t x; memcpy(&x, &f, 8); return 
 static inline uint32_t __lo_d(double f) { return (uint32_t)__to_d(f); }\n\
 static inline uint32_t __hi_d(double f) { return (uint32_t)(__to_d(f) >> 32); }\n\
 static inline double __lo2_d(uint32_t x) { return __from_d(x); }\n\
+#ifdef __FLT16_MANT_DIG__\n\
+static inline float __from_h(uint16_t x) { _Float16 f; memcpy(&f, &x, 2); return f; }\n\
+static inline uint16_t __to_h(float f) { _Float16 h = (_Float16)f; uint16_t x; memcpy(&x, &h, 2); return x; }\n\
+#endif\n\
 static inline double __sethi_d(double f, uint32_t h) { return __from_d((__to_d(f) & 0xffffffffull) | ((uint64_t)h << 32)); }\n";
 
 /// The types of a prototype: the return type and those of the parameters.
@@ -209,7 +218,7 @@ fn compiled_float_pseudocode_matches_gcc() {
     let mut rng = Rng(seed);
     // ARM keeps `s` and `d` registers apart in the IR, MIPS o32 passes only two floating-point arguments in registers
     let mixed = !matches!(target.name, "arm" | "thumb");
-    let fs = functions(&mut rng, n, mixed, if target.name.starts_with("mips") { 2 } else { 3 });
+    let fs = functions(&mut rng, n, mixed, if target.name.starts_with("mips") { 2 } else { 3 }, target.name == "aarch64");
     let cases: Vec<Vec<&str>> = (0..6).map(|_| (0..3).map(|_| VALUES[rng.below(VALUES.len())]).collect()).collect();
     let mut source = String::from(PRELUDE);
     for (i, f) in fs.iter().enumerate() {

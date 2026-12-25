@@ -7,12 +7,26 @@ use super::lower::{choose, un, use_of, Compared, FLAG_A, FLAG_B};
 use super::{Expr, Kind, Var};
 use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand, SIMDSizeCode, SizeCode};
 
-/// A scalar single or double register.
+/// A scalar register. A half is held as the `float` of the same value (see `is_half`).
 pub(super) fn freg(op: &Operand) -> Option<(Var, Fp)> {
     match *op {
-        Operand::SIMDRegister(SIMDSizeCode::S, n) => Some((FPBASE + n as u8, Fp::S)),
+        Operand::SIMDRegister(SIMDSizeCode::S | SIMDSizeCode::H, n) => Some((FPBASE + n as u8, Fp::S)),
         Operand::SIMDRegister(SIMDSizeCode::D, n) => Some((FPBASE + n as u8, Fp::D)),
         _ => None,
+    }
+}
+
+fn is_half(op: &Operand) -> bool {
+    matches!(op, Operand::SIMDRegister(SIMDSizeCode::H, _))
+}
+
+/// `value`, rounded to half precision when `dest` is a half register. The sum, product, quotient or root of
+/// two halves computed as `float` and then rounded is the half-precision result.
+fn rounded(dest: &Operand, value: Expr) -> Expr {
+    if is_half(dest) {
+        un(float::op("half", Fp::S), value)
+    } else {
+        value
     }
 }
 
@@ -116,6 +130,7 @@ pub(super) fn lift(i: &Instruction, rest: &[(u64, Instruction)], ip: u64, state:
                 _ => "min",
             };
             let value = bin(float::op(name, fp), source(&ops[1], fp)?, source(&ops[2], fp)?);
+            let value = rounded(&ops[0], value);
             plain(assign(d, if i.opcode == O::FNMUL { un(float::op("neg", fp), value) } else { value }))
         }
         O::FNEG | O::FABS | O::FSQRT => {
@@ -125,22 +140,34 @@ pub(super) fn lift(i: &Instruction, rest: &[(u64, Instruction)], ip: u64, state:
                 O::FABS => "abs",
                 _ => "sqrt",
             };
-            plain(assign(d, un(float::op(name, fp), source(&ops[1], fp)?)))
+            let value = un(float::op(name, fp), source(&ops[1], fp)?);
+            plain(assign(d, if i.opcode == O::FSQRT { rounded(&ops[0], value) } else { value }))
         }
         O::FCVT => {
             let ((d, to), (s, from)) = (freg(&ops[0])?, freg(&ops[1])?);
-            (to != from).then_some(())?;
-            plain(assign(d, un(float::op("cvt", to), use_of(s))))
+            let value = match (is_half(&ops[0]), is_half(&ops[1])) {
+                (true, false) => un(float::op("half", Fp::S), use_of(s)),
+                (false, true) if to == Fp::S => use_of(s),
+                _ => {
+                    (to != from).then_some(())?;
+                    un(float::op("cvt", to), use_of(s))
+                }
+            };
+            plain(assign(d, value))
         }
         O::FMOV => match (freg(&ops[0]), &ops[1]) {
             // into a floating-point register: another one, a constant, or the bits of a core register
-            (Some((d, fp)), Operand::Register(..)) => plain(assign(d, un(float::op("from", fp), reg(&ops[1])?))),
+            (Some((d, fp)), Operand::Register(..)) => {
+                let name = if is_half(&ops[0]) { "fromh" } else { "from" };
+                plain(assign(d, un(float::op(name, fp), reg(&ops[1])?)))
+            }
             (Some((d, fp)), op) => plain(assign(d, source(op, fp)?)),
             (None, _) => {
                 let &Operand::Register(size, n) = &ops[0] else { return None };
                 let (s, fp) = freg(&ops[1])?;
                 (n != 31).then_some(())?;
-                plain(int_assign(super::a64::var(n), width(size), un(float::op("to", fp), use_of(s))))
+                let name = if is_half(&ops[1]) { "toh" } else { "to" };
+                plain(int_assign(super::a64::var(n), width(size), un(float::op(name, fp), use_of(s))))
             }
         },
         // `movi d0, #0`: the zero gcc writes into a scalar
@@ -171,7 +198,7 @@ pub(super) fn lift(i: &Instruction, rest: &[(u64, Instruction)], ip: u64, state:
                 (SizeCode::X, true) => ("l2f", value),
                 (SizeCode::X, false) => ("ul2f", value),
             };
-            plain(assign(d, un(float::op(name, fp), value)))
+            plain(assign(d, rounded(&ops[0], un(float::op(name, fp), value))))
         }
         O::FCVTZS | O::FCVTZU => {
             // into a floating-point register: it then holds the bits of the integer
@@ -225,6 +252,7 @@ pub(super) fn lift(i: &Instruction, rest: &[(u64, Instruction)], ip: u64, state:
         }
         // `fmadd d, n, m, a` is `a + n * m`; `msub` negates the product, `fnm…` the addend too
         O::FMADD | O::FMSUB | O::FNMADD | O::FNMSUB => {
+            (!is_half(&ops[0])).then_some(())?;
             let (d, fp) = freg(&ops[0])?;
             let (n, m, a) = (source(&ops[1], fp)?, source(&ops[2], fp)?, source(&ops[3], fp)?);
             let neg = |e: Expr| un(float::op("neg", fp), e);
@@ -239,11 +267,13 @@ pub(super) fn lift(i: &Instruction, rest: &[(u64, Instruction)], ip: u64, state:
         }
         O::LDR | O::LDUR => {
             let (d, fp) = freg(&ops[0])?;
-            Some(with_writeback(mem(&ops[1], ip)?, |addr| vec![(assign(d, un(float::op("ld", fp), addr)), false)]))
+            let name = if is_half(&ops[0]) { "ldh" } else { "ld" };
+            Some(with_writeback(mem(&ops[1], ip)?, |addr| vec![(assign(d, un(float::op(name, fp), addr)), false)]))
         }
         O::STR | O::STUR => {
             let (s, fp) = freg(&ops[0])?;
-            Some(with_writeback(mem(&ops[1], ip)?, |addr| vec![(Kind::Store { size: fp.bytes(), addr, val: use_of(s) }, false)]))
+            let (size, val) = if is_half(&ops[0]) { (2, un(float::op("toh", fp), use_of(s))) } else { (fp.bytes(), use_of(s)) };
+            Some(with_writeback(mem(&ops[1], ip)?, |addr| vec![(Kind::Store { size, addr, val }, false)]))
         }
         O::LDP | O::STP => {
             let ((a, fp), (b, _)) = (freg(&ops[0])?, freg(&ops[1])?);
@@ -323,6 +353,16 @@ mod tests {
         let c = c_of(&[0x1e61_2000, 0x1e62_4408, 0x1e61_4c00, RET]);
         assert!(!c.contains("__asm"), "{c}");
         eprintln!("{c}");
+    }
+
+    #[test]
+    fn half_precision() {
+        // fcvt h0, d0; fcvt d0, h0: a double rounded to half
+        let c = c_of(&[0x1e63_c000, 0x1ee2_c000, RET]);
+        assert!(c.contains("(_Float16)a1") && !c.contains("__asm"), "{c}");
+        // ldr h0, [x0]; fadd h0, h0, h0; str h0, [x0]
+        let c = c_of(&[0x7d40_0000, 0x1ee0_2800, 0x7d00_0000, RET]);
+        assert!(c.contains("*(_Float16 *)") && c.contains("__to_h(") && !c.contains("__asm"), "{c}");
     }
 
     #[test]

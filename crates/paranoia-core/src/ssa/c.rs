@@ -1260,6 +1260,23 @@ impl Gen<'_> {
                     out.push(tok(")", TokenKind::Punct));
                 }
             }
+            // Half precision: a `float` holds the value, the memory and the bits are `_Float16`'s
+            ("ldh", [a]) => {
+                out.push(tok("*(_Float16 *)", TokenKind::Keyword));
+                out.push(tok("(", TokenKind::Punct));
+                self.expr(a, true, out);
+                out.push(tok(")", TokenKind::Punct));
+            }
+            ("half", [a]) => {
+                out.push(tok("(float)", TokenKind::Keyword));
+                out.push(tok("(_Float16)", TokenKind::Keyword));
+                self.float_operand(a, out);
+            }
+            ("toh" | "fromh", [a]) => {
+                out.push(tok(if name == "toh" { "__to_h(" } else { "__from_h(" }, TokenKind::Keyword));
+                self.expr(a, true, out);
+                out.push(tok(")", TokenKind::Punct));
+            }
             // The bits of a value, and a value made from bits: a copy of the memory, as C writes it
             ("to", [a]) if self.bits_of(&Expr::Un(op_static(op), Box::new((*a).clone()))).is_some() => {
                 let z = self.bits_of(&Expr::Un(op_static(op), Box::new((*a).clone()))).expect("checked");

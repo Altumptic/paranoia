@@ -77,7 +77,7 @@ pub(crate) fn op(name: &str, fp: Fp) -> &'static str {
     }
     table!(
         "add", "sub", "mul", "div", "min", "max", "neg", "abs", "sqrt", "ld", "i2f", "u2f", "f2i", "f2u", "from", "to", "lo", "hi", "cvt",
-        "lo2", "sethi", "l2f", "ul2f", "f2l", "f2ul", "fma", "pair"
+        "lo2", "sethi", "l2f", "ul2f", "f2l", "f2ul", "fma", "pair", "ldh", "half", "toh", "fromh"
     )
 }
 
@@ -128,6 +128,9 @@ pub(crate) fn result_of(op: &str) -> Option<Fp> {
             | "lo2"
             | "sethi"
             | "fma"
+            | "ldh"
+            | "half"
+            | "fromh"
     )
     .then_some(fp)
 }
@@ -137,7 +140,7 @@ pub(crate) fn operand_of(op: &str) -> Option<Fp> {
     let (name, fp) = split(op)?;
     match name {
         "add" | "sub" | "mul" | "div" | "min" | "max" | "neg" | "abs" | "sqrt" | "f2i" | "f2u" | "f2l" | "f2ul" | "to" | "lo" | "hi"
-        | "sethi" | "fma" | "pair" => Some(fp),
+        | "sethi" | "fma" | "pair" | "toh" => Some(fp),
         // `cvt.s`: a double converted to a float; `cvt.d`: a float converted to a double
         "cvt" => Some(if fp == Fp::S { Fp::D } else { Fp::S }),
         _ => None,
