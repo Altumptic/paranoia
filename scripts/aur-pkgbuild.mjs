@@ -6,7 +6,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fillTemplate, parseReleaseTag, parseSums, releaseUrl, requireHash, validateDate } from "./packaging-common.mjs";
+import { assetPrefixes, fillTemplate, parseReleaseTag, parseSums, releaseUrl, requireHash, validateDate } from "./packaging-common.mjs";
 
 const here = join(dirname(fileURLToPath(import.meta.url)), "..", "packaging", "aur");
 
@@ -29,10 +29,13 @@ export function loadTemplates(dir = here) {
 export function generate({ tag, sums, date, templates = loadTemplates() }) {
   const version = parseReleaseTag(tag);
   validateDate(date);
-  const deb = (arch) => `Paranoia-${version}-linux-${arch}.deb`;
-  const cli = (arch) => `paranoia-cli-${tag}-linux-${arch}.tar.gz`;
+  const names = assetPrefixes(sums);
+  const deb = (arch) => `${names.app}-${version}-linux-${arch}.deb`;
+  const cli = (arch) => `${names.cli}-${tag}-linux-${arch}.tar.gz`;
   const vars = {
     VERSION: version,
+    APP: names.app,
+    CLI: names.cli,
     TAG: tag,
     DATE: date,
     DEB_X64_URL: releaseUrl(tag, deb("amd64")),

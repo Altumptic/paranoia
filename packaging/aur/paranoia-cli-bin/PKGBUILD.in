@@ -19,9 +19,9 @@ sha256sums_aarch64=('@CLI_ARM64_SHA256@')
 package() {
   local dir
   if [ "${CARCH}" = "aarch64" ]; then
-    dir="paranoia-cli-@TAG@-linux-arm64"
+    dir="@CLI@-@TAG@-linux-arm64"
   else
-    dir="paranoia-cli-@TAG@-linux-x64"
+    dir="@CLI@-@TAG@-linux-x64"
   fi
   install -Dm755 "${srcdir}/${dir}/paranoia" "${pkgdir}/usr/bin/paranoia"
   install -Dm644 "${srcdir}/${dir}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"

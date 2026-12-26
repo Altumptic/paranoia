@@ -26,12 +26,12 @@ Complete these checks on real hardware for each final `vX.Y.Z` release and recor
 
 ### Windows x64 (physical or clean VM)
 - [ ] Verify `SHA256SUMS` + Sigstore signature (`docs/VERIFY.md`)
-- [ ] Install via `Paranoia-Setup-<version>.exe` (and test `winget` once published)
+- [ ] Install via `Terrako-Setup-<version>.exe` (and test `winget` once published)
 - [ ] Confirm SmartScreen behaviour (expected warning until Authenticode is active)
 - [ ] Open a PE binary, verify Triage, Disassembly, Graph, Pseudocode, Hex, Preferences and local debugger (x64 & WOW64)
 
 ### Linux (Debian/Ubuntu, Arch, Wayland & X11)
-- [ ] Install `.deb` (`sudo apt install ./Paranoia-*.deb`) and run `.AppImage` on both X11 and Wayland
+- [ ] Install `.deb` (`sudo apt install ./Terrako-*.deb`) and run `.AppImage` on both X11 and Wayland
 - [ ] Test Flatpak sandbox file picker portal and optional network override (`packaging/flatpak/README.md`)
 - [ ] Validate AUR `paranoia-bin` and `paranoia-cli-bin` with `makepkg -si` and `namcap` (confirm both coexist cleanly)
 - [ ] Test local `ptrace` debugger on x86-64 / ARM64

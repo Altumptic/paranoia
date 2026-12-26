@@ -5,7 +5,7 @@ cask "paranoia" do
   sha256 arm:   "@DMG_ARM64_SHA256@",
          intel: "@DMG_X64_SHA256@"
 
-  url "https://github.com/Altumptic/Terrako/releases/download/v#{version}/Paranoia-#{version}-mac-#{arch}.dmg"
+  url "https://github.com/Altumptic/Terrako/releases/download/v#{version}/@APP@-#{version}-mac-#{arch}.dmg"
   name "Terrako"
   desc "Local-first reverse-engineering platform for PE, ELF, Mach-O and firmware"
   homepage "https://github.com/Altumptic/Terrako"

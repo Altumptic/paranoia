@@ -1,5 +1,7 @@
 # Verifying a download
 
+Files of release 0.11.0 and earlier are named `Paranoia-*` and `paranoia-cli-*`; later releases use `Terrako-*` and `terrako-cli-*`.
+
 Every release since v0.5.1 has these files next to the downloads:
 
 | File | What it proves |
@@ -7,9 +9,9 @@ Every release since v0.5.1 has these files next to the downloads:
 | `SHA256SUMS` | the SHA-256 of every package, executable and archive in the release |
 | `SHA256SUMS.sigstore.json` | a [Sigstore](https://www.sigstore.dev/) signature over `SHA256SUMS`, made by this repository's release workflow (keyless, so there is no long-lived private key) |
 | GitHub attestations | build provenance (which workflow run, commit and tag built the file) and the SBOM, both signed through GitHub |
-| `paranoia-vX.Y.Z-rust.cdx.json`, `paranoia-vX.Y.Z-npm.cdx.json` | the SBOMs (CycloneDX): every Rust crate in `Cargo.lock` and every npm package in `package-lock.json`, including development dependencies, because Electron and the UI libraries end up inside the app |
+| `terrako-vX.Y.Z-rust.cdx.json`, `terrako-vX.Y.Z-npm.cdx.json` | the SBOMs (CycloneDX): every Rust crate in `Cargo.lock` and every npm package in `package-lock.json`, including development dependencies, because Electron and the UI libraries end up inside the app |
 
-From v0.8.0, releases also contain the command-line tool (which is also the [MCP server](MCP.md)): `paranoia-cli-vX.Y.Z-windows-x64.exe`, and `paranoia-cli-vX.Y.Z-<os>-<arch>.tar.gz` for Linux (x64, ARM64) and macOS (ARM64, x64). They're in `SHA256SUMS` and attested like the other files; check a `.tar.gz` before unpacking it.
+From v0.8.0, releases also contain the command-line tool (which is also the [MCP server](MCP.md)): `terrako-cli-vX.Y.Z-windows-x64.exe`, and `terrako-cli-vX.Y.Z-<os>-<arch>.tar.gz` for Linux (x64, ARM64) and macOS (ARM64, x64). They're in `SHA256SUMS` and attested like the other files; check a `.tar.gz` before unpacking it.
 
 Releases up to v0.5.0 predate this and have none of these files. v0.5.1 has a single SBOM, `paranoia-v0.5.1.cdx.json`, which lists the Rust crates but not the npm packages (the scanner skipped development dependencies). From v0.6.0 there are two complete SBOMs.
 
@@ -23,15 +25,15 @@ Terrako was called Paranoia until 21 December 2026, and a signature names the re
 
 | File | Platform |
 | --- | --- |
-| `Paranoia-Setup-<version>.exe` | Windows installer (x64) |
-| `Paranoia-<version>-portable.exe` | Windows portable executable (x64) |
-| `Paranoia-<version>-linux-x86_64.AppImage`, `Paranoia-<version>-linux-amd64.deb` | Linux x64 (AppImage, Debian package) |
-| `Paranoia-<version>-linux-arm64.AppImage`, `Paranoia-<version>-linux-arm64.deb` | Linux ARM64 (AppImage, Debian package) |
-| `Paranoia-<version>-mac-arm64.dmg`, `Paranoia-<version>-mac-arm64.zip` | macOS, Apple Silicon |
-| `Paranoia-<version>-mac-x64.dmg`, `Paranoia-<version>-mac-x64.zip` | macOS, Intel |
-| `paranoia-cli-v<version>-windows-x64.exe` | command-line tool, Windows x64 |
-| `paranoia-cli-v<version>-<os>-<arch>.tar.gz` | command-line tool, Linux (x64, ARM64) and macOS (ARM64, x64) |
-| `paranoia-v<version>-rust.cdx.json`, `paranoia-v<version>-npm.cdx.json` | the two SBOMs |
+| `Terrako-Setup-<version>.exe` | Windows installer (x64) |
+| `Terrako-<version>-portable.exe` | Windows portable executable (x64) |
+| `Terrako-<version>-linux-x86_64.AppImage`, `Terrako-<version>-linux-amd64.deb` | Linux x64 (AppImage, Debian package) |
+| `Terrako-<version>-linux-arm64.AppImage`, `Terrako-<version>-linux-arm64.deb` | Linux ARM64 (AppImage, Debian package) |
+| `Terrako-<version>-mac-arm64.dmg`, `Terrako-<version>-mac-arm64.zip` | macOS, Apple Silicon |
+| `Terrako-<version>-mac-x64.dmg`, `Terrako-<version>-mac-x64.zip` | macOS, Intel |
+| `terrako-cli-v<version>-windows-x64.exe` | command-line tool, Windows x64 |
+| `terrako-cli-v<version>-<os>-<arch>.tar.gz` | command-line tool, Linux (x64, ARM64) and macOS (ARM64, x64) |
+| `terrako-v<version>-rust.cdx.json`, `terrako-v<version>-npm.cdx.json` | the two SBOMs |
 | `SHA256SUMS`, `SHA256SUMS.sigstore.json` | hashes and their signature |
 
 The desktop artifacts use the bare version (`0.9.0`) and the CLI and SBOM files keep the `v` from the tag (`v0.9.0`); this follows the naming that releases already use.
@@ -45,7 +47,7 @@ Download the file and `SHA256SUMS` into the same folder.
 PowerShell:
 
 ```powershell
-Get-FileHash .\Paranoia-<version>-portable.exe -Algorithm SHA256
+Get-FileHash .\Terrako-<version>-portable.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS
 ```
 
@@ -58,7 +60,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 macOS ships `shasum` instead of `sha256sum`; check one downloaded file with:
 
 ```bash
-grep 'Paranoia-<version>-mac-arm64.dmg' SHA256SUMS | shasum -a 256 -c -
+grep 'Terrako-<version>-mac-arm64.dmg' SHA256SUMS | shasum -a 256 -c -
 ```
 
 The hashes must match. `--check` also fails if a listed file is modified, and `--ignore-missing` (GNU) skips files you didn't download.
@@ -81,14 +83,14 @@ cosign verify-blob SHA256SUMS \
 With the [GitHub CLI](https://cli.github.com/):
 
 ```bash
-gh attestation verify Paranoia-<version>-portable.exe --repo Altumptic/Terrako
-gh attestation verify Paranoia-<version>-linux-x86_64.AppImage --repo Altumptic/Terrako
+gh attestation verify Terrako-<version>-portable.exe --repo Altumptic/Terrako
+gh attestation verify Terrako-<version>-linux-x86_64.AppImage --repo Altumptic/Terrako
 ```
 
 This shows the workflow, commit and tag that produced the file. The release job also attests every package to both SBOMs:
 
 ```bash
-gh attestation verify Paranoia-<version>-linux-x86_64.AppImage --repo Altumptic/Terrako \
+gh attestation verify Terrako-<version>-linux-x86_64.AppImage --repo Altumptic/Terrako \
   --predicate-type https://cyclonedx.org/bom
 ```
 
@@ -97,7 +99,7 @@ gh attestation verify Paranoia-<version>-linux-x86_64.AppImage --repo Altumptic/
 The SBOMs are plain JSON. Any CycloneDX tool can read them, for example:
 
 ```bash
-grype sbom:paranoia-v<version>-npm.cdx.json   # known vulnerabilities in the listed components
+grype sbom:terrako-v<version>-npm.cdx.json   # known vulnerabilities in the listed components
 ```
 
 ## On macOS: expected Gatekeeper behaviour

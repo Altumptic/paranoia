@@ -436,14 +436,14 @@ jobs:
         shell: bash
         run: |
           # A branch name can hold a slash (workflow_dispatch from feature/x); a tag never does.
-          name="paranoia-cli-${GITHUB_REF_NAME//\//-}-${{ matrix.name }}"
+          name="terrako-cli-${GITHUB_REF_NAME//\//-}-${{ matrix.name }}"
           mkdir "$name"
           cp "target/${{ matrix.target }}/release/paranoia" LICENSE "$name/"
           tar -czf "$name.tar.gz" "$name"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-${{ matrix.name }}
-          path: paranoia-cli-*.tar.gz
+          path: terrako-cli-*.tar.gz
           if-no-files-found: error
           retention-days: 7
 
@@ -498,11 +498,11 @@ jobs:
           node scripts/smoke-cli.mjs --bin ./target/release/paranoia.exe --sample ./target/release/paranoia.exe --version "$version"
       - name: Package
         shell: bash
-        run: cp target/release/paranoia.exe "paranoia-cli-${GITHUB_REF_NAME//\//-}-windows-x64.exe"
+        run: cp target/release/paranoia.exe "terrako-cli-${GITHUB_REF_NAME//\//-}-windows-x64.exe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-windows-x64
-          path: paranoia-cli-*-windows-x64.exe
+          path: terrako-cli-*-windows-x64.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -651,11 +651,11 @@ jobs:
           case "${{ matrix.platform }}" in
             win)
               engine="out/${{ matrix.app_dir }}/resources/engine/paranoia-engine.exe"
-              test -f "out/Paranoia-Setup-$version.exe"
-              test -f "out/Paranoia-$version-portable.exe"
+              test -f "out/Terrako-Setup-$version.exe"
+              test -f "out/Terrako-$version-portable.exe"
               if [ -n "${CSC_LINK:-}" ]; then
                 pwsh -NoProfile -Command '
-                  foreach ($f in @("out/Paranoia-Setup-'"$version"'.exe", "out/Paranoia-'"$version"'-portable.exe", "'"$engine"'")) {
+                  foreach ($f in @("out/Terrako-Setup-'"$version"'.exe", "out/Paranoia-'"$version"'-portable.exe", "'"$engine"'")) {
                     $sig = Get-AuthenticodeSignature $f
                     if ($sig.Status -ne "Valid") { throw "$f Authenticode status: $($sig.Status)" }
                     Write-Host "Authenticode OK: $f"
@@ -665,8 +665,8 @@ jobs:
             linux)
               engine="out/${{ matrix.app_dir }}/resources/engine/paranoia-engine"
               test -x "$engine"
-              appimage="out/Paranoia-$version-linux-${{ matrix.appimage_arch }}.AppImage"
-              deb="out/Paranoia-$version-linux-${{ matrix.deb_arch }}.deb"
+              appimage="out/Terrako-$version-linux-${{ matrix.appimage_arch }}.AppImage"
+              deb="out/Terrako-$version-linux-${{ matrix.deb_arch }}.deb"
               test -f "$appimage"
               test -f "$deb"
               # The deb must carry the engine and its control fields must be usable.
@@ -693,10 +693,10 @@ jobs:
               # signature (ad-hoc when no Developer ID is configured) and its nested code must
               # verify. This fails the job before a broken .dmg/.zip is published.
               codesign --verify --deep --strict "out/${{ matrix.app_dir }}/Paranoia.app"
-              dmg="out/Paranoia-$version-mac-${{ matrix.arch }}.dmg"
+              dmg="out/Terrako-$version-mac-${{ matrix.arch }}.dmg"
               test -f "$dmg"
-              test -f "out/Paranoia-$version-mac-${{ matrix.arch }}.zip"
-              unzip -l "out/Paranoia-$version-mac-${{ matrix.arch }}.zip" > /tmp/zip-list.txt
+              test -f "out/Terrako-$version-mac-${{ matrix.arch }}.zip"
+              unzip -l "out/Terrako-$version-mac-${{ matrix.arch }}.zip" > /tmp/zip-list.txt
               grep -q "Paranoia.app/Contents/Resources/engine/paranoia-engine" /tmp/zip-list.txt
               # Mount the DMG and verify the nested .app signature inside the actual image.
               mnt="$RUNNER_TEMP/paranoia-dmg"
@@ -824,7 +824,7 @@ jobs:
         with:
           file: Cargo.lock
           format: cyclonedx-json
-          output-file: release/paranoia-${{ github.ref_name }}-rust.cdx.json
+          output-file: release/terrako-${{ github.ref_name }}-rust.cdx.json
           upload-artifact: false
           upload-release-assets: false
       # Only the installed dependency tree is needed for `npm sbom`, not Electron's binaries.
@@ -834,7 +834,7 @@ jobs:
       - name: SBOM — npm packages (CycloneDX)
         shell: bash
         working-directory: apps/desktop
-        run: npm sbom --sbom-format cyclonedx --sbom-type application > "../../release/paranoia-${{ github.ref_name }}-npm.cdx.json"
+        run: npm sbom --sbom-format cyclonedx --sbom-type application > "../../release/terrako-${{ github.ref_name }}-npm.cdx.json"
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.3
@@ -863,7 +863,7 @@ jobs:
             release/*.deb
             release/*.dmg
             release/*.zip
-          sbom-path: release/paranoia-${{ github.ref_name }}-rust.cdx.json
+          sbom-path: release/terrako-${{ github.ref_name }}-rust.cdx.json
       - name: SBOM attestation (npm)
         uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
         with:
@@ -874,7 +874,7 @@ jobs:
             release/*.deb
             release/*.dmg
             release/*.zip
-          sbom-path: release/paranoia-${{ github.ref_name }}-npm.cdx.json
+          sbom-path: release/terrako-${{ github.ref_name }}-npm.cdx.json
       # A tag with a suffix (v0.10.0-rc.1) is a release candidate: marked pre-release and never
       # "latest", so the in-app update check and the Releases page keep pointing at the last release.
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
@@ -892,7 +892,7 @@ jobs:
             release/*.zip
             release/SHA256SUMS
             release/SHA256SUMS.sigstore.json
-            release/paranoia-*.cdx.json
+            release/terrako-*.cdx.json
       - name: Generate package-manager manifests (final releases only)
         if: ${{ !contains(github.ref_name, '-') }}
         env:

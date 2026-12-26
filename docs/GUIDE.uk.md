@@ -6,12 +6,12 @@ Terrako розбирає програми PE, ELF і Mach-O та образи п
 
 ## 1. Встановлення
 
-1. Завантажте файл для своєї системи зі сторінки [Releases](https://github.com/Altumptic/Terrako/releases/latest): Windows `Paranoia-Setup-<версія>.exe` або портативний `.exe`; Linux `.AppImage` чи `.deb` (x64 і ARM64); macOS `.dmg` (Apple Silicon і Intel).
+1. Завантажте файл для своєї системи зі сторінки [Releases](https://github.com/Altumptic/Terrako/releases/latest): Windows `Terrako-Setup-<версія>.exe` або портативний `.exe`; Linux `.AppImage` чи `.deb` (x64 і ARM64); macOS `.dmg` (Apple Silicon і Intel).
 2. Перевірте файл, перш ніж запускати. Контрольні суми в `SHA256SUMS` підписані через Sigstore, а кожен файл має атестацію збірки GitHub:
 
    ```bash
-   sha256sum Paranoia-<версія>-linux-x86_64.AppImage   # має збігтися з рядком у SHA256SUMS
-   gh attestation verify Paranoia-<версія>-linux-x86_64.AppImage --repo Altumptic/Terrako
+   sha256sum Terrako-<версія>-linux-x86_64.AppImage   # має збігтися з рядком у SHA256SUMS
+   gh attestation verify Terrako-<версія>-linux-x86_64.AppImage --repo Altumptic/Terrako
    ```
 
    Випуски, зібрані до 21 грудня 2026 року, перевіряють з `--repo Altumptic/paranoia` ([VERIFY.md](VERIFY.md)).

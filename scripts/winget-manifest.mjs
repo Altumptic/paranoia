@@ -7,7 +7,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fillTemplate, parseReleaseTag, parseSums, releaseUrl, requireHash, validateDate } from "./packaging-common.mjs";
+import { assetPrefixes, fillTemplate, parseReleaseTag, parseSums, releaseUrl, requireHash, validateDate } from "./packaging-common.mjs";
 
 const here = join(dirname(fileURLToPath(import.meta.url)), "..", "packaging", "winget");
 
@@ -34,8 +34,9 @@ export function loadTemplates(dir = here) {
 export function generate({ tag, sums, date, templates = loadTemplates() }) {
   const version = parseReleaseTag(tag);
   validateDate(date);
-  const setupFile = `Paranoia-Setup-${version}.exe`;
-  const cliFile = `paranoia-cli-${tag}-windows-x64.exe`;
+  const names = assetPrefixes(sums);
+  const setupFile = `${names.app}-Setup-${version}.exe`;
+  const cliFile = `${names.cli}-${tag}-windows-x64.exe`;
   const vars = {
     VERSION: version,
     TAG: tag,

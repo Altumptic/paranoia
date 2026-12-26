@@ -181,12 +181,12 @@ footer{padding:2rem 0 3rem}
       <caption>Files per system</caption>
       <thead><tr><th scope="col">System</th><th scope="col">File</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Windows x64</th><td><code>Paranoia-Setup-&lt;version&gt;.exe</code> (installer), <code>Paranoia-&lt;version&gt;-portable.exe</code></td></tr>
-        <tr><th scope="row">Linux x64</th><td><code>Paranoia-&lt;version&gt;-linux-x86_64.AppImage</code>, <code>Paranoia-&lt;version&gt;-linux-amd64.deb</code></td></tr>
-        <tr><th scope="row">Linux ARM64</th><td><code>Paranoia-&lt;version&gt;-linux-arm64.AppImage</code>, <code>Paranoia-&lt;version&gt;-linux-arm64.deb</code></td></tr>
-        <tr><th scope="row">macOS Apple silicon</th><td><code>Paranoia-&lt;version&gt;-mac-arm64.dmg</code> (and <code>.zip</code>)</td></tr>
-        <tr><th scope="row">macOS Intel</th><td><code>Paranoia-&lt;version&gt;-mac-x64.dmg</code> (and <code>.zip</code>)</td></tr>
-        <tr><th scope="row">Command line</th><td><code>paranoia-cli-&lt;tag&gt;-&lt;os&gt;-&lt;arch&gt;.tar.gz</code> for Linux and macOS, <code>paranoia-cli-&lt;tag&gt;-windows-x64.exe</code> for Windows (<code>&lt;tag&gt;</code> starts with <code>v</code>)</td></tr>
+        <tr><th scope="row">Windows x64</th><td><code>Terrako-Setup-&lt;version&gt;.exe</code> (installer), <code>Terrako-&lt;version&gt;-portable.exe</code></td></tr>
+        <tr><th scope="row">Linux x64</th><td><code>Terrako-&lt;version&gt;-linux-x86_64.AppImage</code>, <code>Terrako-&lt;version&gt;-linux-amd64.deb</code></td></tr>
+        <tr><th scope="row">Linux ARM64</th><td><code>Terrako-&lt;version&gt;-linux-arm64.AppImage</code>, <code>Terrako-&lt;version&gt;-linux-arm64.deb</code></td></tr>
+        <tr><th scope="row">macOS Apple silicon</th><td><code>Terrako-&lt;version&gt;-mac-arm64.dmg</code> (and <code>.zip</code>)</td></tr>
+        <tr><th scope="row">macOS Intel</th><td><code>Terrako-&lt;version&gt;-mac-x64.dmg</code> (and <code>.zip</code>)</td></tr>
+        <tr><th scope="row">Command line</th><td><code>terrako-cli-&lt;tag&gt;-&lt;os&gt;-&lt;arch&gt;.tar.gz</code> for Linux and macOS, <code>terrako-cli-&lt;tag&gt;-windows-x64.exe</code> for Windows (<code>&lt;tag&gt;</code> starts with <code>v</code>)</td></tr>
       </tbody>
     </table>
     </div>
@@ -196,8 +196,8 @@ footer{padding:2rem 0 3rem}
 cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
   --certificate-identity-regexp '^https://github\.com/Altumptic/Terrako/\.github/workflows/ci\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify Paranoia-&lt;version&gt;-portable.exe --repo Altumptic/Terrako</code></pre>
-    <p class="note">For v0.10.0 and earlier, built before the rename, write <code>Altumptic/paranoia</code> in both commands. On Windows use <code>Get-FileHash .\Paranoia-&lt;version&gt;-portable.exe -Algorithm SHA256</code> and compare with <code>SHA256SUMS</code>; on macOS use <code>shasum -a 256 -c</code>. Full steps: <a href="https://github.com/Altumptic/Terrako/blob/main/docs/VERIFY.md">docs/VERIFY.md</a>.</p>
+gh attestation verify Terrako-&lt;version&gt;-portable.exe --repo Altumptic/Terrako</code></pre>
+    <p class="note">For v0.10.0 and earlier, built before the rename, write <code>Altumptic/paranoia</code> in both commands. On Windows use <code>Get-FileHash .\Terrako-&lt;version&gt;-portable.exe -Algorithm SHA256</code> and compare with <code>SHA256SUMS</code>; on macOS use <code>shasum -a 256 -c</code>. Full steps: <a href="https://github.com/Altumptic/Terrako/blob/main/docs/VERIFY.md">docs/VERIFY.md</a>.</p>
   </div>
 </section>
 

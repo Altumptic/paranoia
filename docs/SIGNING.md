@@ -16,7 +16,7 @@ Windows shows a SmartScreen warning for unsigned programs. To ship signed builds
 
 A self-signed certificate does **not** remove the SmartScreen warning.
 
-When `WINDOWS_CERTIFICATE` and `WINDOWS_CERTIFICATE_PASSWORD` are configured, CI signs **both** the desktop app (`Paranoia-Setup-*.exe`, `Paranoia-*-portable.exe`, bundled `paranoia-engine.exe`) and the standalone Windows CLI binary (`paranoia-cli-*-windows-x64.exe`), then verifies every signature with `Get-AuthenticodeSignature`.
+When `WINDOWS_CERTIFICATE` and `WINDOWS_CERTIFICATE_PASSWORD` are configured, CI signs **both** the desktop app (`Terrako-Setup-*.exe`, `Terrako-*-portable.exe`, bundled `paranoia-engine.exe`) and the standalone Windows CLI binary (`paranoia-cli-*-windows-x64.exe`), then verifies every signature with `Get-AuthenticodeSignature`.
 
 ### SignPath Foundation (free OSS option — not yet enrolled)
 
