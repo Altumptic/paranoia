@@ -10,9 +10,9 @@ depends=('alsa-lib' 'at-spi2-core' 'gtk3' 'libnotify' 'libsecret' 'libxss' 'libx
 optdepends=('paranoia-cli-bin: command-line tool and MCP server')
 options=('!strip')
 
-source_x86_64=("Paranoia-${pkgver}-linux-amd64.deb::@DEB_X64_URL@")
+source_x86_64=("@APP@-${pkgver}-linux-amd64.deb::@DEB_X64_URL@")
 sha256sums_x86_64=('@DEB_X64_SHA256@')
-source_aarch64=("Paranoia-${pkgver}-linux-arm64.deb::@DEB_ARM64_URL@")
+source_aarch64=("@APP@-${pkgver}-linux-arm64.deb::@DEB_ARM64_URL@")
 sha256sums_aarch64=('@DEB_ARM64_SHA256@')
 
 package() {

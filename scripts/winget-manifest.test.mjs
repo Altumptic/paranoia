@@ -32,3 +32,10 @@ test("winget refuses release candidates, missing files and bad dates", () => {
   assert.throws(() => generate({ tag: "v0.10.0", sums, date: "2026/12/01" }), /YYYY-MM-DD/);
   assert.throws(() => generate({ tag: "v0.10.0", sums: parseSums(`${a}  Paranoia-Setup-0.10.0.exe\n`), date: "2026-12-01" }), /paranoia-cli-v0\.10\.0-windows-x64\.exe/);
 });
+
+test("a release with the new file names is packaged under them", () => {
+  const renamed = parseSums(`${a}  Terrako-Setup-0.12.0.exe\n${b}  terrako-cli-v0.12.0-windows-x64.exe\n`);
+  const r = generate({ tag: "v0.12.0", sums: renamed, date: "2026-12-27" });
+  assert.match(r.desktop.installer, /\/v0\.12\.0\/Terrako-Setup-0\.12\.0\.exe/);
+  assert.match(r.cli.installer, /\/v0\.12\.0\/terrako-cli-v0\.12\.0-windows-x64\.exe/);
+});

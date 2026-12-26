@@ -2,8 +2,8 @@
 
 Generates WinGet 1.6.0 multi-file manifests for both packages from a final release's verified `SHA256SUMS` ([VERIFY.md](../../docs/VERIFY.md)):
 
-- `Altumptic.Paranoia` — Windows desktop app (`Paranoia-Setup-<version>.exe`, NSIS user-scope installer)
-- `Altumptic.Paranoia.CLI` — Windows command-line tool and MCP server (`paranoia-cli-v<version>-windows-x64.exe`, portable)
+- `Altumptic.Paranoia` — Windows desktop app (`Terrako-Setup-<version>.exe`, NSIS user-scope installer)
+- `Altumptic.Paranoia.CLI` — Windows command-line tool and MCP server (`terrako-cli-v<version>-windows-x64.exe`, portable)
 
 ## Generate
 

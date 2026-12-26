@@ -14,14 +14,14 @@ Full list of changes: [CHANGELOG.md](https://github.com/Altumptic/Terrako/blob/{
 
 | File | For |
 | --- | --- |
-| `Paranoia-Setup-{{version}}.exe`, `Paranoia-{{version}}-portable.exe` | Windows desktop app |
-| `Paranoia-{{version}}-linux-x86_64.AppImage`, `Paranoia-{{version}}-linux-amd64.deb` | Linux x64 desktop app |
-| `Paranoia-{{version}}-linux-arm64.AppImage`, `Paranoia-{{version}}-linux-arm64.deb` | Linux ARM64 desktop app |
-| `Paranoia-{{version}}-mac-arm64.dmg` / `.zip` | macOS, Apple silicon |
-| `Paranoia-{{version}}-mac-x64.dmg` / `.zip` | macOS, Intel |
-| `paranoia-cli-{{tag}}-windows-x64.exe` | Command-line tool, Windows |
-| `paranoia-cli-{{tag}}-linux-x64.tar.gz`, `…-linux-arm64.tar.gz` | Command-line tool, Linux (static) |
-| `paranoia-cli-{{tag}}-macos-arm64.tar.gz`, `…-macos-x64.tar.gz` | Command-line tool, macOS |
+| `Terrako-Setup-{{version}}.exe`, `Terrako-{{version}}-portable.exe` | Windows desktop app |
+| `Terrako-{{version}}-linux-x86_64.AppImage`, `Terrako-{{version}}-linux-amd64.deb` | Linux x64 desktop app |
+| `Terrako-{{version}}-linux-arm64.AppImage`, `Terrako-{{version}}-linux-arm64.deb` | Linux ARM64 desktop app |
+| `Terrako-{{version}}-mac-arm64.dmg` / `.zip` | macOS, Apple silicon |
+| `Terrako-{{version}}-mac-x64.dmg` / `.zip` | macOS, Intel |
+| `terrako-cli-{{tag}}-windows-x64.exe` | Command-line tool, Windows |
+| `terrako-cli-{{tag}}-linux-x64.tar.gz`, `…-linux-arm64.tar.gz` | Command-line tool, Linux (static) |
+| `terrako-cli-{{tag}}-macos-arm64.tar.gz`, `…-macos-x64.tar.gz` | Command-line tool, macOS |
 
 ## Not signed
 
@@ -37,7 +37,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
   --certificate-identity-regexp '^https://github\.com/Altumptic/Terrako/\.github/workflows/ci\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify paranoia-cli-{{tag}}-linux-x64.tar.gz --repo Altumptic/Terrako
+gh attestation verify terrako-cli-{{tag}}-linux-x64.tar.gz --repo Altumptic/Terrako
 ```
 
 More in [VERIFY.md](https://github.com/Altumptic/Terrako/blob/{{tag}}/docs/VERIFY.md).

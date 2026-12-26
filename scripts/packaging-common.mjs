@@ -35,6 +35,12 @@ export function requireHash(sums, filename) {
   return h;
 }
 
+/** File name prefixes of a release: up to v0.11.0 "Paranoia", later "Terrako". The checksum list says which. */
+export function assetPrefixes(sums) {
+  const renamed = Object.keys(sums).some((f) => /^terrako-/i.test(f));
+  return renamed ? { app: "Terrako", cli: "terrako-cli" } : { app: "Paranoia", cli: "paranoia-cli" };
+}
+
 /** GitHub Release download URL for an artifact attached to `tag`. */
 export function releaseUrl(tag, filename) {
   return `${REPO_URL}/releases/download/${tag}/${filename}`;

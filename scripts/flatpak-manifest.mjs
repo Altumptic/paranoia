@@ -6,6 +6,7 @@
 import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assetPrefixes } from "./packaging-common.mjs";
 
 const here = join(dirname(fileURLToPath(import.meta.url)), "..", "packaging", "flatpak");
 const TAG = /^v(\d+\.\d+\.\d+)$/;
@@ -26,7 +27,7 @@ export function generate({ tag, sums, date, template, metainfo }) {
   if (!m) throw new Error(`"${tag}" is not a release tag (vMAJOR.MINOR.PATCH); a release candidate is not packaged`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`"${date}" is not YYYY-MM-DD`);
   const version = m[1];
-  const file = (arch) => `Paranoia-${version}-linux-${arch}.deb`;
+  const file = (arch) => `${assetPrefixes(sums).app}-${version}-linux-${arch}.deb`;
   const url = (arch) => `https://github.com/Altumptic/Terrako/releases/download/${tag}/${file(arch)}`;
   const sha = (arch) => {
     const h = sums[file(arch)];

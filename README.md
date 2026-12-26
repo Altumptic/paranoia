@@ -82,22 +82,22 @@ The [roadmap](docs/ROADMAP.md) has the full list.
 
 ### Windows
 
-`Paranoia-Setup-<version>.exe` (installer) or `Paranoia-<version>-portable.exe`. They aren't Authenticode-signed yet, so SmartScreen may warn on first start.
+`Terrako-Setup-<version>.exe` (installer) or `Terrako-<version>-portable.exe`. They aren't Authenticode-signed yet, so SmartScreen may warn on first start.
 
 ### Linux
 
-`Paranoia-<version>-linux-x86_64.AppImage` or `Paranoia-<version>-linux-amd64.deb` for x64, and `Paranoia-<version>-linux-arm64.AppImage` or `Paranoia-<version>-linux-arm64.deb` for ARM64. The AppImage is a single file: make it executable and run it. The deb installs the app and a `paranoia` launcher:
+`Terrako-<version>-linux-x86_64.AppImage` or `Terrako-<version>-linux-amd64.deb` for x64, and `Terrako-<version>-linux-arm64.AppImage` or `Terrako-<version>-linux-arm64.deb` for ARM64. The AppImage is a single file: make it executable and run it. The deb installs the app and a `paranoia` launcher:
 
 ```bash
-chmod +x Paranoia-<version>-linux-x86_64.AppImage
-./Paranoia-<version>-linux-x86_64.AppImage
+chmod +x Terrako-<version>-linux-x86_64.AppImage
+./Terrako-<version>-linux-x86_64.AppImage
 
-sudo apt install ./Paranoia-<version>-linux-amd64.deb
+sudo apt install ./Terrako-<version>-linux-amd64.deb
 ```
 
 ### macOS
 
-`Paranoia-<version>-mac-arm64.dmg` for Apple Silicon and `Paranoia-<version>-mac-x64.dmg` for Intel Macs; `.zip` archives of the same apps are in the release too. The app is signed ad-hoc rather than with a Developer ID and is not notarised, so Gatekeeper blocks the first launch. After checking the checksum, clear the quarantine flag (the reliable way on every macOS version):
+`Terrako-<version>-mac-arm64.dmg` for Apple Silicon and `Terrako-<version>-mac-x64.dmg` for Intel Macs; `.zip` archives of the same apps are in the release too. The app is signed ad-hoc rather than with a Developer ID and is not notarised, so Gatekeeper blocks the first launch. After checking the checksum, clear the quarantine flag (the reliable way on every macOS version):
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Paranoia.app
@@ -112,14 +112,14 @@ There is no Apple Developer ID yet; if one is added, later releases can be signe
 PowerShell:
 
 ```powershell
-Get-FileHash .\Paranoia-<version>-portable.exe -Algorithm SHA256   # compare with SHA256SUMS
+Get-FileHash .\Terrako-<version>-portable.exe -Algorithm SHA256   # compare with SHA256SUMS
 ```
 
 ```bash
 cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
   --certificate-identity-regexp '^https://github\.com/Altumptic/Terrako/\.github/workflows/ci\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify Paranoia-<version>-portable.exe --repo Altumptic/Terrako
+gh attestation verify Terrako-<version>-portable.exe --repo Altumptic/Terrako
 ```
 
 For v0.10.0 and earlier, built before the rename, write `Altumptic/paranoia` in both commands. More in [docs/VERIFY.md](docs/VERIFY.md).

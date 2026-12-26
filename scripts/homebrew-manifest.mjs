@@ -6,7 +6,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fillTemplate, parseReleaseTag, parseSums, releaseUrl, requireHash, validateDate } from "./packaging-common.mjs";
+import { assetPrefixes, fillTemplate, parseReleaseTag, parseSums, releaseUrl, requireHash, validateDate } from "./packaging-common.mjs";
 
 const here = join(dirname(fileURLToPath(import.meta.url)), "..", "packaging", "homebrew");
 
@@ -22,10 +22,12 @@ export function loadTemplates(dir = here) {
 export function generate({ tag, sums, date, templates = loadTemplates() }) {
   const version = parseReleaseTag(tag);
   validateDate(date);
-  const cli = (target) => `paranoia-cli-${tag}-${target}.tar.gz`;
-  const dmg = (arch) => `Paranoia-${version}-mac-${arch}.dmg`;
+  const names = assetPrefixes(sums);
+  const cli = (target) => `${names.cli}-${tag}-${target}.tar.gz`;
+  const dmg = (arch) => `${names.app}-${version}-mac-${arch}.dmg`;
   const vars = {
     VERSION: version,
+    APP: names.app,
     TAG: tag,
     DATE: date,
     CLI_MACOS_ARM64_URL: releaseUrl(tag, cli("macos-arm64")),

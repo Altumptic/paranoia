@@ -30,8 +30,8 @@ test("a candidate of the current version gets a banner and the download table", 
   const base = versions()[0].version.split("-")[0];
   const text = notes(`v${base}-rc.2`);
   assert.match(text, new RegExp(`^> \\*\\*Release candidate 2 of ${base.replaceAll(".", "\\.")}`));
-  assert.ok(text.includes(`Paranoia-Setup-${base}-rc.2.exe`));
-  assert.ok(text.includes(`paranoia-cli-v${base}-rc.2-linux-x64.tar.gz`));
+  assert.ok(text.includes(`Terrako-Setup-${base}-rc.2.exe`));
+  assert.ok(text.includes(`terrako-cli-v${base}-rc.2-linux-x64.tar.gz`));
   assert.ok(!text.includes("{{"), "unreplaced placeholder");
   assert.ok(!notes(`v${base}`).includes("Release candidate"));
 });

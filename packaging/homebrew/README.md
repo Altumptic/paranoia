@@ -2,8 +2,8 @@
 
 Generates a Homebrew tap bundle from a final release's verified `SHA256SUMS` ([VERIFY.md](../../docs/VERIFY.md)):
 
-- `Formula/paranoia.rb` — CLI & MCP server (`paranoia-cli-v<version>-{macos,linux}-{arm64,x64}.tar.gz`)
-- `Casks/paranoia.rb` — macOS desktop app (`Paranoia-<version>-mac-{arm64,x64}.dmg`)
+- `Formula/paranoia.rb` — CLI & MCP server (`terrako-cli-v<version>-{macos,linux}-{arm64,x64}.tar.gz`)
+- `Casks/paranoia.rb` — macOS desktop app (`Terrako-<version>-mac-{arm64,x64}.dmg`)
 
 ## Generate
 

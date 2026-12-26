@@ -5,12 +5,13 @@ The product is called **Terrako** (formerly Paranoia) from 21 December 2026. Nam
 | Identifier | Where it shows |
 | --- | --- |
 | The `paranoia` command and the crate names (`paranoia-core`, `paranoia-engine`, `paranoia-cli`, `paranoia-db`, `paranoia-wasm`) | Command line, MCP configuration, `cargo build -p …` |
-| Release file names: `Paranoia-<version>-*`, `Paranoia-Setup-<version>.exe`, the portable executable, `paranoia-cli-v*`, the SBOM names | Releases, [VERIFY.md](VERIFY.md) |
 | The application id (`app.paranoia.desktop`) and the Flatpak id `app.paranoia.Paranoia` with its file names | Packaging |
 | `/Applications/Paranoia.app` | macOS install path |
 | The data and configuration folders: `%APPDATA%\Paranoia`, `~/.config/Paranoia`, `~/Library/Application Support/Paranoia`, and the plugins folder inside them | [PLUGINS.md](PLUGINS.md), [MCP.md](MCP.md), [PRIVACY.md](PRIVACY.md) |
 | Plugin API and namespace identifiers | [PLUGINS.md](PLUGINS.md) |
 | Environment variables (`PARANOIA_*`) | [CONTRIBUTING.md](../CONTRIBUTING.md) |
+
+**Renamed:** release file names. Decided on 26 December 2026: releases after v0.11.0 use `Terrako-*` and `terrako-cli-*`. Published files keep their names, and the installed app, its id and folders do not change.
 
 Past CHANGELOG entries and release notes keep the name they were published under.
 
